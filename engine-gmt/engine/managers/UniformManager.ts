@@ -7,6 +7,7 @@ import { OpticsState } from '../../features/optics';
 import { LightingState } from '../../features/lighting';
 import { MAX_LIGHTS } from '../../../data/constants';
 import { EngineRenderState } from '../FractalEngine';
+import { sunLight } from '../../features/sunsky/sunSky';
 import type { GeometryState } from '../../features/geometry';
 import type { DerivedRotationSpec } from '../../types/fractal';
 import { mb3dEulerToMat3, mb3dSixPlaneToMat4, sinCosDeg, DEG_TO_RAD } from '../../utils/rotationMath';
@@ -117,6 +118,15 @@ export class UniformManager {
      *   negation. Reversing the convention forces touch-ups in every
      *   chunk.
      */
+    /** The Sun & Sky sun as a light (sunSky.ts sunLight), recomputed only when its params change. */
+    private sunLightCache: { key: string; value: ReturnType<typeof sunLight> } | null = null;
+    private sunLightFor(uv: (k: string, d: number) => number): ReturnType<typeof sunLight> {
+        const p = { elevation: uv('uSunElevation', 35), azimuth: uv('uSunAzimuth', 220), turbidity: uv('uSkyTurbidity', 3), albedo: uv('uSkyGround', 0.3), sunSize: uv('uSunSize', 0.5358) };
+        const key = `${p.elevation},${p.azimuth},${p.turbidity},${p.albedo}`;
+        if (this.sunLightCache?.key !== key) this.sunLightCache = { key, value: sunLight(p) };
+        return this.sunLightCache.value;
+    }
+
     public syncFrame(
         camera: THREE.Camera,
         state: any,
@@ -496,6 +506,30 @@ export class UniformManager {
             // Slots past the list would keep their last values, and the path tracer picks
             // lights by intensity: a deleted light went on lighting PT renders (2026-12-17).
             for (let i = count; i < MAX_LIGHTS; i++) intArr[i] = 0;
+
+            // SUN & SKY in Direct mode (ADR-0142 update): the sun as one more directional light
+            // after the scene's own. Direct mode's sky is baked without the disc
+            // (MaterialController updateSunSky), so the sun is counted once; the path tracer keeps
+            // the disc in its sky and gets no extra light.
+            // Read from the uniforms the materials feature writes (the `materials` argument here
+            // is the MaterialController, not the feature's state).
+            const uv = (k: string, d: number) => { const v = this.uniforms[k]?.value; return typeof v === 'number' ? v : d; };
+            if (uv('uEnvSource', 1) < -0.5 && (lighting.renderMode ?? 0) < 0.5 && count < MAX_LIGHTS) {
+                const sun = this.sunLightFor(uv);
+                const e = sun.irradiance, peak = Math.max(e[0], e[1], e[2]);
+                if (peak > 0) {
+                    typeArr[count] = 1.0;
+                    intArr[count] = peak * Math.max(0, uv('uEnvStrengthSlider', 1));   // Environment Light, as the sky it came from (unscaled: a real light, as in path tracing)
+                    (colArr[count] as THREE.Color).setRGB(e[0] / peak, e[1] / peak, e[2] / peak);
+                    shaArr[count] = 1.0;
+                    // The sky's Rotation: the shader turns a world direction into the sky's frame
+                    // with uEnvRotationMatrix (env.ts); this is the inverse, sky frame to world.
+                    const rot = uv('uEnvRotation', 0), c = Math.cos(rot), s = Math.sin(rot);
+                    const [ex, ey, ez] = sun.dir;
+                    (dirArr[count] as THREE.Vector3).set(c * ex + s * ez, ey, -s * ex + c * ez).normalize();
+                    this.uniforms[Uniforms.LightCount].value = count + 1;
+                }
+            }
         }
 
         // --- 3-STAGE ROTATION MATRIX UPDATE (Branchless via mix) ---

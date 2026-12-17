@@ -1,5 +1,12 @@
 # ADR-0142: Sun & Sky is a Hosek-Wilkie sky baked into the sky image
 
+> **Update 2026-12-17 (later; owner's yes to OWNER-CALLS 3, the decision unchanged):** Direct mode
+> now lights the sun as a directional light after the scene's own (`UniformManager`, grep `SUN & SKY`;
+> `sunSky.ts` `sunLight`: the disc's irradiance, so Sun Size does not change it, scaled by Environment
+> Light and turned with the sky's Rotation), over a sky baked WITHOUT the disc, so the sun is counted
+> once. Path tracing keeps the disc in the sky and gets no extra light. The ground keeps the sunlight
+> it reflects in both. The Consequences' Direct-mode line below is resolved.
+
 **Status:** Accepted — 2026-12-17. Stage 4 of the path-tracer overhaul (memory note
 `project_pt_physical_overhaul`; the owner's "go ahead with the next stages").
 

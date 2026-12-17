@@ -99,7 +99,7 @@ export function sunDirection(p: SunSkyParams): [number, number, number] {
  * Raw (unnormalised) sky + sun as an RGBA float equirect, rows from +Y down. The sun and sky
  * are the model's own units; bakeSunSky normalises.
  */
-function bakeRaw(p: SunSkyParams, W: number, H: number): Float32Array {
+function bakeRaw(p: SunSkyParams, W: number, H: number, disc = true): Float32Array {
     const out = new Float32Array(W * H * 4);
     const sun = sunDirection(p);
     const elevation = Math.max(0, p.elevation) * RAD;
@@ -132,6 +132,15 @@ function bakeRaw(p: SunSkyParams, W: number, H: number): Float32Array {
         const k = (j * W + i) * 4;
         for (let ch = 0; ch < 3; ch++) out[k + ch] = p.albedo / Math.PI * E[ch];
     }
+    if (!disc) {
+        // The sky without its disc (Direct mode lights with sunLight() instead). The ground
+        // above keeps the sunlight it reflects; the disc comes out exactly as it went in.
+        addSunDisc(out, W, H, sun, halfSize, sunRad, -1);
+        for (let j = 0; j < H / 2; j++) for (let i = 0; i < W; i++) for (let ch = 0; ch < 3; ch++) {
+            const k = (j * W + i) * 4 + ch;
+            if (out[k] < 0) out[k] = 0;
+        }
+    }
     return out;
 }
 
@@ -142,7 +151,7 @@ function bakeRaw(p: SunSkyParams, W: number, H: number): Float32Array {
  * 512; testing only texel centres put it in 0 to 4 whole texels as it moved — up to ±100% of
  * the sunlight — and aliased its edge.
  */
-function addSunDisc(out: Float32Array, W: number, H: number, sun: number[], half: number, rad: number[]) {
+function addSunDisc(out: Float32Array, W: number, H: number, sun: number[], half: number, rad: number[], sign = 1) {
     if (!(rad[0] + rad[1] + rad[2] > 0)) return;
     const theta0 = Math.acos(Math.max(-1, Math.min(1, sun[1]))), phi0 = Math.atan2(sun[2], sun[0]);
     const dTheta = Math.PI / H, dPhi = 2 * Math.PI / W;
@@ -171,7 +180,7 @@ function addSunDisc(out: Float32Array, W: number, H: number, sun: number[], half
     for (const [t, omega] of cover) {
         const texelOmega = dPhi * (Math.cos(Math.floor(t / W) * dTheta) - Math.cos((Math.floor(t / W) + 1) * dTheta));
         const f = omega * scale / texelOmega;                             // the texel's covered share, energy-exact
-        for (let ch = 0; ch < 3; ch++) out[t * 4 + ch] += rad[ch] * f;
+        for (let ch = 0; ch < 3; ch++) out[t * 4 + ch] += sign * rad[ch] * f;
     }
 }
 
@@ -199,6 +208,22 @@ function modelUnit(): number {
     return unit;
 }
 
+/**
+ * The sun alone, as a directional light in bakeSunSky's units: the unit direction TOWARD it (+Y
+ * up, the bake's frame, before the sky's Rotation) and its irradiance on a surface facing it, RGB:
+ * the disc's radiance times the REAL disc's solid angle, so Sun Size does not change it (as in
+ * the bake). Zero once the sun is below the horizon. Direct mode lights with it, over a sky baked
+ * without the disc (bakeSunSky disc = false), so the sun is counted once.
+ */
+export function sunLight(p: SunSkyParams): { dir: [number, number, number]; irradiance: [number, number, number] } {
+    const d = sunDirection(p);
+    const dir: [number, number, number] = [d[0], d[1], d[2]];
+    if (!(p.elevation > -0.5)) return { dir, irradiance: [0, 0, 0] };
+    const k = 2 * Math.PI * (1 - Math.cos(SUN_HALF_APERTURE)) * modelUnit();
+    const L = sunRadiance(p.turbidity, p.elevation);
+    return { dir, irradiance: [L[0] * k, L[1] * k, L[2] * k] };
+}
+
 /** Half-float ceiling of the sky texture (GMT keeps skies as half floats). */
 const HALF_MAX = 65000;
 
@@ -206,8 +231,8 @@ const HALF_MAX = 65000;
  * The sun + sky as an RGBA float equirect, W x H, rows from +Y down, in GMT radiance.
  * A sun too small for the half-float sky texture is clamped there (reported in `clamped`).
  */
-export function bakeSunSky(p: SunSkyParams, W = 1024, H = 512): { data: Float32Array; width: number; height: number; clamped: boolean } {
-    const data = bakeRaw(p, W, H);
+export function bakeSunSky(p: SunSkyParams, W = 1024, H = 512, disc = true): { data: Float32Array; width: number; height: number; clamped: boolean } {
+    const data = bakeRaw(p, W, H, disc);
     const u = modelUnit();
     let clamped = false;
     for (let k = 0; k < data.length; k++) {

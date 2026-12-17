@@ -144,7 +144,7 @@ export class MaterialController {
     }
 
     public getMaterial(mode: 'Direct' | 'PathTracing') {
-        this.currentMode = mode;
+        this.setMode(mode);
         
         // Lazy Load: If switching to a mode that is dirty, compile it now
         if (mode === 'Direct' && this.directDirty && this.storedConfig) {
@@ -201,9 +201,9 @@ export class MaterialController {
         const lighting = config.lighting as LightingState;
         // DDFS: renderMode from lighting slice (0=Direct, 1=PT)
         if (lighting && lighting.renderMode !== undefined) {
-             this.currentMode = lighting.renderMode === 1.0 ? 'PathTracing' : 'Direct';
+             this.setMode(lighting.renderMode === 1.0 ? 'PathTracing' : 'Direct');
         } else {
-             this.currentMode = config.renderMode || 'Direct';
+             this.setMode(config.renderMode || 'Direct');
         }
 
         // LAZY LOGIC: Only compile the ACTIVE shader. Mark other as dirty.
@@ -271,9 +271,9 @@ export class MaterialController {
 
         const lighting = config.lighting as LightingState;
         if (lighting && lighting.renderMode !== undefined) {
-            this.currentMode = lighting.renderMode === 1.0 ? 'PathTracing' : 'Direct';
+            this.setMode(lighting.renderMode === 1.0 ? 'PathTracing' : 'Direct');
         } else {
-            this.currentMode = config.renderMode || 'Direct';
+            this.setMode(config.renderMode || 'Direct');
         }
 
         // If lighting is already disabled, preview === full — skip two-stage
@@ -362,7 +362,7 @@ export class MaterialController {
         const checksum = (fullMat as any)._gmtChecksum as string;
         const frag = (fullMat as any)._gmtFrag as string;
         const targetMode = (fullMat as any)._gmtMode as 'Direct' | 'PathTracing' || this.currentMode;
-        this.currentMode = targetMode;
+        this.setMode(targetMode);
 
         if (targetMode === 'Direct') {
             this.materialDirect.dispose();
@@ -433,6 +433,13 @@ export class MaterialController {
         if (this.envBound === 'image') this.bindEnv(tex);
     }
 
+    /** The render mode changed: Sun & Sky's sky is baked per mode (see updateSunSky). */
+    private setMode(mode: 'Direct' | 'PathTracing') {
+        if (mode === this.currentMode) return;
+        this.currentMode = mode;
+        if (this.sunSkyOn() && !this.sunSkyTimer) this.sunSkyTimer = setTimeout(() => this.updateSunSky(), 0);
+    }
+
     private sunSkyOn(): boolean {
         const v = this.mainUniforms['uEnvSource']?.value;
         return typeof v === 'number' && v < -0.5;
@@ -474,10 +481,13 @@ export class MaterialController {
         }
         const u = (k: string, d: number) => { const v = this.mainUniforms[k]?.value; return typeof v === 'number' ? v : d; };
         const p = { elevation: u('uSunElevation', 35), azimuth: u('uSunAzimuth', 220), turbidity: u('uSkyTurbidity', 3), albedo: u('uSkyGround', 0.3), sunSize: u('uSunSize', 0.5358) };
-        const key = JSON.stringify(p);
+        // Direct mode lights the sun as a directional light (UniformManager, grep SUN & SKY), so
+        // its sky leaves the disc out; the path tracer keeps it in the sky.
+        const disc = this.currentMode === 'PathTracing';
+        const key = JSON.stringify(p) + (disc ? '' : ' no disc');
         if (key === this.sunSkyKey && this.sunSkyTex && this.envBound === 'sunsky') return;
         if (key !== this.sunSkyKey || !this.sunSkyTex) {
-            const { data, width, height } = bakeSunSky(p, 1024, 512);
+            const { data, width, height } = bakeSunSky(p, 1024, 512, disc);
             const half = new Uint16Array(data.length);
             for (let i = 0; i < data.length; i++) half[i] = THREE.DataUtils.toHalfFloat(data[i]);
             // Laid out like an .hdr upload (rows from the zenith, flipY), so the importance
