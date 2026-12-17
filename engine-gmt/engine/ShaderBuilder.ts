@@ -677,7 +677,7 @@ void main() {
         // The lean PT trace deliberately takes NO kernel gates (no refine). It still
         // marches with the MB3D-faithful step — that's the unconditional marcher (ADR-0092).
         const traceLeanGLSL = isPathTracing
-            ? getTraceGLSL({ isMobile: this.isLite, precisionMode: this.precisionMode, functionName: 'traceSceneLean' })
+            ? getTraceGLSL({ isMobile: this.isLite, precisionMode: this.precisionMode, functionName: 'traceSceneLean', footprintFromCamera: true })
             : "";
         const mainGLSL = getFragmentMainGLSL(isPathTracing, this.maxLights, this.compositeLogic.join('\n'));
         const rayGLSL = getRayGLSL(this.renderMode);

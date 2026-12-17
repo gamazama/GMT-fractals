@@ -55,6 +55,7 @@ Every GMT release, newest first.
 - **HDR suns light the scene fully.** With an HDR sky image, the path tracer was losing about half of the sun's light (and its reflection in shiny surfaces); sunlit scenes now come out at their true brightness, with far less grain.
 - **Sun & Sky.** A new Source under Background & Sky: a physical daylight sky with a real sun, placed by Sun Elevation and Sun Direction, with Haze, Ground brightness and Sun Size. A high sun gives white noon light, a low one warm, dim light and long shadows; bigger suns give softer shadows. In path tracing the sun casts the shadows; in Direct mode it lights the scene as a sky.
 - **No more sparkle under HDR suns.** Path-traced sunlit surfaces under an HDR sky could carry bright speckles that took very long to clear, depending on where the sun sat in the image; they are gone, and sun-lit grain clears about twice as fast.
+- **Faster path tracing.** Bounced light now sees the fractal at the detail the camera sees, instead of finer: path tracing is 20 to 30% faster on detailed fractals, and deep crevices that trapped light in detail smaller than a pixel come out a little brighter.
 - **Crisp highlights on smooth surfaces.** Reflections of lights on very smooth materials (roughness under about 0.1) were drawn far too dim, up to thousands of times at the smoothest, in both render modes.
 - **Specular 0 is fully matte.** Surfaces with Specular at 0 no longer show a mirror-like rim at glancing angles.
 - **Deleted lights stay off.** In path tracing, a light you deleted could keep lighting the scene.

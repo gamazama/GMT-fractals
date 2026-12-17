@@ -9,6 +9,14 @@ export interface TraceOptions {
     volumeBodyCode?: string;
     volumeFinalizeCode?: string;
     functionName?: string;
+    /** Secondary rays (the path tracer's bounces): measure the pixel cone at the march point's
+     *  distance from the CAMERA (|p|, p is camera-local) instead of the distance travelled along
+     *  this ray, and scale it by the path tracer's Shadow Tolerance, as its shadow and env-
+     *  visibility marches already do (ADR-0093). A bounce starts at a surface, so `d` there is ~0
+     *  and the old threshold resolved detail far finer than the camera ever saw: slower, and
+     *  disagreeing with the shadow rays about where the surface is. For a camera ray |p| = d, so
+     *  the primary trace keeps `d` and its byte-identical source. */
+    footprintFromCamera?: boolean;
     /** Kernel feature gates — the trace kernel reads `refine` (post-hit damped
      *  bisection, @see docs/adr/0084). When a gate is off, NO GLSL for it is
      *  emitted — the kernel is byte-identical to the ungated march, so default
@@ -27,6 +35,7 @@ export const getTraceGLSL = (options: TraceOptions = {}) => {
         volumeFinalizeCode = '',
         functionName = 'traceScene',
         kernel = {},
+        footprintFromCamera = false,
     } = options;
     const enableRefine = !!kernel.refine;
 
@@ -214,8 +223,8 @@ ${refineDeclare}${mb3dDeclare}
         float effectiveDetail = uDetail / uInternalScale;
         float pixelFootprint = (uCamType > 0.5 && uCamType < 1.5)
             ? uPixelSizeBase
-            : uPixelSizeBase * d;
-        float threshold = pixelFootprint * (uPixelThreshold / effectiveDetail);
+            : uPixelSizeBase * ${footprintFromCamera ? 'length(p)' : 'd'};
+        float threshold = pixelFootprint * (uPixelThreshold / effectiveDetail)${footprintFromCamera ? ' * uPTShadowTolerance' : ''};
         float finalEps = max(threshold, floatPrecision);
 ${mb3dPreHit}
         // D. Hit Detection
