@@ -57,7 +57,7 @@ Every GMT release, newest first.
 - **Specular 0 is fully matte.** Surfaces with Specular at 0 no longer show a mirror-like rim at glancing angles.
 - **Deleted lights stay off.** In path tracing, a light you deleted could keep lighting the scene.
 - **Older path-traced scenes lose a false shadow.** Scenes saved path traced before October kept a self-shadow on fine detail to preserve their old look; with the sky now lighting properly it cost them light, so they now load with matched shadows (raise Shadow Tolerance to bring it back).
-- **Rough metals keep their light.** Path-traced rough metals now reflect all the light they should (at full roughness they were losing more than half), and rough reflections in both modes are no longer overstated.
+- **Rough metals and glossy plastics keep their light.** Path-traced rough metals now reflect all the light they should (at full roughness they were losing more than half), glossy dielectrics no longer gain or lose a few percent, and rough reflections in both modes are no longer overstated.
 
 ---
 

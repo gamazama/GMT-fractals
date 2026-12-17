@@ -16,10 +16,11 @@
  *               integrator itself: lobe choice, Russian roulette, env MIS).
  *   metal     — white metal at three roughnesses. MUST read 1.000 too: the GGX lobe's sample
  *               weight (chunks/vndf.ts) plus its multiple-scattering compensation
- *               (ggxMultiScatter, ggxAlbedoTable.ts) return all the light. Before 2026-12-17
+ *               (ggxLobeEnergy, ggxAlbedoTable.ts) return all the light. Before 2026-12-17
  *               they read 0.970 / 0.829 / 0.506.
- *   dielectric rows — reported, not gated: the glossy coat over the matte base is not yet
- *               energy-conserving (the next material step).
+ *   dielectric — white plastic (Specular 1). MUST read 1.000: the matte base gets exactly what
+ *               the glossy coat leaves (ggxLobeEnergy's specAlbedo). Before 2026-12-17 it
+ *               read 1.038 at roughness 0.2 and 0.986 at 0.6.
  *
  * Seen red 2026-12-17: the sampler before the QMC rewrite read 0.986 on lambert (its
  * lobe choice and Russian roulette drew non-uniform numbers); the QMC sampler reads 0.999.
@@ -37,8 +38,8 @@ const GATE = 0.01;
 
 const CASES: Array<{ name: string; mat: Record<string, number>; gate?: boolean }> = [
     { name: 'lambert',               mat: { specular: 0, reflection: 0, roughness: 0.5 }, gate: true },
-    { name: 'dielectric rough 0.2',  mat: { specular: 1, reflection: 0, roughness: 0.2 } },
-    { name: 'dielectric rough 0.6',  mat: { specular: 1, reflection: 0, roughness: 0.6 } },
+    { name: 'dielectric rough 0.2',  mat: { specular: 1, reflection: 0, roughness: 0.2 }, gate: true },
+    { name: 'dielectric rough 0.6',  mat: { specular: 1, reflection: 0, roughness: 0.6 }, gate: true },
     { name: 'metal rough 0.2',       mat: { specular: 1, reflection: 1, roughness: 0.2 }, gate: true },
     { name: 'metal rough 0.6',       mat: { specular: 1, reflection: 1, roughness: 0.6 }, gate: true },
     { name: 'metal rough 1.0',       mat: { specular: 1, reflection: 1, roughness: 1.0 }, gate: true },

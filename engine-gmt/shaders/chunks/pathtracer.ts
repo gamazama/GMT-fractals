@@ -426,15 +426,21 @@ float pdfVNDF(vec3 nrm, vec3 v, vec3 l, float roughness) {
     return sampleGGXVNDFPdf(nrm, v, l, roughness);
 }
 
-// Multiple-scattering compensation for the GGX lobe (Turquin 2019, in Filament's form).
-// Single scattering returns E(NdotV) of the light (uGGXAlbedo, measured from this sampler:
-// ggxAlbedoTable.ts) and loses the rest between microfacets; scaling the lobe by
-// 1 + F0·(1 − E)/E gives that light back, so a white metal returns all of it — the
-// furnace reads 1 at every roughness instead of losing up to 63% at roughness 1.
-vec3 ggxMultiScatter(vec3 F0, float NdotV, float roughness) {
+// The GGX lobe's energy, from uGGXAlbedo (ggxAlbedoTable.ts, measured from this sampler):
+//  msComp      multiple-scattering compensation (Turquin 2019, Filament's form). Single
+//              scattering returns E(NdotV) of the light and loses the rest between
+//              microfacets; scaling the lobe by 1 + F0·(1 − E)/E gives it back, so a white
+//              metal returns all of it at every roughness.
+//  specAlbedo  the share of light the lobe returns under Schlick's F, compensation included:
+//              F0·(E − B) + F90·B (B: the albedo with F = (1 − V·H)^5). The matte base under
+//              the coat gets what it leaves, 1 − specAlbedo — in light sampling and bounces
+//              alike — so a white plastic returns all its light too (Kulla & Conty 2017).
+void ggxLobeEnergy(vec3 F0, float NdotV, float roughness, out vec3 msComp, out vec3 specAlbedo) {
     // The table's grid includes both ends: map onto texel centres (32 x 32).
-    float E = textureLod(uGGXAlbedo, vec2(NdotV, roughness) * (31.0 / 32.0) + 0.5 / 32.0, 0.0).r;
-    return vec3(1.0) + F0 * (1.0 / max(E, 0.1) - 1.0);
+    vec2 EB = textureLod(uGGXAlbedo, vec2(NdotV, roughness) * (31.0 / 32.0) + 0.5 / 32.0, 0.0).rg;
+    msComp = vec3(1.0) + F0 * (1.0 / max(EB.x, 0.1) - 1.0);
+    float f90 = clamp(dot(F0, vec3(50.0 * 0.33)), 0.0, 1.0);   // as fresnelSchlick
+    specAlbedo = (F0 * (EB.x - EB.y) + f90 * EB.y) * msComp;
 }
 
 // Mixture density combining VNDF specular lobe + cosine-weighted diffuse lobe.
@@ -627,18 +633,19 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
         vec3 viewDir = -currentRd;
         float NdotV = max(0.001, dot(n, viewDir));
         vec3 F0 = mix(vec3(0.04) * uSpecular, albedo, uReflection);  // 0.04 = standard dielectric F0 (4% reflectance at normal incidence)
-        vec3 F_surface = fresnelSchlick(NdotV, F0);
-        vec3 msComp = ggxMultiScatter(F0, NdotV, roughness);   // the specular lobe's lost multiple scattering
+        vec3 msComp, specAlbedo;
+        ggxLobeEnergy(F0, NdotV, roughness, msComp, specAlbedo);
+        vec3 diffuseLayer = (vec3(1.0) - specAlbedo) * (1.0 - uReflection);   // what the coat leaves the base
 
         // GGX alpha. The BRDF's masking is exact Smith G2 = G1(V)·G1(L)
         // (sampleGGXVNDFG1): the same BRDF the bounce sampler's weight assumes.
         float a_ggx = roughness * roughness;
 
         // probSpec hoisted above NEE so MIS reads the same mixture density that
-        // the bounce-direction sampler uses below. Depends only on F_surface,
-        // albedo, uDiffuse, uReflection, roughness — all in scope here.
-        vec3 weightSpec = F_surface * msComp;
-        vec3 weightDiff = (vec3(1.0) - F_surface) * (1.0 - uReflection) * albedo * uDiffuse;
+        // the bounce-direction sampler uses below: the two lobes' albedos (the
+        // coat's specAlbedo, and the base's share of what it leaves).
+        vec3 weightSpec = specAlbedo;
+        vec3 weightDiff = diffuseLayer * albedo * uDiffuse;
         float lumSpec = luminance(weightSpec);
         float lumDiff = luminance(weightDiff);
         float probSpec = lumSpec / max(0.0001, lumSpec + lumDiff);
@@ -809,8 +816,7 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
                     float G_nee = G1V_nee * G1L_nee;
                     vec3 spec = (D_nee * F_nee * G_nee) / max(0.001, 4.0 * NdotV * ndotl_s) * msComp;
 
-                    vec3 kS_nee = F_nee;
-                    vec3 kD_nee = (vec3(1.0) - kS_nee) * (1.0 - uReflection);
+                    vec3 kD_nee = diffuseLayer;
 
                     // Compensation factor = 1 / light-selection PDF: one of N picked
                     // uniformly → activeCount; PT_NEE_ALL_LIGHTS evaluates every
@@ -885,8 +891,7 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
                     float G1L_e = sampleGGXVNDFG1(envNdotL, a_ggx);
                     vec3  spec_env = (D_env * F_env * G1V_e * G1L_e) / max(0.001, 4.0 * NdotV * envNdotL) * msComp;
 
-                    vec3 kS_env = F_env;
-                    vec3 kD_env = (vec3(1.0) - kS_env) * (1.0 - uReflection);
+                    vec3 kD_env = diffuseLayer;
 
                     // The same sharp sky the BSDF-side !hit branch reads: both MIS
                     // halves must estimate one integrand. (Until 2026-12-17 this read
@@ -930,7 +935,10 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
             vec3 H = sampleGGXVNDF(n, viewDir, roughness, dirSeed);
             vec3 newDir = reflect(currentRd, H);
             currentRd = newDir;
-            throughput *= F_surface * msComp * sampleGGXVNDFWeight(n, viewDir, newDir, roughness) / probSpec;
+            // Fresnel at the SAMPLED half-vector, as light sampling and the lobe's albedo
+            // (specAlbedo) take it: then coat + base return exactly what arrives.
+            throughput *= fresnelSchlick(max(0.0, dot(viewDir, H)), F0) * msComp
+                        * sampleGGXVNDFWeight(n, viewDir, newDir, roughness) / probSpec;
             // Below-horizon fallback: rare, but VNDF can still produce L below
             // the surface for very rough surfaces + grazing views.
             if (dot(currentRd, n) < 0.0) currentRd = cosineSampleHemisphere(n, dirSeed);

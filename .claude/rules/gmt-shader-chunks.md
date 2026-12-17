@@ -53,7 +53,7 @@ integrand as the final image — no cheaper motion path in `ray.ts`, `trace.ts` 
   `F * G1(L)` is the unbounded cap's weight and overstated rough specular by up to ~90%.
   `engine-gmt/shaders/ggxAlbedoTable.ts` (multiple-scattering compensation) is measured from
   that sampler — regenerate it with `python -I debug/pt-lab/ggx-albedo.py` if it changes.
-  `test:pt-furnace`'s metal rows see either going wrong.
+  `test:pt-furnace`'s metal and dielectric rows see either going wrong.
 - **These are strings, so a typo is a runtime compile error, not a type error.**
   `typecheck` cannot see inside them.
 
