@@ -197,13 +197,13 @@ export const JuliaMorph: FractalDefinition = {
                 phase: 0.13,
                 bias: 1,
                 escape: 4,
-                gradient: [
+                gradient: { stops: [
                     { id: "1", position: 0, color: "#080022", bias: 0.5, interpolation: "linear" },
                     { id: "2", position: 0.3, color: "#1C2058", bias: 0.5, interpolation: "linear" },
                     { id: "3", position: 0.6, color: "#00ccff", bias: 0.5, interpolation: "linear" },
                     { id: "4", position: 0.735261118203675, color: "#ffffff", bias: 0.5, interpolation: "linear" },
                     { id: "1768818072358", position: 1, color: "#090022", bias: 0.5, interpolation: "linear" }
-                ],
+                ], colorSpace: "linear" },
                 mode2: 0,
                 scale2: 0.4003079069279198,
                 offset2: 0.48021004308135196,
@@ -213,7 +213,7 @@ export const JuliaMorph: FractalDefinition = {
                 twist2: 0,
                 blendMode: 2,
                 blendOpacity: 1,
-                gradient2: [
+                gradient2: { stops: [
                     { id: "1768817090653_0", position: 0, color: "#9e0142", bias: 0.5, interpolation: "linear" },
                     { id: "1768817090653_1", position: 0.111, color: "#d53e4f", bias: 0.5, interpolation: "linear" },
                     { id: "1768817090653_2", position: 0.222, color: "#f46d43", bias: 0.5, interpolation: "linear" },
@@ -224,7 +224,7 @@ export const JuliaMorph: FractalDefinition = {
                     { id: "1768817090653_7", position: 0.778, color: "#66c2a5", bias: 0.5, interpolation: "linear" },
                     { id: "1768817090653_8", position: 0.889, color: "#3288bd", bias: 0.5, interpolation: "linear" },
                     { id: "1768817090653_9", position: 1, color: "#5e4fa2", bias: 0.5, interpolation: "linear" }
-                ],
+                ], colorSpace: "linear" },
                 layer3Color: "#ffffff",
                 layer3Scale: 2,
                 layer3Strength: 0,

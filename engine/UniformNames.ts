@@ -56,6 +56,7 @@ export const Uniforms = {
     EnvCDFSize: 'uEnvCDFSize',               // (W,H) of CDF; (1,1) = stub, fall back to uniform sphere
     EnvLumIntegral: 'uEnvLumIntegral',       // ∫L sin(θ) dθ dφ — pdf normalizer
     EnvMaxMip: 'uEnvMaxMip',                 // floor(log2(max(W,H))) — top mip level for roughness→LOD blur
+    GGXAlbedo: 'uGGXAlbedo',                 // E(NdotV, roughness) of the GGX lobe — multiple-scattering compensation
     EnvAvgColor: 'uEnvAvgColor',             // sinθ-weighted solid-angle average of the env (raw space); .r<0 = none
     FogColorLinear: 'uFogColorLinear', // CPU: InverseACESFilm(uFogColor)
 

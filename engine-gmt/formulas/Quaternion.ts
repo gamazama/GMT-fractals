@@ -112,7 +112,7 @@ export const Quaternion: FractalDefinition = {
                 mode2: 4, // Angle
                 repeats2: 1, phase2: 0, blendMode: 0, blendOpacity: 0, twist2: 0,
                 layer3Color: "#ffffff", layer3Scale: 2, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0,
-                gradient: [
+                gradient: { stops: [
                     { id: "1766241181174_0", position: 0, color: "#DA9F1C", bias: 0.5, interpolation: "linear" },
                     { id: "1766241181174_1", position: 0.167, color: "#FA752D", bias: 0.5, interpolation: "linear" },
                     { id: "1766241181174_2", position: 0.333, color: "#F0483F", bias: 0.5, interpolation: "linear" },
@@ -120,11 +120,11 @@ export const Quaternion: FractalDefinition = {
                     { id: "1766241181174_4", position: 0.667, color: "#DC266B", bias: 0.5, interpolation: "linear" },
                     { id: "1766241181174_5", position: 0.833, color: "#b9257a", bias: 0.5, interpolation: "linear" },
                     { id: "1766241181174_6", position: 1, color: "#7c1d6f", bias: 0.5, interpolation: "linear" }
-                ],
-                gradient2: [
+                ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "1", position: 0, color: "#000000" },
                     { id: "2", position: 1, color: "#FFFFFF" }
-                ]
+                ], colorSpace: "linear" }
             },
             atmosphere: {
                 fogNear: 0, fogFar: 100, fogColor: "#000000", fogDensity: 0,

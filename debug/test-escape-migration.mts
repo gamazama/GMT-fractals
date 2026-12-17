@@ -158,58 +158,26 @@ console.log('\n[7] v7 — modulation rule bands convert to Hz');
   assert(!!p7c, 'a scene without modulation survives the migration');
 }
 
-// --- Test 8: v8 path-traced shadow tolerance -----------------------------------
-// @see docs/adr/0093-zoom-normalized-shadow-march.md (update 2026-10-13)
-console.log('\n[8] v8 — path-traced scenes keep their pre-fix shadow ratio');
+// --- Test 8: no shadow-tolerance pin (v8 dropped 2026-12-17) ------------------
+// Migration v8 pinned old path-traced scenes to Shadow Tolerance 1/pixelThreshold; the owner
+// dropped it, so every scene loads at the matched default. @see docs/adr/0093 (update 2026-12-17)
+console.log('\n[8] old path-traced scenes load at the matched Shadow Tolerance (no v8 pin)');
 {
   const tol = featureRegistry.get('lighting')!.params.ptShadowTolerance as any;
-  const thr = featureRegistry.get('quality')!.params.pixelThreshold as any;
   assert(tol?.default === 1.0 && tol?.uniform === 'uPTShadowTolerance',
-    'lighting.ptShadowTolerance: default 1 (the fixed ratio), uPTShadowTolerance');
-  // The pin is 1/pixelThreshold. If either range moves, a legacy value would clamp
-  // and that scene would stop rendering as it was saved.
-  assert(Math.abs(tol.max - 1 / thr.min) < 1e-9 && Math.abs(tol.min - 1 / thr.max) < 1e-9,
-    'its range is exactly 1/pixelThreshold over pixelThreshold\'s range');
-  assert(thr?.default === 0.5, 'quality.pixelThreshold still defaults to 0.5 (the migration assumes it for saves that omit it)');
+    'lighting.ptShadowTolerance: default 1 (matched), uPTShadowTolerance');
 
-  // REAL fixture: the one bundled path-traced scene (renderMode 1, pixelThreshold 0.2).
+  // REAL fixture: the one bundled path-traced scene (renderMode 1, pixelThreshold 0.2), saved
+  // before the 2026-10-13 fix — v8 used to pin it to 5.
   const ptPath = resolve(__dirname, '../public/scenes/metallic area light mandelbulb.gmf');
   const { preset: ptPreset } = loadGMFScene(readFileSync(ptPath, 'utf8'));
   const p8 = applyMigrations(JSON.parse(JSON.stringify(ptPreset)));
-  assert(Math.abs((p8.features as any).lighting.ptShadowTolerance - 5) < 1e-9,
-    'a saved path-traced scene at pixelThreshold 0.2 is pinned to 5');
+  assert((p8.features as any).lighting.ptShadowTolerance === undefined,
+    'a pre-fix path-traced scene is not pinned (loads at the default 1)');
 
-  const direct = applyMigrations({ formula: 'Mandelbulb', features: { lighting: { renderMode: 0 }, quality: { pixelThreshold: 0.2 } } });
-  assert((direct.features as any).lighting.ptShadowTolerance === undefined,
-    'a Direct scene is NOT pinned (it never showed the old ratio)');
-
-  const noMode = applyMigrations({ formula: 'Mandelbulb', features: { lighting: { ptBounces: 3 }, quality: { pixelThreshold: 0.2 } } });
-  assert((noMode.features as any).lighting.ptShadowTolerance === undefined,
-    'a preset that does not say Path Tracing is NOT pinned (formula switches stay on the fix)');
-
-  const noThr = applyMigrations({ formula: 'Mandelbulb', features: { lighting: { renderMode: 1 } } });
-  assert((noThr.features as any).lighting.ptShadowTolerance === 2,
-    'a path-traced save that omits pixelThreshold is pinned to 1/0.5 = 2');
-
-  const fresh = applyMigrations({ formula: 'Mandelbulb', features: { lighting: { renderMode: 1, ptShadowTolerance: 1 }, quality: { pixelThreshold: 0.2 } } });
-  assert((fresh.features as any).lighting.ptShadowTolerance === 1,
-    'a scene saved since the fix (explicit 1) is left alone');
-
-  // The version tag is not persisted, so a save/reload replays the chain. The pin
-  // must not be recomputed from a pixelThreshold the user changed afterwards.
-  delete (p8 as any)._migrationVersion;
-  (p8.features as any).quality.pixelThreshold = 1;
-  const p8b = applyMigrations(p8);
-  assert(Math.abs((p8b.features as any).lighting.ptShadowTolerance - 5) < 1e-9,
-    'a second pass keeps the pinned value');
-
-  const lo = applyMigrations({ formula: 'Mandelbulb', features: { lighting: { renderMode: 1 }, quality: { pixelThreshold: 0.01 } } });
-  const hi = applyMigrations({ formula: 'Mandelbulb', features: { lighting: { renderMode: 1 }, quality: { pixelThreshold: 40 } } });
-  assert((lo.features as any).lighting.ptShadowTolerance === 10 && (hi.features as any).lighting.ptShadowTolerance === 0.5,
-    'an out-of-range pixelThreshold clamps to the param range');
-
-  const bare = applyMigrations({ formula: 'Mandelbulb', features: {} });
-  assert(!!bare && (bare.features as any).lighting === undefined, 'a scene without a lighting slice survives and gains none');
+  const saved = applyMigrations({ formula: 'Mandelbulb', features: { lighting: { renderMode: 1, ptShadowTolerance: 5 }, quality: { pixelThreshold: 0.2 } } });
+  assert((saved.features as any).lighting.ptShadowTolerance === 5,
+    'an explicit saved value is left alone');
 }
 
 // --- Test 9: v9 old path-traced Sphere lights convert into the one falloff model

@@ -103,16 +103,16 @@ export const PseudoKleinian06: FractalDefinition = {
                 mode2: 0,
                 repeats2: 50, phase2: 0, blendMode: 3, blendOpacity: 1, twist2: 0,
                 layer3Color: '#ffffff', layer3Scale: 89, layer3Strength: 0, layer3Bump: 0.2, layer3Turbulence: 0,
-                gradient: [
+                gradient: { stops: [
                     { id: '1', position: 0,    color: '#1a2a4a', bias: 0.5, interpolation: 'linear' },
                     { id: '2', position: 0.4,  color: '#4a8fbf', bias: 0.5, interpolation: 'linear' },
                     { id: '3', position: 0.75, color: '#d4eaf7', bias: 0.5, interpolation: 'linear' },
                     { id: '4', position: 1,    color: '#ffffff', bias: 0.5, interpolation: 'linear' },
-                ],
-                gradient2: [
+                ], colorSpace: 'linear' },
+                gradient2: { stops: [
                     { id: '1', position: 0, color: '#000000', bias: 0.5, interpolation: 'linear' },
                     { id: '2', position: 1, color: '#ffffff', bias: 0.5, interpolation: 'linear' },
-                ],
+                ], colorSpace: 'linear' },
             },
             materials: {
                 reflection: 0.1, specular: 1.5, roughness: 0.4, diffuse: 1.5, envStrength: 0.3,

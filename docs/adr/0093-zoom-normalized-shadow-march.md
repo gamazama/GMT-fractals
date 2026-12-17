@@ -27,6 +27,15 @@ the *step dynamics* of all marches; this ADR unifies their *units*).
 > same way. Checked by encoding such a preset, decoding it with `parseShareString` and running the
 > migration chain: it comes out at 5 for pixelThreshold 0.2.
 
+> **Update 2026-12-17 (migration v8's pin dropped; owner call):** the matched threshold above stands,
+> but old path-traced scenes are no longer pinned to the pre-fix ratio. Once the path tracer's sky
+> importance sampling was fixed, light sampling carried most of a sky-lit scene's light through
+> that false self-shadow: the PT Lab measured gallery `bonetower` 3.7% darker with light sampling
+> than without, and within ~1% at tolerance 1. Owner: "drop the pin". Migration v8 is removed (its
+> version number stays unused; tombstone note in `app-gmt/migrations.ts`, grep
+> `pt-shadow-tolerance`), so such scenes load at the default 1; one re-saved since 2026-10-13 keeps
+> its explicit value. `npm run test:migrations` section [8] now asserts no pin.
+
 ## Context
 
 The primary trace is fully zoom-aware: its hit threshold `finalEps` is cone-traced

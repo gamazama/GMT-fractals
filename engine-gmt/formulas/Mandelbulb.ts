@@ -86,12 +86,12 @@ export const Mandelbulb: FractalDefinition = {
                 mode: 0, repeats: 2, phase: 0, scale: 18.6916, offset: 0.82243, bias: 1, twist: 0, escape: 1.2,
                 mode2: 4, repeats2: 7, phase2: 0, blendMode: 0, blendOpacity: 0, twist2: 0,
                 layer3Color: "#ffffff", layer3Scale: 20, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0,
-                gradient: [ { id: "2", position: 1, color: "#FFFFFF", bias: 0.5, interpolation: "linear" } ],
-                gradient2: [
+                gradient: { stops: [ { id: "2", position: 1, color: "#FFFFFF", bias: 0.5, interpolation: "linear" } ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "1767363622003", position: 0, color: "#FFFFFF", bias: 0.5, interpolation: "linear" },
                     { id: "1", position: 0.5, color: "#000000", bias: 0.5, interpolation: "linear" },
                     { id: "1767363615540", position: 1, color: "#FFFFFF", bias: 0.5, interpolation: "linear" }
-                ]
+                ], colorSpace: "linear" }
             },
             texturing: { active: false, scaleX: 1, scaleY: 1, offset: {x:0,y:0}, mapU: 6, mapV: 1, layer1Data: null },
             atmosphere: {

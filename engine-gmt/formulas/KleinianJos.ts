@@ -193,18 +193,18 @@ void formula_KleinianJos(inout vec4 z, inout float dr, inout float trap, vec4 c)
             },
             coloring: {
                 mode: 0,
-                gradient: [
+                gradient: { stops: [
                     { id: 'kj0', position: 0,    color: '#050210', bias: 0.5, interpolation: 'linear' },
                     { id: 'kj1', position: 0.3,  color: '#1A3060', bias: 0.5, interpolation: 'linear' },
                     { id: 'kj2', position: 0.6,  color: '#4090C0', bias: 0.5, interpolation: 'linear' },
                     { id: 'kj3', position: 0.85, color: '#90D0F0', bias: 0.5, interpolation: 'linear' },
                     { id: 'kj4', position: 1.0,  color: '#F0F8FF', bias: 0.5, interpolation: 'linear' },
-                ],
+                ], colorSpace: 'linear' },
                 scale: 3.0, offset: 0.0, repeats: 1, phase: 0, bias: 1, twist: 0, escape: 2,
-                gradient2: [
+                gradient2: { stops: [
                     { id: '1', position: 0, color: '#000000', bias: 0.5, interpolation: 'linear' },
                     { id: '2', position: 1, color: '#ffffff', bias: 0.5, interpolation: 'linear' },
-                ],
+                ], colorSpace: 'linear' },
                 mode2: 0, blendMode: 0, blendOpacity: 0,
                 layer3Color: '#ffffff', layer3Scale: 89, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0,
             },

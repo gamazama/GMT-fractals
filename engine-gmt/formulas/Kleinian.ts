@@ -48,15 +48,15 @@ export const Kleinian: FractalDefinition = {
                 mode2: 0, // Trap
                 repeats2: 100, phase2: 0, blendMode: 3, blendOpacity: 1, twist2: 0,
                 layer3Color: "#ffffff", layer3Scale: 89, layer3Strength: 0, layer3Bump: 0.2, layer3Turbulence: 0,
-                gradient: [
+                gradient: { stops: [
                     { id: "2", position: 0, color: "#FFFFFF", bias: 0.5, interpolation: "linear" },
                     { id: "1", position: 0.8275862068965517, color: "#3E3E3E", bias: 0.5, interpolation: "linear" },
                     { id: "1767121500027", position: 1, color: "#FFFFFF", bias: 0.5, interpolation: "linear" }
-                ],
-                gradient2: [
+                ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "1", position: 0, color: "#000000", bias: 0.5, interpolation: "linear" },
                     { id: "2", position: 1, color: "#ffffff", bias: 0.5, interpolation: "linear" }
-                ]
+                ], colorSpace: "linear" }
             },
             texturing: { active: false, scaleX: 1, scaleY: 1, offset: {x:0,y:0}, mapU: 6, mapV: 1, layer1Data: null },
             materials: {

@@ -94,7 +94,7 @@ export const AmazingBox: FractalDefinition = {
                 phase: 0.36,
                 bias: 1,
                 escape: 32.06,
-                gradient: [
+                gradient: { stops: [
                     { id: "0", position: 0, color: "#d3f2a3" },
                     { id: "1", position: 0.167, color: "#97e196" },
                     { id: "2", position: 0.333, color: "#6cc08b" },
@@ -102,16 +102,16 @@ export const AmazingBox: FractalDefinition = {
                     { id: "4", position: 0.667, color: "#217a79" },
                     { id: "5", position: 0.833, color: "#105965" },
                     { id: "6", position: 1, color: "#074050" }
-                ],
+                ], colorSpace: "linear" },
                 mode2: 8.0, // Last Length
                 repeats2: 96.2,
                 phase2: -2.898,
                 blendMode: 6.0, // Bump
-                gradient2: [
+                gradient2: { stops: [
                     { id: "0", position: 0, color: "#ffffff" },
                     { id: "1", position: 0.293, color: "#000000" },
                     { id: "2", position: 0.903, color: "#ffffff" }
-                ],
+                ], colorSpace: "linear" },
                 layer3Scale: 89,
                 layer3Strength: 0
             },

@@ -61,15 +61,15 @@ export const Tetrabrot: FractalDefinition = {
                 mode2: 5, // Normal
                 repeats2: 1, phase2: 2.4, blendMode: 0, blendOpacity: 0, twist2: 0,
                 layer3Color: "#ffffff", layer3Scale: 89, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0,
-                gradient: [
+                gradient: { stops: [
                     { id: "1766256604050_0", position: 0, color: "#0A4CD3", bias: 0.5, interpolation: "linear" },
                     { id: "1766256604050_1", position: 0.5, color: "#3E7FAA", bias: 0.5, interpolation: "linear" },
                     { id: "1766256604050_2", position: 1, color: "#62E9E9", bias: 0.5, interpolation: "linear" }
-                ],
-                gradient2: [
+                ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "1", position: 0.61, color: "#FFFFFF" },
                     { id: "2", position: 0.88, color: "#FF0505" }
-                ]
+                ], colorSpace: "linear" }
             },
             atmosphere: {
                 fogNear: 0.0001, fogFar: 501, fogColor: "#000000", fogDensity: 0,

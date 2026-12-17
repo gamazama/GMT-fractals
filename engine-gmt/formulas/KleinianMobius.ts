@@ -203,19 +203,19 @@ void formula_KleinianMobius(inout vec4 z, inout float dr, inout float trap, vec4
             },
             coloring: {
                 mode: 0,
-                gradient: [
+                gradient: { stops: [
                     { id: 'km0', position: 0,    color: '#0D0508', bias: 0.5, interpolation: 'linear' },
                     { id: 'km1', position: 0.25, color: '#6B2010', bias: 0.5, interpolation: 'linear' },
                     { id: 'km2', position: 0.55, color: '#C87030', bias: 0.5, interpolation: 'linear' },
                     { id: 'km3', position: 0.8,  color: '#E8C880', bias: 0.5, interpolation: 'linear' },
                     { id: 'km4', position: 1.0,  color: '#FFF5E0', bias: 0.5, interpolation: 'linear' },
-                ],
+                ], colorSpace: 'linear' },
                 scale: 1.5736930970144798, offset: 0.2993916900429188,
                 repeats: 1, phase: 0, bias: 1, twist: 0, escape: 2,
-                gradient2: [
+                gradient2: { stops: [
                     { id: '1', position: 0, color: '#000000', bias: 0.5, interpolation: 'linear' },
                     { id: '2', position: 1, color: '#ffffff', bias: 0.5, interpolation: 'linear' },
-                ],
+                ], colorSpace: 'linear' },
                 mode2: 0, blendMode: 0, blendOpacity: 0,
                 layer3Color: '#ffffff', layer3Scale: 89, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0,
             },
@@ -247,7 +247,7 @@ void formula_KleinianMobius(inout vec4 z, inout float dr, inout float trap, vec4
             },
             postEffects: { bloomIntensity: 0.26, bloomThreshold: 0.06, bloomRadius: 7, caStrength: 0 },
             colorGrading: {
-                active: true, toneMapping: 0, saturation: 1,
+                active: true, toneMapping: 3, saturation: 1,
                 levelsMin: 0, levelsMax: 1, levelsGamma: 1.0585570116002794,
             },
             optics: { camFov: 60, dofStrength: 0.0145, dofFocus: 2.412 },

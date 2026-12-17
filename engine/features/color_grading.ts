@@ -49,8 +49,13 @@ export const ColorGradingFeature: FeatureDefinition = {
             noAccumReset: true
         },
         toneMapping: {
+            // Neutral (Khronos PBR Neutral) for new scenes since 2026-12-17: picked colours
+            // display as picked (ColorChecker in white light: mean CIEDE2000 1.4, against 9.1 for
+            // ACES and 8.9 for AgX) and hold their hue when pushed bright. Saves carry their own
+            // value, so old scenes keep ACES. Only GMT's post pass reads it today.
+            // @see docs/adr/0141-new-scenes-are-linear-and-neutral.md
             type: 'float',
-            default: 0.0,
+            default: 3.0,
             label: 'Tone Mapping',
             shortId: 'tm',
             uniform: 'uToneMapping',

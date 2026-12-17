@@ -130,7 +130,7 @@ gmt_precalcRodrigues(uVec3B);`,
                     { id: "1", position: 0.241, color: "#000000", bias: 0.5, interpolation: "linear" },
                     { id: "2", position: 0.676, color: "#5CBDFF", bias: 0.5, interpolation: "linear" },
                     { id: "3", position: 0.838, color: "#000000", bias: 0.5, interpolation: "linear" }
-                ], colorSpace: "srgb" },
+                ], colorSpace: "linear" },
                 mode2: 11, scale2: 1.098, offset2: -0.479, repeats2: 2, phase2: -0.34, bias2: 1, twist2: 0,
                 blendMode: 1, blendOpacity: 3,
                 layer3Color: "#ffffff", layer3Scale: 89, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0, layer3Enabled: true

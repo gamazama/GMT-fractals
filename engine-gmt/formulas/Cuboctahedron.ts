@@ -102,10 +102,10 @@ export const Cuboctahedron: FractalDefinition = {
                 colorIter: 0,
                 twist: 0,
                 escape: 2,
-                gradient2: [
+                gradient2: { stops: [
                     { id: "1", position: 0.4, color: "#FFFFFF" },
                     { id: "2", position: 0.85, color: "#3CB371" },
-                ],
+                ], colorSpace: "linear" },
                 mode2: 5,
                 scale2: 1,
                 offset2: 0,
@@ -247,7 +247,7 @@ export const Cuboctahedron: FractalDefinition = {
                 physicsProbeMode: 0,
                 manualDistance: 10,
             },
-            colorGrading: { active: false, toneMapping: 0, saturation: 1, levelsMin: 0, levelsMax: 1, levelsGamma: 1 },
+            colorGrading: { active: false, toneMapping: 3, saturation: 1, levelsMin: 0, levelsMax: 1, levelsGamma: 1 },
             optics: { camType: 0, camFov: 36, orthoScale: 2, dofStrength: 0, dofFocus: 5 },
         },
         cameraPos: { x: 0, y: 0, z: 0 },

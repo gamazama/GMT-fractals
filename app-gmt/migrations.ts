@@ -255,50 +255,12 @@ registerMigration({
     },
 });
 
-// v8 (2026-10-13) — path-traced shadow rays test at the surface's own threshold.
-// The path tracer's NEE epsilon (pathtracer.ts, grep `visualLimitNEE`) left
-// uPixelThreshold out of the footprint formula that the primary march and
-// Direct's shadows both use, so its shadow rays ran 1/pixelThreshold times
-// coarser than the surface they left and self-shadowed on it — over half the
-// direct light on a detailed surface at pixelThreshold 0.2. That is fixed;
-// lighting.ptShadowTolerance (default 1) is the ratio to the surface threshold.
-//
-// Scenes SAVED path traced were lit and exposed against that false shadow, so
-// they are pinned to the ratio they rendered with: 1/pixelThreshold. That is
-// the ratio at device pixel ratio 1, the app default. The old formula also had
-// uInternalScale (= DPR) on the wrong side of the divide, and a scene does not
-// record the DPR it was viewed at, so a scene authored at another DPR comes
-// back close rather than identical. Three things the rule depends on:
-//  - The version tag is not persisted (a save/reload replays this whole chain),
-//    so the test is CONTENT: a scene saved since the fix carries
-//    ptShadowTolerance explicitly and is left alone. Files, PNGs, gallery items
-//    and shared scenes all store the full parameter set.
-//  - NARROW on purpose, as v6: only renderMode = Path Tracing is pinned. A
-//    Direct scene never showed the old ratio, and pinning every loaded preset
-//    would hand the old shadows to every formula switch and every new scene.
-//  - Share links are covered too. (Corrected 2026-10-13: this bullet first
-//    claimed a link stores only what differs from defaults, so an old one could
-//    not be told from a new one. It does not — every feature slice is emitted
-//    whole; grep `READ BEFORE EDITING THE SKIP-LIST` in utils/UrlStateEncoder.ts.
-//    A link made before the fix simply lacks the key, like an old file.)
-// @see docs/adr/0093-zoom-normalized-shadow-march.md (update 2026-10-13)
-const PIXEL_THRESHOLD_DEFAULT = 0.5;   // quality.pixelThreshold default, for saves that omit it
-
-registerMigration({
-    version: 8,
-    id: 'app-gmt.pt-shadow-tolerance',
-    apply: (p: any) => {
-        const l = p?.features?.lighting;
-        if (!l || typeof l !== 'object') return p;
-        if (l.ptShadowTolerance !== undefined) return p;   // saved since the fix, or already pinned
-        if (l.renderMode !== 1) return p;
-        const stored = p.features.quality?.pixelThreshold;
-        const threshold = typeof stored === 'number' && stored > 0 ? stored : PIXEL_THRESHOLD_DEFAULT;
-        // Clamp to the param's range; pixelThreshold's own range (0.1–2) maps onto it exactly.
-        l.ptShadowTolerance = Math.min(10, Math.max(0.5, 1 / threshold));
-        return p;
-    },
-});
+// v8 (app-gmt.pt-shadow-tolerance, 2026-10-13) pinned scenes saved path traced before the
+// shadow-ray threshold fix to Shadow Tolerance = 1/pixelThreshold: the false self-shadow they
+// were lit against. Dropped 2026-12-17 (owner call): once the sky's importance sampling worked,
+// that shadow sat on most of the light and darkened those scenes (gallery `bonetower` -3.7%).
+// They now load at the default 1. A scene re-saved in between keeps its explicit value; the
+// slider resets it. Version 8 stays unused. @see docs/adr/0093-zoom-normalized-shadow-march.md
 
 // v9 (2026-10-13) — a Sphere light's distance law is its own Falloff / Range
 // (ADR-0138). The path tracer used to give Sphere lights a built-in

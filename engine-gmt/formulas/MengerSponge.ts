@@ -86,7 +86,7 @@ export const MengerSponge: FractalDefinition = {
                 vec3B: { x: 1.013, y: 1.013, z: 1.043 }
             },
             coloring: {
-                gradient: [
+                gradient: { stops: [
                     { id: "1767569325432_0", position: 0, color: "#3d5941", bias: 0.5, interpolation: "linear" },
                     { id: "1767569325432_1", position: 0.167, color: "#778868", bias: 0.5, interpolation: "linear" },
                     { id: "1767569325432_2", position: 0.333, color: "#b5b991", bias: 0.5, interpolation: "linear" },
@@ -94,12 +94,12 @@ export const MengerSponge: FractalDefinition = {
                     { id: "1767569325432_4", position: 0.667, color: "#edbb8a", bias: 0.5, interpolation: "linear" },
                     { id: "1767569325432_5", position: 0.833, color: "#de8a5a", bias: 0.5, interpolation: "linear" },
                     { id: "1767569325432_6", position: 1, color: "#ca562c", bias: 0.5, interpolation: "linear" }
-                ],
+                ], colorSpace: "linear" },
                 mode: 6, scale: 3.099, offset: -0.194, repeats: 3.1, phase: -0.19, bias: 1, twist: 0, escape: 1.9,
-                gradient2: [
+                gradient2: { stops: [
                     { id: "1", position: 0, color: "#000000" },
                     { id: "2", position: 1, color: "#ffffff" }
-                ],
+                ], colorSpace: "linear" },
                 mode2: 5, scale2: 1, offset2: 0, repeats2: 1, phase2: 0, bias2: 1, twist2: 0,
                 blendMode: 0, blendOpacity: 0,
                 layer3Color: "#ffffff", layer3Scale: 10, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0

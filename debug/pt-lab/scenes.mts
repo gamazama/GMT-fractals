@@ -40,8 +40,9 @@ export interface LabScene {
     spp: number;
     camera: { pos: V3; target: V3; fovY: number };
     sphere: { radius: number };
-    /** 'sphere' (default, vs Mitsuba) or 'oven' (closed emissive room, analytic). */
-    shape?: 'sphere' | 'oven';
+    /** 'sphere' (default, vs Mitsuba), 'oven' (closed emissive room, analytic) or 'chart'
+     *  (lab-chart.gmf: the CHART_SRGB patches; no reference, measured like a hero scene). */
+    shape?: 'sphere' | 'oven' | 'chart';
     material: Material;
     sky?: { file: 'uniform.hdr' | 'sunsky.hdr'; strength: number };
     /** Directional light: dir points TOWARD the light; irradiance on a surface facing it. */
@@ -68,6 +69,14 @@ export const SUN_DIR: V3 = (() => {
     return [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)];
 })();
 
+/** The 24 ColorChecker Classic patches as sRGB (D65), row-major from the top left. */
+export const CHART_SRGB = [
+    '#735244', '#c29682', '#627a9d', '#576c43', '#8580b1', '#67bdaa',
+    '#d67e2c', '#505ba6', '#c15a63', '#5e3c6c', '#9dbc40', '#e0a32e',
+    '#383d96', '#469449', '#af363c', '#e7c71f', '#bb5695', '#0885a1',
+    '#f3f3f2', '#c8c8c8', '#a0a0a0', '#7a7a79', '#555555', '#343434',
+];
+
 const CAM = { pos: [0, 0.35, 3.6] as V3, target: [0, 0, 0] as V3, fovY: 38 };
 const BALL = { radius: 1 };
 const LAB_SIZE: [number, number] = [512, 512];
@@ -90,6 +99,13 @@ export const SCENES: Scene[] = [
     { kind: 'lab', id: 'oven', group: 'Energy', question: 'Closed room, camera inside: every surface reflects half the light and glows at 0.5 — every pixel must read the same (≈1, under 8 bounces). Checks emission, bounces, Russian roulette and leaks together, on a Menger sponge.',
       size: LAB_SIZE, spp: LAB_SPP, camera: { pos: [0.4, 0.9, 4.0], target: [0.2, -0.1, 0], fovY: 60 }, sphere: BALL, shape: 'oven',
       material: { albedo: [0.5, 0.5, 0.5], metal: 0, roughness: 0.5, specular: 0 } },
+
+    // ── Colour: what you pick is what you see. A flat chart in a uniform white sky at 0 EV, in the
+    // default material (Specular 1): with tone mapping None every patch shows its picked colour, so
+    // a tone mapper or gradient mode is judged by how far it moves them (debug/scratch look sheet).
+    { kind: 'lab', id: 'chart', group: 'Colour', question: 'ColorChecker chart in white light, default material: how far does each tone mapper move picked colours?',
+      size: [768, 512], spp: 256, camera: { pos: [0, 0, 7.5], target: [0, 0, 0], fovY: 36 }, sphere: BALL, shape: 'chart',
+      material: { albedo: [1, 1, 1], metal: 0, roughness: 0.5, specular: 1 }, sky: { file: 'uniform.hdr', strength: 1 } },
 
     // ── The lookdev trio, under a real sun + sky.
     { kind: 'lab', id: 'grey-ball', group: 'Sky light', question: 'An 18% grey matte ball under sun and sky: does it match Mitsuba?',

@@ -12,10 +12,14 @@
  * out of reach. The object's mean brightness divided by the sky's is the reading.
  *
  * Cases:
- *   lambert   — Reflectivity 0: a pure white diffuse surface. MUST read 1.000; this is the
- *               gate (the integrator itself: lobe choice, Russian roulette, env MIS).
- *   dielectric/metal rows — reported, not gated: single-scattering GGX loses energy on
- *               rough surfaces by construction. They are the target of the material work.
+ *   lambert   — Reflectivity 0: a pure white diffuse surface. MUST read 1.000 (the
+ *               integrator itself: lobe choice, Russian roulette, env MIS).
+ *   metal     — white metal at three roughnesses. MUST read 1.000 too: the GGX lobe's sample
+ *               weight (chunks/vndf.ts) plus its multiple-scattering compensation
+ *               (ggxMultiScatter, ggxAlbedoTable.ts) return all the light. Before 2026-12-17
+ *               they read 0.970 / 0.829 / 0.506.
+ *   dielectric rows — reported, not gated: the glossy coat over the matte base is not yet
+ *               energy-conserving (the next material step).
  *
  * Seen red 2026-12-17: the sampler before the QMC rewrite read 0.986 on lambert (its
  * lobe choice and Russian roulette drew non-uniform numbers); the QMC sampler reads 0.999.
@@ -24,7 +28,7 @@
  */
 import { chromium } from 'playwright';
 
-const BASE_URL = process.env.ENGINE_URL ?? 'http://localhost:3400';
+const BASE_URL = (process.env.ENGINE_URL ?? 'http://localhost:3400/').replace(/\/$/, '');
 const W = 384, H = 384, SAMPLES = Number(process.env.FURNACE_SPP ?? 512);
 // Sky colour white reaches the shader as ~5.55 (the Sky Color picker is display-referred:
 // UniformManager inverts ACES on it), so 0.1 puts the sky near 0.55, inside the display range.
@@ -35,9 +39,9 @@ const CASES: Array<{ name: string; mat: Record<string, number>; gate?: boolean }
     { name: 'lambert',               mat: { specular: 0, reflection: 0, roughness: 0.5 }, gate: true },
     { name: 'dielectric rough 0.2',  mat: { specular: 1, reflection: 0, roughness: 0.2 } },
     { name: 'dielectric rough 0.6',  mat: { specular: 1, reflection: 0, roughness: 0.6 } },
-    { name: 'metal rough 0.2',       mat: { specular: 1, reflection: 1, roughness: 0.2 } },
-    { name: 'metal rough 0.6',       mat: { specular: 1, reflection: 1, roughness: 0.6 } },
-    { name: 'metal rough 1.0',       mat: { specular: 1, reflection: 1, roughness: 1.0 } },
+    { name: 'metal rough 0.2',       mat: { specular: 1, reflection: 1, roughness: 0.2 }, gate: true },
+    { name: 'metal rough 0.6',       mat: { specular: 1, reflection: 1, roughness: 0.6 }, gate: true },
+    { name: 'metal rough 1.0',       mat: { specular: 1, reflection: 1, roughness: 1.0 }, gate: true },
 ];
 
 const browser = await chromium.launch({

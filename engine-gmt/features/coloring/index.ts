@@ -79,7 +79,10 @@ export const ColoringFeature: FeatureDefinition = {
         // --- LAYER 1 ---
         gradient: {
             type: 'gradient',
-            default: [{ id: '2', position: 1.0, color: '#ffffff', bias: 0.5, interpolation: 'linear' }],
+            // Output Mode Linear: picked colours render as picked (owner call 2026-12-17). A SAVED
+            // gradient without colorSpace still reads as sRGB, so old scenes keep their look.
+            // @see docs/adr/0141-new-scenes-are-linear-and-neutral.md
+            default: { stops: [{ id: '2', position: 1.0, color: '#ffffff', bias: 0.5, interpolation: 'linear' }], colorSpace: 'linear' },
             label: 'Gradient',
             shortId: 'g1',
             uniform: 'uGradientTexture',
@@ -204,7 +207,7 @@ export const ColoringFeature: FeatureDefinition = {
         // --- LAYER 2 ---
         gradient2: {
             type: 'gradient',
-            default: [{ id: '1', position: 0.0, color: '#000000' }, { id: '2', position: 1.0, color: '#ffffff' }],
+            default: { stops: [{ id: '1', position: 0.0, color: '#000000' }, { id: '2', position: 1.0, color: '#ffffff' }], colorSpace: 'linear' },
             label: 'Gradient 2',
             shortId: 'g2',
             uniform: 'uGradientTexture2',

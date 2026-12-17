@@ -122,7 +122,7 @@ export const MixPinski: FractalDefinition = {
                 scale2: 14.312371802828013, offset2: 3.2910086244771835, repeats2: 6, phase2: 0, bias2: 1, twist2: 0,
                 blendMode: 3, blendOpacity: 0,
                 layer3Color: "#000000", layer3Scale: 23.20419452683914, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0, layer3Enabled: true,
-                gradient: [
+                gradient: { stops: [
                     { id: "1773421493405_7", position: 0,                   color: "#FFFFFF", bias: 0.5, interpolation: "linear" },
                     { id: "1773421493405_6", position: 0.143,               color: "#9BF5FF", bias: 0.5, interpolation: "linear" },
                     { id: "1773421493405_5", position: 0.286,               color: "#FFAE55", bias: 0.5, interpolation: "linear" },
@@ -131,11 +131,11 @@ export const MixPinski: FractalDefinition = {
                     { id: "1773421493405_2", position: 0.714,               color: "#000000", bias: 0.5, interpolation: "linear" },
                     { id: "1773421493405_1", position: 0.857,               color: "#005662", bias: 0.5, interpolation: "linear" },
                     { id: "1773421493405_0", position: 1,                   color: "#00485E", bias: 0.5, interpolation: "linear" }
-                ],
-                gradient2: [
+                ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "1", position: 0, color: "#000000", bias: 0.20422535211267606, interpolation: "linear" },
                     { id: "2", position: 1, color: "#FFFFFF", bias: 0.5, interpolation: "linear" }
-                ]
+                ], colorSpace: "linear" }
             },
             ao: { aoIntensity: 0.535, aoSpread: 0.004173235403614006, aoSamples: 5, aoEnabled: true, aoMode: true },
             atmosphere: {

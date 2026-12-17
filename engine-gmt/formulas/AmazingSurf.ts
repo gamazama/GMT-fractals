@@ -56,15 +56,15 @@ export const AmazingSurf: FractalDefinition = {
                 mode2: 4, // Angle
                 repeats2: 2284.7, phase2: 2.4, blendMode: 6, blendOpacity: 0, twist2: 0,
                 layer3Color: "#ffffff", layer3Scale: 89, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0,
-                gradient: [
+                gradient: { stops: [
                     { id: "1767122909918_0", position: 0, color: "#DF7200", bias: 0.5, interpolation: "linear" },
                     { id: "1767122909918_1", position: 0.5, color: "#cc8800", bias: 0.5, interpolation: "linear" },
                     { id: "1767122909918_2", position: 1, color: "#ffeeaa", bias: 0.5, interpolation: "linear" }
-                ],
-                gradient2: [
+                ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "1", position: 0, color: "#000000" },
                     { id: "2", position: 1, color: "#ffffff" }
-                ]
+                ], colorSpace: "linear" }
             },
             texturing: { active: false, scaleX: 1, scaleY: 1, offset: {x:0,y:0}, mapU: 6, mapV: 1, layer1Data: null },
             materials: {

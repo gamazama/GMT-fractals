@@ -70,7 +70,7 @@ export const BoxBulb: FractalDefinition = {
                 mode2: 0, // Trap
                 repeats2: 100, phase2: 2.4, blendMode: 3, blendOpacity: 1, twist2: 0,
                 layer3Color: "#ffffff", layer3Scale: 89, layer3Strength: 0, layer3Bump: 0.2, layer3Turbulence: 0,
-                gradient: [
+                gradient: { stops: [
                     { id: "1766255418053_0", position: 0.0642570281124498, color: "#567C1A", bias: 0.5, interpolation: "linear" },
                     { id: "1766255418053_1", position: 0.167, color: "#33A532", bias: 0.5, interpolation: "linear" },
                     { id: "1766255418053_2", position: 0.333, color: "#18DA5F", bias: 0.5, interpolation: "linear" },
@@ -79,11 +79,11 @@ export const BoxBulb: FractalDefinition = {
                     { id: "1766258643816", position: 0.7469879518072289, color: "#4B0000", bias: 0.5, interpolation: "linear" },
                     { id: "1766255418053_5", position: 0.833, color: "#105965", bias: 0.5, interpolation: "linear" },
                     { id: "1766255418053_6", position: 1, color: "#074050", bias: 0.5, interpolation: "linear" }
-                ],
-                gradient2: [
+                ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "1", position: 0, color: "#000000" },
                     { id: "2", position: 1, color: "#ffffff" }
-                ]
+                ], colorSpace: "linear" }
             },
             atmosphere: {
                 fogNear: 0.0001, fogFar: 501, fogColor: "#132218", fogDensity: 0.14,

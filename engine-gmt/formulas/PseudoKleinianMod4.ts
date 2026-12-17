@@ -117,19 +117,19 @@ export const PseudoKleinianMod4: FractalDefinition = {
                 vec3C: { x: 0, y: 0, z: 0 }
             },
             coloring: {
-                gradient: [
+                gradient: { stops: [
                     { id: "pk4_0", position: 0, color: "#0A0A1A", bias: 0.5, interpolation: "linear" },
                     { id: "pk4_1", position: 0.25, color: "#2B1B4E", bias: 0.5, interpolation: "linear" },
                     { id: "pk4_2", position: 0.45, color: "#4A6FA5", bias: 0.5, interpolation: "linear" },
                     { id: "pk4_3", position: 0.65, color: "#8ECAE6", bias: 0.5, interpolation: "linear" },
                     { id: "pk4_4", position: 0.85, color: "#E0E0E0", bias: 0.5, interpolation: "linear" },
                     { id: "pk4_5", position: 1, color: "#0A0A1A", bias: 0.5, interpolation: "linear" }
-                ],
+                ], colorSpace: "linear" },
                 mode: 0, scale: 2.72, offset: -0.203, repeats: 3, phase: 0, bias: 1, twist: 0, escape: 2,
-                gradient2: [
+                gradient2: { stops: [
                     { id: "1", position: 0.4, color: "#FFFFFF" },
                     { id: "2", position: 0.85, color: "#4A6FA5" }
-                ],
+                ], colorSpace: "linear" },
                 mode2: 5, scale2: 1, offset2: 0, repeats2: 1, phase2: 0, bias2: 1, twist2: 0,
                 blendMode: 2, blendOpacity: 0,
                 layer3Color: "#ffffff", layer3Scale: 89, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0, layer3Enabled: true

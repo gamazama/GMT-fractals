@@ -110,10 +110,10 @@ export const Coxeter: FractalDefinition = {
                     { id: "cox_14", position: 1, color: "#7A0402", bias: 0.5, interpolation: "linear" }
                 ], colorSpace: "linear" },
                 mode: 0, scale: 2.144, offset: 0.517, repeats: 1.2, phase: 0.4, bias: 1, twist: 0, escape: 2,
-                gradient2: [
+                gradient2: { stops: [
                     { id: "1", position: 0.4, color: "#FFFFFF" },
                     { id: "2", position: 0.88, color: "#8A2BE2" }
-                ],
+                ], colorSpace: "linear" },
                 mode2: 5, scale2: 1, offset2: 0, repeats2: 1, phase2: 0, bias2: 1, twist2: 0,
                 blendMode: 2, blendOpacity: 0,
                 layer3Color: "#ffffff", layer3Scale: 89, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0, layer3Enabled: true

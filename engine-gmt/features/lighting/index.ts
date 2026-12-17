@@ -43,8 +43,7 @@ export interface LightingState {
     ptReflMode: number;
     ptMaxLuminance: number;
     /** Path-traced shadow-ray threshold as a multiple of the surface's own hit
-     *  threshold. 1 = matched; old path-traced scenes are pinned to their pre-fix
-     *  ratio by migration v8 (app-gmt/migrations.ts). */
+     *  threshold. 1 = matched (every scene loads there; the v8 pin is gone). */
     ptShadowTolerance: number;
     specularModel: number; // 0=legacy Blinn-Phong (older scenes), 1=Cook-Torrance GGX (the default), 2=Fresnel-weighted Blinn-Phong (Fastest preset)
     lights: LightParams[];
@@ -148,6 +147,7 @@ export const LightingFeature: FeatureDefinition = {
         // Defaults are 1×1 stubs so the GLSL declarations stay valid when no CDF has been built.
         { name: Uniforms.EnvCDFMarginal, type: 'sampler2D', default: null },
         { name: Uniforms.EnvCDFConditional, type: 'sampler2D', default: null },
+        { name: Uniforms.GGXAlbedo, type: 'sampler2D', default: null },  // set once: MaterialController (ggxAlbedoTable.ts)
         { name: Uniforms.EnvCDFSize, type: 'vec2', default: new THREE.Vector2(1, 1) },
         { name: Uniforms.EnvLumIntegral, type: 'float', default: 1.0 },
         // Top mip level of the env map (floor(log2(max(W,H)))). Drives the
@@ -323,15 +323,14 @@ export const LightingFeature: FeatureDefinition = {
             // at (trace.ts finalEps). Until 2026-10-13 the path tracer left
             // uPixelThreshold out of that threshold (pathtracer.ts, grep
             // visualLimitNEE), so its shadow rays ran 1/pixelThreshold times
-            // coarser and self-shadowed on the surface they left. Scenes saved
-            // path traced before the fix were lit against that false shadow, so
-            // migration v8 (app-gmt/migrations.ts) loads them with the old ratio
-            // here. The range is exactly 1/pixelThreshold over that param's own
-            // range (0.1–2), so every legacy value fits unclamped.
+            // coarser and self-shadowed on the surface they left. Migration v8
+            // pinned scenes saved before the fix to that ratio (1/pixelThreshold,
+            // which is why the range is 0.5–10); the pin was dropped 2026-12-17
+            // and they load at 1 (app-gmt/migrations.ts, grep pt-shadow-tolerance).
             type: 'float', default: 1.0, label: 'Shadow Tolerance', shortId: 'pst', uniform: 'uPTShadowTolerance',
             min: 0.5, max: 10.0, step: 0.01, scale: 'log',
             group: 'engine_settings', parentId: 'ptEnabled',
-            description: 'How close a shadow ray may pass to a surface before it counts as blocked, in multiples of the surface hit threshold. 1 = matched. Higher adds self-shadow on fine detail. Older path-traced scenes load with the value that keeps their look.'
+            description: 'How close a shadow ray may pass to a surface before it counts as blocked, in multiples of the surface hit threshold. 1 = matched. Higher adds self-shadow on fine detail.'
         },
         // --- RUNTIME CONTROL ---
         shadows: {

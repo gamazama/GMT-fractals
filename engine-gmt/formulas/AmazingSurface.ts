@@ -153,7 +153,7 @@ export const AmazingSurface: FractalDefinition = {
                 textureScale: { x: 1, y: 1 }
             },
             coloring: {
-                gradient: [
+                gradient: { stops: [
                     { id: "2", position: 0.29337201676350744, color: "#FFFFFF", bias: 0.5, interpolation: "step" },
                     { id: "1768067662570", position: 0.32743611518925475, color: "#4F8728", bias: 0.33333333333333326, interpolation: "step" },
                     { id: "1768067659362", position: 0.4161607050126708, color: "#FFFFFF", bias: 0.5, interpolation: "step" },
@@ -161,7 +161,7 @@ export const AmazingSurface: FractalDefinition = {
                     { id: "1768067722341", position: 0.6094535614136845, color: "#FFFFFF", bias: 0.5, interpolation: "linear" },
                     { id: "1768067729100", position: 0.6876155711314749, color: "#FFB716", bias: 0.5, interpolation: "linear" },
                     { id: "1768067900586", position: 0.7932402117621893, color: "#FFFFFF", bias: 0.5, interpolation: "linear" }
-                ],
+                ], colorSpace: "linear" },
                 mode: 0,
                 scale: 13.919207813258625,
                 offset: 0.787073242086744,
@@ -170,10 +170,10 @@ export const AmazingSurface: FractalDefinition = {
                 bias: 1,
                 twist: 0,
                 escape: 1.0069316688518042,
-                gradient2: [
+                gradient2: { stops: [
                     { id: "1", position: 0, color: "#000000" },
                     { id: "2", position: 1, color: "#ffffff" }
-                ],
+                ], colorSpace: "linear" },
                 mode2: 4,
                 scale2: 1,
                 offset2: 0,

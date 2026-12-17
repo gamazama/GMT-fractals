@@ -80,7 +80,7 @@ export const SierpinskiTetrahedron: FractalDefinition = {
                 mode2: 4, // Angle
                 repeats2: 1, phase2: 0, blendMode: 0, blendOpacity: 0, twist2: 0,
                 layer3Color: "#ffffff", layer3Scale: 89, layer3Strength: 0, layer3Bump: 0.2, layer3Turbulence: 0,
-                gradient: [
+                gradient: { stops: [
                     { id: "1766253802332_11", position: 0, color: "#666666", bias: 0.5, interpolation: "linear" },
                     { id: "1766253802332_10", position: 0.09099999999999997, color: "#994E95", bias: 0.5, interpolation: "linear" },
                     { id: "1766253802332_9", position: 0.18200000000000005, color: "#6F4070", bias: 0.5, interpolation: "linear" },
@@ -93,11 +93,11 @@ export const SierpinskiTetrahedron: FractalDefinition = {
                     { id: "1766253802332_2", position: 0.8180000000000001, color: "#38A6A5", bias: 0.5, interpolation: "linear" },
                     { id: "1766253802332_1", position: 0.909, color: "#1D6996", bias: 0.5, interpolation: "linear" },
                     { id: "1766253802332_0", position: 1, color: "#5F4690", bias: 0.5, interpolation: "linear" }
-                ],
-                gradient2: [
+                ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "1", position: 0, color: "#000000" },
                     { id: "2", position: 1, color: "#FFFFFF" }
-                ]
+                ], colorSpace: "linear" }
             },
             atmosphere: {
                 fogNear: 0, fogFar: 100, fogColor: "#000000", fogDensity: 0,

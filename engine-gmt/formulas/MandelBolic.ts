@@ -258,7 +258,7 @@ export const MandelBolic: FractalDefinition = {
                         { id: "1771879786393_8", position: 0.889, color: "#3288bd", bias: 0.5, interpolation: "linear" },
                         { id: "1771879786393_9", position: 1, color: "#5e4fa2", bias: 0.5, interpolation: "linear" }
                     ],
-                    colorSpace: "srgb"
+                    colorSpace: "linear"
                 },
                 mode: 1,
                 scale: 1.1510942207477979,
@@ -268,11 +268,11 @@ export const MandelBolic: FractalDefinition = {
                 bias: 1,
                 twist: 0,
                 escape: 1.2,
-                gradient2: [
+                gradient2: { stops: [
                     { id: "1767363622003", position: 0, color: "#FFFFFF", bias: 0.5, interpolation: "linear" },
                     { id: "1", position: 0.5, color: "#000000", bias: 0.5, interpolation: "linear" },
                     { id: "1767363615540", position: 1, color: "#FFFFFF", bias: 0.5, interpolation: "linear" }
-                ],
+                ], colorSpace: "linear" },
                 mode2: 4,
                 scale2: 1,
                 offset2: 0,

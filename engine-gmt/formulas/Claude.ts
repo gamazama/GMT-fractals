@@ -141,7 +141,7 @@ export const Claude: FractalDefinition = {
                 mode2: 4, // Angle
                 repeats2: 2, phase2: 0.1, blendMode: 2, blendOpacity: 0.25, twist2: 0,
                 layer3Color: "#ffffff", layer3Scale: 60, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0, layer3Enabled: true,
-                gradient: [
+                gradient: { stops: [
                     { id: "cl_0", position: 0,    color: "#1B0A0F", bias: 0.5, interpolation: "linear" },
                     { id: "cl_1", position: 0.13, color: "#4A1A0A", bias: 0.5, interpolation: "linear" },
                     { id: "cl_2", position: 0.28, color: "#C4603A", bias: 0.5, interpolation: "linear" },
@@ -150,12 +150,12 @@ export const Claude: FractalDefinition = {
                     { id: "cl_5", position: 0.70, color: "#4A8B7A", bias: 0.5, interpolation: "linear" },
                     { id: "cl_6", position: 0.85, color: "#2B3A5A", bias: 0.5, interpolation: "linear" },
                     { id: "cl_7", position: 1,    color: "#0F0A1B", bias: 0.5, interpolation: "linear" }
-                ],
-                gradient2: [
+                ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "cl2_0", position: 0,   color: "#F5E6D3", bias: 0.5, interpolation: "linear" },
                     { id: "cl2_1", position: 0.5, color: "#C4603A", bias: 0.5, interpolation: "linear" },
                     { id: "cl2_2", position: 1,   color: "#1B0A0F", bias: 0.5, interpolation: "linear" }
-                ]
+                ], colorSpace: "linear" }
             },
             ao: { aoIntensity: 0.38, aoSpread: 0.12, aoSamples: 5, aoEnabled: true, aoMode: false },
             atmosphere: {

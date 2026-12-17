@@ -100,17 +100,17 @@ export const MarbleMarcher: FractalDefinition = {
                 mode2: 6, // Decomposition
                 repeats2: 250, phase2: 5, blendMode: 2, blendOpacity: 0, twist2: 0,
                 layer3Color: "#ffffff", layer3Scale: 89, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0,
-                gradient: [
+                gradient: { stops: [
                     { id: "1766936009557_0", position: 0.0369, color: "#130606", bias: 0.5, interpolation: "linear" },
                     { id: "1766936025161", position: 0.1409, color: "#463434", bias: 0.5, interpolation: "linear" },
                     { id: "1766936020401", position: 0.4194, color: "#828282", bias: 0.5, interpolation: "linear" },
                     { id: "1766936032564", position: 0.6879, color: "#BCBCBC", bias: 0.5, interpolation: "linear" },
                     { id: "1766936039597", position: 1, color: "#875656", bias: 0.5, interpolation: "linear" }
-                ],
-                gradient2: [
+                ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "1", position: 0, color: "#000000" },
                     { id: "2", position: 1, color: "#FFFFFF" }
-                ]
+                ], colorSpace: "linear" }
             },
             texturing: { active: false, scaleX: 4, scaleY: 24, offset: {x:-0.02,y:-0.08}, mapU: 6, mapV: 8, layer1Data: null },
             materials: {

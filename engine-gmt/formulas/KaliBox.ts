@@ -89,7 +89,7 @@ export const KaliBox: FractalDefinition = {
                 mode2: 4, // Angle
                 repeats2: 7, phase2: 0, blendMode: 0, blendOpacity: 0, twist2: 0,
                 layer3Color: "#ffffff", layer3Scale: 20, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0, layer3Enabled: true,
-                gradient: [
+                gradient: { stops: [
                     { id: "1773423501447_0", position: 0,     color: "#FD6029", bias: 0.5, interpolation: "step" },
                     { id: "1773423501447_1", position: 0.111, color: "#698403", bias: 0.5, interpolation: "step" },
                     { id: "1773423501447_2", position: 0.222, color: "#FFF59B", bias: 0.5, interpolation: "step" },
@@ -100,12 +100,12 @@ export const KaliBox: FractalDefinition = {
                     { id: "1773423501447_7", position: 0.778, color: "#3B9FEE", bias: 0.5, interpolation: "step" },
                     { id: "1773423501447_8", position: 0.889, color: "#D4FFD4", bias: 0.5, interpolation: "step" },
                     { id: "1773423501447_9", position: 1,     color: "#ABA53C", bias: 0.5, interpolation: "linear" }
-                ],
-                gradient2: [
+                ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "kb2_0", position: 0,   color: "#FFFFFF", bias: 0.5, interpolation: "linear" },
                     { id: "kb2_1", position: 0.5, color: "#000000", bias: 0.5, interpolation: "linear" },
                     { id: "kb2_2", position: 1,   color: "#FFFFFF", bias: 0.5, interpolation: "linear" }
-                ]
+                ], colorSpace: "linear" }
             },
             ao: { aoIntensity: 0.198, aoSpread: 0.3610966624411007, aoSamples: 8, aoEnabled: true, aoMode: false },
             atmosphere: {

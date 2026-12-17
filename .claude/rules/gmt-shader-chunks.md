@@ -48,6 +48,12 @@ integrand as the final image — no cheaper motion path in `ray.ts`, `trace.ts` 
   each decision with its own dimension id (`QMC_PT_PER_BOUNCE` in `pathtracer.ts`). Two
   decisions sharing a number, or a non-uniform warp like `fract(x * 1.618)`, bias the
   converged picture; `test:pt-furnace` sees it.
+- **The GGX lobe's pdf, sample weight and G1 come from `chunks/vndf.ts`** (`<fn>Pdf`,
+  `<fn>Weight`, `<fn>G1`, emitted with the bounded sampler), never a textbook VNDF form:
+  `F * G1(L)` is the unbounded cap's weight and overstated rough specular by up to ~90%.
+  `engine-gmt/shaders/ggxAlbedoTable.ts` (multiple-scattering compensation) is measured from
+  that sampler — regenerate it with `python -I debug/pt-lab/ggx-albedo.py` if it changes.
+  `test:pt-furnace`'s metal rows see either going wrong.
 - **These are strings, so a typo is a runtime compile error, not a type error.**
   `typecheck` cannot see inside them.
 

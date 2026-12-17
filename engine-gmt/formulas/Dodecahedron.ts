@@ -85,7 +85,7 @@ export const Dodecahedron: FractalDefinition = {
                 mode2: 5, // Normal
                 repeats2: 1, phase2: 0, blendMode: 2, blendOpacity: 0, twist2: 0,
                 layer3Color: "#ffffff", layer3Scale: 89, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0, layer3Enabled: true,
-                gradient: [
+                gradient: { stops: [
                     { id: "1773424223148_0",  position: 0,     color: "#30123B", bias: 0.5, interpolation: "linear" },
                     { id: "1773424223148_1",  position: 0.071, color: "#4145AB", bias: 0.5, interpolation: "linear" },
                     { id: "1773424223148_2",  position: 0.143, color: "#4675ED", bias: 0.5, interpolation: "linear" },
@@ -101,11 +101,11 @@ export const Dodecahedron: FractalDefinition = {
                     { id: "1773424223148_12", position: 0.857, color: "#D93806", bias: 0.5, interpolation: "linear" },
                     { id: "1773424223148_13", position: 0.929, color: "#B11901", bias: 0.5, interpolation: "linear" },
                     { id: "1773424223148_14", position: 1,     color: "#7A0402", bias: 0.5, interpolation: "linear" }
-                ],
-                gradient2: [
+                ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "1", position: 0.61, color: "#FFFFFF" },
                     { id: "2", position: 0.88, color: "#FF0505" }
-                ]
+                ], colorSpace: "linear" }
             },
             ao: { aoIntensity: 0.47, aoSpread: 0.20182911832770353, aoSamples: 5, aoEnabled: true, aoMode: false },
             texturing: { active: false, offset: {x:-0.02,y:-0.08}, mapU: 6, mapV: 8, layer1Data: null },

@@ -58,7 +58,7 @@ export const Mandelbar3D: FractalDefinition = {
                 mode2: 5, // Normal
                 repeats2: 1, phase2: 0, blendMode: 2, blendOpacity: 1, twist2: 0,
                 layer3Color: "#ffffff", layer3Scale: 2, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0,
-                gradient: [
+                gradient: { stops: [
                     { id: "1766240207225_0", position: 0, color: "#3d5941", bias: 0.5, interpolation: "linear" },
                     { id: "1766240207225_1", position: 0.167, color: "#778868", bias: 0.5, interpolation: "linear" },
                     { id: "1766240207225_2", position: 0.333, color: "#b5b991", bias: 0.5, interpolation: "linear" },
@@ -66,11 +66,11 @@ export const Mandelbar3D: FractalDefinition = {
                     { id: "1766240207225_4", position: 0.667, color: "#edbb8a", bias: 0.5, interpolation: "linear" },
                     { id: "1766240207225_5", position: 0.833, color: "#de8a5a", bias: 0.5, interpolation: "linear" },
                     { id: "1766240207225_6", position: 1, color: "#ca562c", bias: 0.5, interpolation: "linear" }
-                ],
-                gradient2: [
+                ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "1", position: 0.61, color: "#FFFFFF" },
                     { id: "2", position: 0.88, color: "#FF0505" }
-                ]
+                ], colorSpace: "linear" }
             },
             atmosphere: {
                 fogNear: 0.0001, fogFar: 501, fogColor: "#000000", fogDensity: 0,

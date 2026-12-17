@@ -51,10 +51,13 @@ Every GMT release, newest first.
 - **Less grain in path tracing.** Glossy, sky-lit scenes reach the same smoothness in half the samples or fewer, and surfaces now settle at their true brightness (they could be up to 3% off).
 - **Exposure.** A new Exposure slider in the Scene panel brightens or darkens the whole picture in stops, as a camera does.
 - **AgX tone mapping fixed.** It was washed out and about two stops too bright; it now shows the soft highlights it is known for.
+- **Colours look the way you pick them.** New scenes use Linear (Physical) gradient colours and the Neutral tone mapper, so a picked colour renders as picked instead of washed out; built-in presets open with deeper colour. Your saved scenes keep their look.
 - **HDR suns light the scene fully.** With an HDR sky image, the path tracer was losing about half of the sun's light (and its reflection in shiny surfaces); sunlit scenes now come out at their true brightness, with far less grain.
 - **Crisp highlights on smooth surfaces.** Reflections of lights on very smooth materials (roughness under about 0.1) were drawn far too dim, up to thousands of times at the smoothest, in both render modes.
 - **Specular 0 is fully matte.** Surfaces with Specular at 0 no longer show a mirror-like rim at glancing angles.
 - **Deleted lights stay off.** In path tracing, a light you deleted could keep lighting the scene.
+- **Older path-traced scenes lose a false shadow.** Scenes saved path traced before October kept a self-shadow on fine detail to preserve their old look; with the sky now lighting properly it cost them light, so they now load with matched shadows (raise Shadow Tolerance to bring it back).
+- **Rough metals keep their light.** Path-traced rough metals now reflect all the light they should (at full roughness they were losing more than half), and rough reflections in both modes are no longer overstated.
 
 ---
 

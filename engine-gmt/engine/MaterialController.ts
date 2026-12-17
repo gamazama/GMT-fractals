@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { ShaderConfig, ShaderFactory } from './ShaderFactory';
 import { createUniforms } from './UniformSchema';
+import { createGGXAlbedoTexture } from '../shaders/ggxAlbedoTable';
 import { Uniforms, UniformName } from './UniformNames';
 import { updateModularUniforms } from '../utils/GraphCompiler';
 import { generateGradientTextureBuffer } from '../../utils/colorUtils';
@@ -87,6 +88,8 @@ export class MaterialController {
             this.mainUniforms[Uniforms.BlueNoiseResolution].value.set(w, h);
         });
         baseUniforms[Uniforms.BlueNoiseTexture].value = blueNoiseTex;
+        // Static: the GGX lobe's directional albedo, for the path tracer's multiple-scattering compensation.
+        baseUniforms[Uniforms.GGXAlbedo].value = createGGXAlbedoTexture();
 
         this.mainUniforms = cloneUniforms(baseUniforms);
         this.histogramUniforms = cloneUniforms(baseUniforms);

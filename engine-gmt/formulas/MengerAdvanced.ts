@@ -137,14 +137,14 @@ export const MengerAdvanced: FractalDefinition = {
                 ptEmissionMult: 1
             },
             coloring: {
-                gradient: [
+                gradient: { stops: [
                     { id: "0", position: 0, color: "#070611", bias: 0.5, interpolation: "linear" },
                     { id: "1", position: 0.32, color: "#111320", bias: 0.5, interpolation: "linear" },
                     { id: "2", position: 0.67, color: "#30306B", bias: 0.5, interpolation: "linear" },
                     { id: "3", position: 0.68, color: "#EAAC85", bias: 0.5, interpolation: "linear" },
                     { id: "4", position: 0.82, color: "#975F44", bias: 0.5, interpolation: "linear" },
                     { id: "5", position: 0.97, color: "#170C05", bias: 0.5, interpolation: "linear" }
-                ],
+                ], colorSpace: "linear" },
                 mode: 0,
                 scale: 11.72,
                 offset: 1.93,
@@ -153,11 +153,11 @@ export const MengerAdvanced: FractalDefinition = {
                 bias: 1,
                 twist: 0,
                 escape: 1.65,
-                gradient2: [
+                gradient2: { stops: [
                     { id: "1", position: 0, color: "#ffffff", bias: 0.5, interpolation: "linear" },
                     { id: "2", position: 0.47, color: "#353535", bias: 0.5, interpolation: "linear" },
                     { id: "3", position: 1, color: "#ffffff", bias: 0.5, interpolation: "linear" }
-                ],
+                ], colorSpace: "linear" },
                 mode2: 0,
                 scale2: 32.05,
                 offset2: 3.76,

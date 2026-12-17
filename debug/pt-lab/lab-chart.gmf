@@ -1,0 +1,42 @@
+<!--
+  PT Lab colour chart (debug/pt-lab): a flat 6 x 4 panel facing +Z, one unit per patch, centred
+  on the origin (x -3..3, y -2..2). Each patch's index i (row-major from the top left) leaves
+  the formula as orbit trap exp(-5 (i + 0.5) / 24), so the Orbit Trap mapping (v = -0.2 ln trap)
+  puts patch i at gradient position (i + 0.5) / 24: the middle of the i-th of 24 step stops.
+-->
+<Metadata>
+{
+  "id": "LabChart",
+  "name": "Lab Chart",
+  "juliaType": "none",
+  "parameters": [],
+  "shaderMeta": { "selfContainedSDE": true },
+  "defaultPreset": {
+    "formula": "LabChart",
+    "features": {
+      "coreMath": { "iterations": 1 },
+      "quality": { "fudgeFactor": 1, "maxSteps": 300 }
+    }
+  }
+}
+</Metadata>
+
+<Shader_Function>
+void formula_LabChart(inout vec4 z, inout float dr, inout float trap, vec4 c) {
+    vec3 p = z.xyz;
+    vec3 q = abs(p) - vec3(3.0, 2.0, 0.05);
+    float d = length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+    float col = clamp(floor(p.x + 3.0), 0.0, 5.0);
+    float row = clamp(floor(2.0 - p.y), 0.0, 3.0);
+    trap = exp(-5.0 * (row * 6.0 + col + 0.5) / 24.0);
+    z = vec4(d, 0.0, 0.0, 0.0);   // z.x = signed distance (see lab-sphere.gmf)
+}
+</Shader_Function>
+
+<Shader_Loop>
+formula_LabChart(z, dr, trap, c); break;
+</Shader_Loop>
+
+<Shader_Dist>
+return vec2(z.x, 0.0);
+</Shader_Dist>

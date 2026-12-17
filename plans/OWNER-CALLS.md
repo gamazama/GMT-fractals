@@ -25,22 +25,6 @@ How this file is kept:
    Recommendation: remove the line, check once that nothing reaches the engine before the worker
    builds it, run `smoke:boot` and one render. (2026-08-02 audit; explained 2026-10-16)
 
-8. **Path tracer stage 2, the look of new scenes:** linear gradient colours (the gradient's
-   Output Mode "Linear (Physical)") and the default tone mapping (ACES today, AgX or Neutral).
-   Sheets: `debug/scratch/look-ab/*.png` (git-ignored; regenerate with `debug/scratch/look-ab.mts`).
-   Old scenes keep theirs either way: an absent Output Mode reads as sRGB, and saves carry their
-   tone mapping. Then the built-in formula presets get the chosen values. (2026-12-17)
-   Held: he wants it decided on the PT Lab's lookdev scenes (`npm run lab:pt`), not these sheets.
-9. **Old path-traced scenes keep a false self-shadow on purpose** (migration v8 loads scenes saved
-   before 2026-10-13 with Shadow Tolerance = 1/pixelThreshold, e.g. 5). Now that the sky's importance
-   sampling works, that pin darkens sky-lit ones more than before: gallery `bonetower` reads 3.7%
-   darker than with light sampling off; at tolerance 1 it matches within ~1%. Keep the pin or drop it?
-   (2026-12-17)
-10. **Stage 3 denoiser, before it starts:** his Discord (lycium, BlooD2oo1) argues against denoising
-   fractals at all; their interactive recipe is quarter-res, shallow paths, 1 spp, then a clean
-   restart. Keep OIDN optional and final-only, and don't raise the Firefly Clamp on its strength?
-   Notes: `debug/scratch/pt-discord-advice.md` item 3. (2026-12-17)
-
 ## Gradient Explorer
 
 3. **The tray covers the set rail.** Faces hanging below the rail were rejected ("that isnt the

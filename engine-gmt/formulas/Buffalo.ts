@@ -62,7 +62,7 @@ export const Buffalo: FractalDefinition = {
                 mode2: 4, // Angle
                 repeats2: 1, phase2: 0, blendMode: 0, blendOpacity: 0, twist2: 0,
                 layer3Color: "#aaccff", layer3Scale: 10, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0, layer3Enabled: true,
-                gradient: [
+                gradient: { stops: [
                     { id: "1766251986254_0", position: 0,                   color: "#330600", bias: 0.5, interpolation: "linear" },
                     { id: "1766252034417",   position: 0.13654618473895586, color: "#BC2900", bias: 0.5, interpolation: "linear" },
                     { id: "1766251986254_1", position: 0.3,                 color: "#FFAF0D", bias: 0.5, interpolation: "linear" },
@@ -70,11 +70,11 @@ export const Buffalo: FractalDefinition = {
                     { id: "1766252024362",   position: 0.6224899598393574,  color: "#0B091D", bias: 0.5, interpolation: "linear" },
                     { id: "1766251986254_2", position: 0.7,                 color: "#001B3D", bias: 0.5, interpolation: "linear" },
                     { id: "1766251986254_3", position: 1,                   color: "#700303", bias: 0.5, interpolation: "linear" }
-                ],
-                gradient2: [
+                ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "1", position: 0, color: "#000000" },
                     { id: "2", position: 1, color: "#FFFFFF" }
-                ]
+                ], colorSpace: "linear" }
             },
             ao: { aoIntensity: 0, aoSpread: 0.2, aoSamples: 7, aoEnabled: true, aoMode: false },
             atmosphere: {

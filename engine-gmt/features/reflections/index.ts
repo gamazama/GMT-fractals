@@ -133,7 +133,7 @@ export const reflRaymarchShading = (coneAA: boolean) => `
         // biases the running mean. Stable blue noise while moving (frozen per-pixel
         // -> no shimmer), animated once accumulating -- the DOF/stochasticSeed idiom.
         bool isMoving = uBlendFactor >= 0.99;
-        float reflG1L = 1.0;
+        float reflSpecWeight = 1.0;
         vec3 reflF = F;  // macro Fresnel fallback (perfect mirror only)
         if (roughness > 0.05) {
             vec4 blueNoise = isMoving ? getStableBlueNoise4(gl_FragCoord.xy)
@@ -142,11 +142,10 @@ export const reflRaymarchShading = (coneAA: boolean) => `
             vec3 vndfDir = reflect(-v, H);
             if (dot(vndfDir, n) > 0.001) {
                 currRd = vndfDir;
-                // Smith G1 for the sampled outgoing direction — the term the
-                // old cone jitter omitted (it weighted by F alone).
-                float NdotL = max(0.001, dot(n, currRd));
-                float kG = (reflRough * reflRough) * 0.5;
-                reflG1L = NdotL / (NdotL * (1.0 - kG) + kG);
+                // The sample's specular weight, Fresnel aside (chunks/vndf.ts). Not
+                // G1(L): that is the unbounded cap's weight, and overstated rough
+                // reflections by up to ~90% (until 2026-12-17).
+                reflSpecWeight = sampleReflVNDFWeight(n, v, currRd, reflRough);
                 // Micro-facet Fresnel at the sampled half-vector — accurate at
                 // grazing angles where the macro NdotV Fresnel over-reflects.
                 float HdotV = max(0.0, dot(H, v));
@@ -156,7 +155,7 @@ export const reflRaymarchShading = (coneAA: boolean) => `
 
         // VNDF specular throughput: F * G1(L). The D, G1(V) and 4·NdotV·NdotL
         // terms cancel against the VNDF pdf, leaving this bounded weight.
-        vec3 currentThroughput = reflF * uSpecular * reflG1L;
+        vec3 currentThroughput = reflF * uSpecular * reflSpecWeight;
 
         if (roughness <= uReflRoughnessCutoff && dot(currentThroughput, currentThroughput) >= 0.01) {
 

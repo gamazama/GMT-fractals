@@ -73,7 +73,7 @@ export const Bristorbrot: FractalDefinition = {
                 mode2: 5, // Normal
                 repeats2: 1, phase2: 2.4, blendMode: 0, blendOpacity: 0, twist2: 0,
                 layer3Color: "#ffffff", layer3Scale: 89, layer3Strength: 0, layer3Bump: 0.2, layer3Turbulence: 0,
-                gradient: [
+                gradient: { stops: [
                     { id: "0", position: 0, color: "#ff0000" },
                     { id: "1", position: 0.17, color: "#ffff00" },
                     { id: "2", position: 0.33, color: "#00ff00" },
@@ -81,11 +81,11 @@ export const Bristorbrot: FractalDefinition = {
                     { id: "4", position: 0.67, color: "#000000" },
                     { id: "5", position: 0.83, color: "#ff00ff" },
                     { id: "6", position: 1, color: "#ff0000" }
-                ],
-                gradient2: [
+                ], colorSpace: "linear" },
+                gradient2: { stops: [
                     { id: "1", position: 0.61, color: "#FFFFFF" },
                     { id: "2", position: 0.88, color: "#FF0505" }
-                ]
+                ], colorSpace: "linear" }
             },
             atmosphere: {
                 fogNear: 0.0001, fogFar: 501, fogColor: "#000000", fogDensity: 0,

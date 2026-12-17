@@ -102,10 +102,10 @@ export const RhombicDodecahedron: FractalDefinition = {
                     { id: "rd_5", position: 1, color: "#0D3D21", bias: 0.5, interpolation: "linear" }
                 ], colorSpace: "linear" },
                 mode: 0, scale: 0.902, offset: -0.601, repeats: 1, phase: -0.59, bias: 1, colorIter: 13, twist: 0, escape: 2,
-                gradient2: [
+                gradient2: { stops: [
                     { id: "1", position: 0.3, color: "#FFFFFF" },
                     { id: "2", position: 0.85, color: "#2ECC71" }
-                ],
+                ], colorSpace: "linear" },
                 mode2: 5, scale2: 1, offset2: 0, repeats2: 1, phase2: 0, bias2: 1, twist2: 0,
                 blendMode: 2, blendOpacity: 0,
                 layer3Color: "#ffffff", layer3Scale: 89, layer3Strength: 0, layer3Bump: 0, layer3Turbulence: 0, layer3Enabled: true

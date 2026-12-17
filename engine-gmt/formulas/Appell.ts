@@ -360,7 +360,7 @@ export const Appell: FractalDefinition = {
             "interpolation": "linear"
           }
         ],
-        "colorSpace": "srgb"
+        "colorSpace": "linear"
       },
       "mode": 8,
       "scale": 0.5557213101593343,
@@ -369,7 +369,7 @@ export const Appell: FractalDefinition = {
       "phase": 0,
       "bias": 1,
       "twist": 0,
-      "gradient2": [
+      "gradient2": { "stops": [
         {
           "id": "1",
           "position": 0,
@@ -380,7 +380,7 @@ export const Appell: FractalDefinition = {
           "position": 1,
           "color": "#ffffff"
         }
-      ],
+      ], "colorSpace": "linear" },
       "mode2": 4,
       "scale2": 1,
       "offset2": 0,

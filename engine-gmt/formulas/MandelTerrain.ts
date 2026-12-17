@@ -448,13 +448,13 @@ export const MandelTerrain: FractalDefinition = {
                 "waveFrequency": 1.5
             },
             "coloring": {
-                "gradient": [
+                "gradient": { "stops": [
                     { "id": "0", "position": 0, "color": "#001133", "bias": 0.5, "interpolation": "linear" },
                     { "id": "1", "position": 0.153, "color": "#0063A5", "bias": 0.5, "interpolation": "linear" },
                     { "id": "2", "position": 0.324, "color": "#0093F5", "bias": 0.749, "interpolation": "linear" },
                     { "id": "3", "position": 0.895, "color": "#FFFFFF", "bias": 0.5, "interpolation": "linear" },
                     { "id": "4", "position": 0.908, "color": "#000000", "bias": 0.5, "interpolation": "linear" }
-                ],
+                ], "colorSpace": "linear" },
                 "mode": 7,
                 "scale": 0.2710027100271003,
                 "offset": -0.007588075880758799,
@@ -463,12 +463,12 @@ export const MandelTerrain: FractalDefinition = {
                 "bias": 1,
                 "twist": 0,
                 "escape": 20,
-                "gradient2": [
+                "gradient2": { "stops": [
                     { "id": "1", "position": 0.077, "color": "#000000", "bias": 0.52, "interpolation": "smooth" },
                     { "id": "2", "position": 0.196, "color": "#020202", "bias": 0.83, "interpolation": "smooth" },
                     { "id": "3", "position": 0.857, "color": "#000000", "bias": 0.5, "interpolation": "linear" },
                     { "id": "4", "position": 0.925, "color": "#797979", "bias": 0.5, "interpolation": "linear" }
-                ],
+                ], "colorSpace": "linear" },
                 "mode2": 0,
                 "scale2": 0.74,
                 "offset2": 0.55,

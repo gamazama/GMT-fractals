@@ -373,7 +373,7 @@ export const Mandelorus: FractalDefinition = {
             "interpolation": "linear"
           }
         ],
-        "colorSpace": "srgb"
+        "colorSpace": "linear"
       },
       "mode": 0,
       "scale": 5,
@@ -427,7 +427,7 @@ export const Mandelorus: FractalDefinition = {
             "interpolation": "linear"
           }
         ],
-        "colorSpace": "srgb"
+        "colorSpace": "linear"
       },
       "mode2": 0,
       "scale2": 4.999999999999999,

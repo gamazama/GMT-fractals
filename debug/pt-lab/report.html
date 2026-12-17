@@ -170,7 +170,7 @@ function chart(conv) {
     const card = el('div', { class: 'card', id: s.id });
     cards.append(card);
     const m = s.metrics;
-    if (s.kind === 'lab') {
+    if (s.files.ref) {
       const [g, r] = await Promise.all([readPfm(s.files.gmt), readPfm(s.files.ref)]);
       let mean = 0; for (let i = 0; i < r.w * r.h; i++) mean += lum(r.px, i); mean /= r.w * r.h;
       const ev = Math.round(Math.log2(0.18 / Math.max(mean, 1e-4)) * 2) / 2;
@@ -196,7 +196,7 @@ function chart(conv) {
       card.append(viewer([a, b], ['Run A', 'Run B', 'Noise'], { ev, short: ['A', 'B'], maxWidth: 960, hint: 'Two independent runs; hold the mouse button to flip. Noise shows where they disagree.', diffWord: 'B brighter', diffWord2: 'A brighter' }));
       card.append(el('div', { class: 'side' }, el('h3', {}, s.id), el('p', { class: 'q' }, s.question),
         el('div', { class: 'kv' },
-          el('span', {}, 'Gallery scene'), el('span', {}, s.gallery),
+          el('span', {}, 'Scene'), el('span', {}, s.gallery ? 'gallery: ' + s.gallery : 'lab'),
           el('span', {}, 'Samples per run'), el('span', {}, String(s.spp)),
           el('span', {}, 'Noise (relMSE, one run)'), el('span', {}, m.noiseRelMSE.toExponential(2)),
           el('span', {}, 'Mean brightness'), el('span', {}, m.mean.toFixed(4)),

@@ -60,19 +60,19 @@ export const PseudoKleinian: FractalDefinition = {
                 vec3A: { x: 0, y: 0, z: 0.119 }
             },
             coloring: {
-                gradient: [
+                gradient: { stops: [
                     { id: "1771521894392", position: 0, color: "#949494", bias: 0.5, interpolation: "linear" },
                     { id: "1771519043183", position: 0.33, color: "#87827D", bias: 0.5, interpolation: "step" },
                     { id: "1771519043723", position: 0.448, color: "#007A71", bias: 0.5, interpolation: "step" },
                     { id: "1771518360330_2", position: 0.461, color: "#929292", bias: 0.5, interpolation: "linear" },
                     { id: "1771518360330_3", position: 1, color: "#949494", bias: 0.5, interpolation: "linear" }
-                ],
+                ], colorSpace: "linear" },
                 mode: 9, scale: 27.305, offset: -24.938, repeats: 3, phase: -0.5, bias: 1, twist: 0, escape: 127399.5,
-                gradient2: [
+                gradient2: { stops: [
                     { id: "1", position: 0.318, color: "#FFFFFF", bias: 0.5, interpolation: "step" },
                     { id: "1771521834787", position: 0.386, color: "#26A5B4", bias: 0.5, interpolation: "step" },
                     { id: "1771521804163", position: 0.397, color: "#FFFFFF", bias: 0.5, interpolation: "linear" }
-                ],
+                ], colorSpace: "linear" },
                 mode2: 0, scale2: 45.964, offset2: 2.748, repeats2: 50.5, phase2: 0.45, bias2: 1, twist2: 0,
                 blendMode: 2, blendOpacity: 1,
                 layer3Color: "#ffffff", layer3Scale: 466.422, layer3Strength: 0, layer3Bump: 0.05, layer3Turbulence: 0

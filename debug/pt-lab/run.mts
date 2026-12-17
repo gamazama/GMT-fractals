@@ -7,6 +7,7 @@
  *   npm run lab:pt -- --quick           16x fewer samples, for checking the harness
  *   npm run lab:pt -- --scenes-only     just write each lab scene as a .gmf to open in GMT
  *   npm run lab:pt -- --only=grey-ball --set='{"lighting":{"ptReflMode":1}}'   A/B one setting
+ *   npm run lab:pt -- --only=bonetower --gradients=linear                  gradient Output Mode for every scene
  *
  * Output: debug/scratch/pt-lab/out/ — open http://localhost:3400/debug/scratch/pt-lab/out/index.html
  * (float images as PFM, report.json, the viewer). Each full run appends one line to
@@ -29,19 +30,22 @@ import { execFileSync, execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as THREE from 'three';
-import { SCENES, SUN_DIR, type LabScene, type HeroScene, type Scene, type V3 } from './scenes.mts';
+import { SCENES, SUN_DIR, CHART_SRGB, type LabScene, type HeroScene, type Scene, type V3 } from './scenes.mts';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const LAB = path.join(ROOT, 'debug/pt-lab');
 const SCRATCH = path.join(ROOT, 'debug/scratch/pt-lab');
 const CACHE = path.join(SCRATCH, 'cache');
 const OUT = path.join(SCRATCH, 'out');
-const BASE_URL = process.env.ENGINE_URL ?? 'http://localhost:3400';
+const BASE_URL = (process.env.ENGINE_URL ?? 'http://localhost:3400/').replace(/\/$/, '');
 const URL_ROOT = '/debug/scratch/pt-lab';
 
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 /** --set='{"lighting":{"ptReflMode":1}}' merges into every scene's features (lab and hero): A/B one setting. */
 const SET = arg('set') ? JSON.parse(arg('set')!) : null;
+/** --gradients=linear (or srgb / aces_inverse): every scene's gradient Output Mode, layers 1 and 2 —
+ *  e.g. the gallery scenes with physical (linear) albedo. Old stop-list gradients are wrapped. */
+const GRADIENTS = arg('gradients') ?? null;
 const QUICK = process.argv.includes('--quick');
 const ONLY = arg('only')?.split(',');
 const scenes = SCENES.filter((s) => !ONLY || ONLY.includes(s.id));
@@ -64,7 +68,7 @@ const hex = (bytes: number[]) => '#' + bytes.map((b) => b.toString(16).padStart(
 // it. Its slider stops at 200, far below a real sun's ~60000, so the lab sets it past the range.
 const LAB_CLAMP = 1e9;
 const LAB_BOUNCES = 8;
-const gmfFor = (s: LabScene) => fs.readFileSync(path.join(LAB, s.shape === 'oven' ? 'lab-oven.gmf' : 'lab-sphere.gmf'), 'utf8');
+const gmfFor = (s: LabScene) => fs.readFileSync(path.join(LAB, `lab-${s.shape ?? 'sphere'}.gmf`), 'utf8');
 /** The oven's exact answer: emission a, then a·a after one bounce, … over LAB_BOUNCES surface hits. */
 const ovenValue = (a: number) => a * (1 - a ** LAB_BOUNCES) / (1 - a);
 function labPreset(s: LabScene) {
@@ -89,26 +93,29 @@ function labPreset(s: LabScene) {
     const sky = s.sky
         ? { envSource: 0, useEnvMap: true, envMapColorSpace: 1, envRotation: 0, envStrength: s.sky.strength, envBackgroundStrength: s.sky.strength }
         : { envSource: 2, useEnvMap: false, envStrength: 0, envBackgroundStrength: 0 };
-    const oven = s.shape === 'oven';
+    const oven = s.shape === 'oven', chart = s.shape === 'chart';
+    // The chart's colours are its own: CHART_SRGB as 24 step stops, physical (linear) by default.
+    const gradient = chart
+        ? { stops: CHART_SRGB.map((c, k) => ({ id: `c${k}`, position: k / 24, color: c, bias: 0.5, interpolation: 'step' })), colorSpace: 'linear', blendSpace: 'rgb' }
+        : { stops: [
+            { id: 'l0', position: 0, color, bias: 0.5, interpolation: 'linear' },
+            { id: 'l1', position: 1, color, bias: 0.5, interpolation: 'linear' } ], colorSpace: 'linear', blendSpace: 'rgb' };
     const preset = {
         _migrationVersion: 9999,          // written for today's engine: no migrations
-        formula: oven ? 'LabOven' : 'LabSphere',
+        formula: oven ? 'LabOven' : chart ? 'LabChart' : 'LabSphere',
         cameraPos: { x: 0, y: 0, z: 0 },
         cameraRot: { x: q.x, y: q.y, z: q.z, w: q.w },
         sceneOffset: { x: ox.hi, y: oy.hi, z: oz.hi, xL: ox.lo, yL: oy.lo, zL: oz.lo },
         targetDistance: eye.distanceTo(target),
         features: {
-            coreMath: oven ? { iterations: 1 } : { iterations: 1, paramC: s.sphere.radius },
+            coreMath: oven || chart ? { iterations: 1 } : { iterations: 1, paramC: s.sphere.radius },
             optics: { camType: 0, camFov: s.camera.fovY, dofStrength: 0 },
             lighting: { renderMode: 1, ptEnabled: true, ptBounces: LAB_BOUNCES, ptGIStrength: 1, ptMaxLuminance: LAB_CLAMP, shadows: true, lights },
             // Oven: Self-illumination 1 on Full Surface = emission equal to the albedo.
             materials: { diffuse: 1, reflection: s.material.metal, specular: s.material.specular, roughness: s.material.roughness,
                 emission: oven ? 1 : 0, emissionMode: 0, rim: 0, ...sky },
             atmosphere: { fogColor: '#000000', fogIntensity: 0, fogDensity: 0, glowIntensity: 0 },
-            coloring: { gradient: { stops: [
-                { id: 'l0', position: 0, color, bias: 0.5, interpolation: 'linear' },
-                { id: 'l1', position: 1, color, bias: 0.5, interpolation: 'linear' } ], colorSpace: 'linear', blendSpace: 'rgb' },
-                blendOpacity: 0, layer3Strength: 0 },
+            coloring: { gradient, mode: 0, scale: 1, offset: 0, bias: 1, twist: 0, blendOpacity: 0, layer3Strength: 0 },
         },
     };
     if (SET) for (const [k, v] of Object.entries(SET)) Object.assign((preset.features as any)[k] ??= {}, v);   // feature slices are plain objects
@@ -208,7 +215,7 @@ const IN_PAGE = `(() => {
     if (v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' && !Array.isArray(a[k])) merge(a[k], v); else a[k] = v; } return a; };
   window.__lab = {
     // Mirrors engine-gmt/gallery/loadGalleryScene: parse, register the embedded formula, load.
-    async load(gmf, overrides, skyUrl) {
+    async load(gmf, overrides, skyUrl, gradientSpace) {
       const FF = await import('/engine-gmt/utils/FormulaFormat.ts');
       const { def, preset } = FF.loadGMFScene(gmf);
       if (def && !window.__fractalRegistry.get(def.id)) {
@@ -216,6 +223,11 @@ const IN_PAGE = `(() => {
         window.__fractalEvents.emit(window.__fractalEventNames.REGISTER_FORMULA, { id: def.id, shader: def.shader });
       }
       if (overrides) merge(preset, overrides);
+      const col = preset.features && preset.features.coloring;
+      if (gradientSpace && col) for (const k of ['gradient', 'gradient2']) {
+        const g = col[k];
+        if (g) col[k] = Array.isArray(g) ? { stops: g, colorSpace: gradientSpace } : { ...g, colorSpace: gradientSpace };
+      }
       if (skyUrl) { preset.features = preset.features || {}; preset.features.materials = preset.features.materials || {};
         preset.features.materials.envMapData = skyUrl; }
       window.__store.getState().loadScene({ preset });
@@ -250,12 +262,15 @@ const IN_PAGE = `(() => {
     async accumulate(n, fresh) {
       const p = window.__gmtProxy, st = window.__store.getState();
       st.setSampleCap(n); if (fresh) p.resetAccumulation();
-      const t0 = performance.now(); let stable = 0, last = -1;
-      while (performance.now() - t0 < 900000) {
+      const t0 = performance.now(); let stable = 0, last = -1, moved = t0;
+      while (true) {
         const c = p.accumulationCount;
+        if (c !== last) moved = performance.now();
         if (c >= n) { if (c === last) { if (++stable >= 3) return performance.now() - t0; } else stable = 0; }
+        // Fail fast instead of waiting out a long timeout: no new sample for 90 s is a stall.
+        if (performance.now() - moved > 90000) throw new Error('render stalled at ' + c + '/' + n + ' samples (compiling: ' + p.isCompiling + ')');
         last = c; await new Promise(r => setTimeout(r, 20));
-      } throw new Error('accumulate timed out at ' + p.accumulationCount + '/' + n);
+      }
     },
     async capture() {
       const r = await window.__gmtProxy.captureLinear();
@@ -286,7 +301,7 @@ function hdrMaxMip(file: string): number {
 
 async function loadScene(page: Page, gmf: string, overrides: unknown, skyUrl: string | null, size: [number, number]) {
     await page.evaluate(`window.__lab.pin(${size[0]}, ${size[1]})`);
-    const markers = await page.evaluate(`window.__lab.load(${JSON.stringify(gmf)}, ${JSON.stringify(overrides)}, ${JSON.stringify(skyUrl)})`) as string[];
+    const markers = await page.evaluate(`window.__lab.load(${JSON.stringify(gmf)}, ${JSON.stringify(overrides)}, ${JSON.stringify(skyUrl)}, ${JSON.stringify(GRADIENTS)})`) as string[];
     await new Promise((r) => setTimeout(r, 1500));
     await page.evaluate('window.__lab.settle(3000)');
     // Settling alone has been fooled (a first scene captured the two-stage compile's preview):
@@ -321,7 +336,7 @@ for (const s of labScenes) {
     fs.writeFileSync(path.join(OUT, `${s.id}.gmf`), `${labGmf}\n<Scene>\n${JSON.stringify(withSky, null, 1)}\n</Scene>\n`);
 }
 if (process.argv.includes('--scenes-only')) process.exit(0);
-const mitsubaScenes = labScenes.filter((s) => s.shape !== 'oven');
+const mitsubaScenes = labScenes.filter((s) => !s.shape || s.shape === 'sphere');
 if (mitsubaScenes.length) {
     const specs = mitsubaScenes.map((s) => ({ ...s, material: { ...s.material, albedoEff: prepared.get(s.id)!.albedoEff } }));
     fs.writeFileSync(path.join(CACHE, 'scenes.json'), JSON.stringify(specs, null, 1));
@@ -345,7 +360,7 @@ const results: any[] = [];
 for (const s of scenes) {
     const t0 = Date.now();
     const spp = sppOf(s);
-    if (s.kind === 'lab') {
+    if (s.kind === 'lab' && s.shape !== 'chart') {
         const prep = prepared.get(s.id)!;
         await loadScene(page, gmfFor(s), prep.preset, prep.skyUrl, s.size);
         const oven = s.shape === 'oven';
@@ -378,9 +393,15 @@ for (const s of scenes) {
         const pct = (v: number | null) => (v == null ? '   —  ' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(2)}%`);
         console.log(`[lab] ${s.id.padEnd(18)} ${oven ? `room ${pct(r.metrics.analyticBias)} vs exact ${exact!.toFixed(4)}, worst 16px block ${pct(r.metrics.worstBlock)}` : `ball ${pct(obj.bias)} vs Mitsuba${s.analytic ? `, ${pct(r.metrics.analyticBias)} vs exact` : ''}`}  sky ${pct(r.metrics.skyBias)}  relMSE ${obj.relMSE.toExponential(2)}  ${(ms / spp).toFixed(1)} ms/spp  (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
     } else {
-        const meta = JSON.parse(fs.readFileSync(path.join(CACHE, `${s.gallery}.json`), 'utf8'));
-        const gmf = fs.readFileSync(path.join(CACHE, `${s.gallery}.gmf`), 'utf8');
-        await loadScene(page, gmf, SET ? { features: SET } : null, meta.sky ? `${URL_ROOT}/cache/${s.gallery}${meta.sky}` : null, s.size);
+        // Hero scenes, and the chart: no reference — two independent runs measure the noise.
+        if (s.kind === 'lab') {
+            const prep = prepared.get(s.id)!;
+            await loadScene(page, gmfFor(s), prep.preset, prep.skyUrl, s.size);
+        } else {
+            const meta = JSON.parse(fs.readFileSync(path.join(CACHE, `${s.gallery}.json`), 'utf8'));
+            const gmf = fs.readFileSync(path.join(CACHE, `${s.gallery}.gmf`), 'utf8');
+            await loadScene(page, gmf, SET ? { features: SET } : null, meta.sky ? `${URL_ROOT}/cache/${s.gallery}${meta.sky}` : null, s.size);
+        }
         const msA = await page.evaluate(`window.__lab.accumulate(${spp}, true)`) as number;
         const a = await capture(page);
         await page.evaluate(`window.__lab.accumulate(${spp}, true)`);
@@ -390,6 +411,7 @@ for (const s of scenes) {
         writePfm(path.join(OUT, `${s.id}.gmt.pfm`), a);
         writePfm(path.join(OUT, `${s.id}.gmtB.pfm`), b);
         const r = { ...s, spp, msPerSample: msA / spp, files: { gmt: `${s.id}.gmt.pfm`, gmtB: `${s.id}.gmtB.pfm` },
+            ...(s.kind === 'lab' && s.shape === 'chart' ? { chartSrgb: CHART_SRGB } : {}),
             metrics: { mean: (st.meanA + st.meanB) / 2, noiseRelMSE: st.relMSE / 2 } };
         results.push(r);
         console.log(`[lab] ${s.id.padEnd(18)} mean ${r.metrics.mean.toFixed(4)}  noise relMSE ${r.metrics.noiseRelMSE.toExponential(2)} at ${spp} spp  ${(msA / spp).toFixed(1)} ms/spp  (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
@@ -401,7 +423,7 @@ const git = gitInfo();
 const report = { date: new Date().toISOString(), ...git, gpu, quick: QUICK, mitsubaRefSpp: 8192, pageErrors, scenes: results };
 fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));
 fs.copyFileSync(path.join(LAB, 'report.html'), path.join(OUT, 'index.html'));
-if (!QUICK && !ONLY && !SET) {
+if (!QUICK && !ONLY && !SET && !GRADIENTS) {
     const line = { date: report.date, commit: git.commit, dirty: git.dirty, gpu,
         scenes: Object.fromEntries(results.map((r) => [r.id, { ...r.metrics, msPerSample: +r.msPerSample.toFixed(2) }])) };
     fs.appendFileSync(path.join(LAB, 'history.jsonl'), JSON.stringify(line) + '\n');

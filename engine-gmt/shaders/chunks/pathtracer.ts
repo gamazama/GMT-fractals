@@ -419,33 +419,22 @@ bool envVisibility(vec3 ro, vec3 rd, float surfEps, float epsRate) {
 }
 #endif
 
-// Heitz 2018 §3 eq. 17 — VNDF half-vector PDF in solid-angle measure for an
-// arbitrary direction L. The reflection mapping H = (V+L)/|V+L| contributes
-// |dH/dL| = 1/(4 * VdotH); the VdotH terms in the standard pdf_VNDF(H) cancel
-// against the BRDF/PDF Jacobian, leaving the clean form below.
-//
-// Self-consistency: when L is sampled via sampleGGXVNDF, the throughput weight
-// f(L)*NdotL/pdf_VNDF(L) collapses to F * G2/G1(V) = F * G1(L), matching the
-// weight applied at the bounce-direction site.
+// Solid-angle pdf of a specular bounce direction L — the density sampleGGXVNDF
+// actually draws (the BOUNDED cap, chunks/vndf.ts). The textbook VNDF pdf
+// D·G1(V)/(4·NdotV) is a different density; MIS with it was biased.
 float pdfVNDF(vec3 nrm, vec3 v, vec3 l, float roughness) {
-    vec3 h = v + l;
-    float lensq = dot(h, h);
-    if (lensq < 1.0e-10) return 0.0;
-    h *= inversesqrt(lensq);
+    return sampleGGXVNDFPdf(nrm, v, l, roughness);
+}
 
-    float NdotV = max(0.001, dot(nrm, v));
-    float NdotH = max(0.0, dot(nrm, h));
-    if (NdotH <= 0.0) return 0.0;
-
-    float a  = roughness * roughness;
-    float a2 = a * a;
-    float denom = NdotH * NdotH * (a2 - 1.0) + 1.0;
-    float D     = a2 / (PI * denom * denom + GGX_EPSILON);
-
-    float kGv  = a * 0.5;
-    float G1V = NdotV / (NdotV * (1.0 - kGv) + kGv);
-
-    return G1V * D / (4.0 * NdotV);
+// Multiple-scattering compensation for the GGX lobe (Turquin 2019, in Filament's form).
+// Single scattering returns E(NdotV) of the light (uGGXAlbedo, measured from this sampler:
+// ggxAlbedoTable.ts) and loses the rest between microfacets; scaling the lobe by
+// 1 + F0·(1 − E)/E gives that light back, so a white metal returns all of it — the
+// furnace reads 1 at every roughness instead of losing up to 63% at roughness 1.
+vec3 ggxMultiScatter(vec3 F0, float NdotV, float roughness) {
+    // The table's grid includes both ends: map onto texel centres (32 x 32).
+    float E = textureLod(uGGXAlbedo, vec2(NdotV, roughness) * (31.0 / 32.0) + 0.5 / 32.0, 0.0).r;
+    return vec3(1.0) + F0 * (1.0 / max(E, 0.1) - 1.0);
 }
 
 // Mixture density combining VNDF specular lobe + cosine-weighted diffuse lobe.
@@ -639,15 +628,16 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
         float NdotV = max(0.001, dot(n, viewDir));
         vec3 F0 = mix(vec3(0.04) * uSpecular, albedo, uReflection);  // 0.04 = standard dielectric F0 (4% reflectance at normal incidence)
         vec3 F_surface = fresnelSchlick(NdotV, F0);
+        vec3 msComp = ggxMultiScatter(F0, NdotV, roughness);   // the specular lobe's lost multiple scattering
 
-        // Schlick-GGX geometry term parameters (shared by NEE and IS weight)
+        // GGX alpha. The BRDF's masking is exact Smith G2 = G1(V)·G1(L)
+        // (sampleGGXVNDFG1): the same BRDF the bounce sampler's weight assumes.
         float a_ggx = roughness * roughness;
-        float kG = a_ggx * 0.5;
 
         // probSpec hoisted above NEE so MIS reads the same mixture density that
         // the bounce-direction sampler uses below. Depends only on F_surface,
         // albedo, uDiffuse, uReflection, roughness — all in scope here.
-        vec3 weightSpec = F_surface;
+        vec3 weightSpec = F_surface * msComp;
         vec3 weightDiff = (vec3(1.0) - F_surface) * (1.0 - uReflection) * albedo * uDiffuse;
         float lumSpec = luminance(weightSpec);
         float lumDiff = luminance(weightDiff);
@@ -676,10 +666,9 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
         // self-shadows on that surface's own resolved detail.
         // uPTShadowTolerance (default 1) is the ratio to that threshold. It
         // scales the whole epsilon — shadow and env-visibility thresholds and
-        // the shadow / env / bounce origin offsets — because that is what the
-        // pre-fix ratio covered: scenes saved path traced before 2026-10-13
-        // load with 1/uPixelThreshold here and render as they were — exactly
-        // so at DPR 1 (app-gmt/migrations.ts v8).
+        // the shadow / env / bounce origin offsets — as the pre-fix ratio did.
+        // (Migration v8 pinned old path-traced scenes to that ratio until
+        // 2026-12-17; now every scene loads matched, at 1.)
         bool orthoNEE = uCamType > 0.5 && uCamType < 1.5;
         float epsPerDistNEE = uPixelSizeBase * (uPixelThreshold / (uDetail / uInternalScale)) * uPTShadowTolerance;
         float visualLimitNEE = orthoNEE ? epsPerDistNEE : epsPerDistNEE * cameraDist;
@@ -815,10 +804,10 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
                     float a2_nee = a_ggx * a_ggx;
                     float denom_nee = ndoth * ndoth * (a2_nee - 1.0) + 1.0;
                     float D_nee = a2_nee / (PI * denom_nee * denom_nee + GGX_EPSILON);
-                    float G1V_nee = NdotV / (NdotV * (1.0 - kG) + kG);
-                    float G1L_nee = ndotl_s / (ndotl_s * (1.0 - kG) + kG);
+                    float G1V_nee = sampleGGXVNDFG1(NdotV, a_ggx);
+                    float G1L_nee = sampleGGXVNDFG1(ndotl_s, a_ggx);
                     float G_nee = G1V_nee * G1L_nee;
-                    vec3 spec = (D_nee * F_nee * G_nee) / max(0.001, 4.0 * NdotV * ndotl_s);
+                    vec3 spec = (D_nee * F_nee * G_nee) / max(0.001, 4.0 * NdotV * ndotl_s) * msComp;
 
                     vec3 kS_nee = F_nee;
                     vec3 kD_nee = (vec3(1.0) - kS_nee) * (1.0 - uReflection);
@@ -892,9 +881,9 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
                     float a2_e = a_ggx * a_ggx;
                     float denom_e = ndoth_e * ndoth_e * (a2_e - 1.0) + 1.0;
                     float D_env = a2_e / (PI * denom_e * denom_e + GGX_EPSILON);
-                    float G1V_e = NdotV / (NdotV * (1.0 - kG) + kG);
-                    float G1L_e = envNdotL / (envNdotL * (1.0 - kG) + kG);
-                    vec3  spec_env = (D_env * F_env * G1V_e * G1L_e) / max(0.001, 4.0 * NdotV * envNdotL);
+                    float G1V_e = sampleGGXVNDFG1(NdotV, a_ggx);
+                    float G1L_e = sampleGGXVNDFG1(envNdotL, a_ggx);
+                    vec3  spec_env = (D_env * F_env * G1V_e * G1L_e) / max(0.001, 4.0 * NdotV * envNdotL) * msComp;
 
                     vec3 kS_env = F_env;
                     vec3 kD_env = (vec3(1.0) - kS_env) * (1.0 - uReflection);
@@ -935,16 +924,13 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
         vec2 dirSeed = qmc2(qmcDim + 4);
 
         if (randType < probSpec) {
-            // VNDF sampling (Heitz 2018). The half-vector H is sampled from the
-            // visible normal distribution conditioned on viewDir, so the BRDF/PDF
-            // weight collapses to F * G2/G1 = F * G1(L) (uncorrelated Smith form).
-            // No NdotH/(NdotV*NdotH) ratio → no grazing-angle fireflies.
+            // Bounded VNDF sampling (chunks/vndf.ts). The sample's weight f·cosθl/pdf,
+            // Fresnel aside, is sampleGGXVNDFWeight: F·G1(L) is the UNBOUNDED cap's
+            // weight and overstated rough specular by up to ~90% (until 2026-12-17).
             vec3 H = sampleGGXVNDF(n, viewDir, roughness, dirSeed);
             vec3 newDir = reflect(currentRd, H);
-            float NdotL_sp = max(0.001, dot(n, newDir));
-            float G1L_sp = NdotL_sp / (NdotL_sp * (1.0 - kG) + kG);
             currentRd = newDir;
-            throughput *= F_surface * G1L_sp / probSpec;
+            throughput *= F_surface * msComp * sampleGGXVNDFWeight(n, viewDir, newDir, roughness) / probSpec;
             // Below-horizon fallback: rare, but VNDF can still produce L below
             // the surface for very rough surfaces + grazing views.
             if (dot(currentRd, n) < 0.0) currentRd = cosineSampleHemisphere(n, dirSeed);

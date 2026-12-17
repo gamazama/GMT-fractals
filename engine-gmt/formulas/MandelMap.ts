@@ -412,7 +412,7 @@ export const MandelMap: FractalDefinition = {
       "phase": 0,
       "bias": 0.5963552876944301,
       "twist": 0,
-      "gradient2": [
+      "gradient2": { "stops": [
         {
           "id": "1",
           "position": 0,
@@ -423,7 +423,7 @@ export const MandelMap: FractalDefinition = {
           "position": 1,
           "color": "#ffffff"
         }
-      ],
+      ], "colorSpace": "linear" },
       "mode2": 4,
       "scale2": 1,
       "offset2": 0,
