@@ -30,7 +30,8 @@ import { execFileSync, execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as THREE from 'three';
-import { SCENES, SUN_DIR, CHART_SRGB, type LabScene, type HeroScene, type Scene, type V3 } from './scenes.mts';
+import { SCENES, SUN_DIR, CHART_SRGB, type LabScene, type HeroScene, type Scene, type V3, type SunSky } from './scenes.mts';
+import { bakeSunSky } from '../../engine-gmt/features/sunsky/sunSky';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const LAB = path.join(ROOT, 'debug/pt-lab');
@@ -90,9 +91,11 @@ function labPreset(s: LabScene) {
         if (check.distanceTo(new THREE.Vector3(...f)) > 1e-6) throw new Error('lab: sun rotation does not reproduce its direction');
         lights[0] = { ...lights[0], type: 'Directional', rotation: rot, intensity: s.sun.irradiance, visible: true };
     }
-    const sky = s.sky
-        ? { envSource: 0, useEnvMap: true, envMapColorSpace: 1, envRotation: 0, envStrength: s.sky.strength, envBackgroundStrength: s.sky.strength }
-        : { envSource: 2, useEnvMap: false, envStrength: 0, envBackgroundStrength: 0 };
+    const sky = !s.sky ? { envSource: 2, useEnvMap: false, envStrength: 0, envBackgroundStrength: 0 }
+        : 'sunsky' in s.sky
+        ? { envSource: -1, envRotation: 0, sunElevation: s.sky.sunsky.elevation, sunAzimuth: s.sky.sunsky.azimuth, skyTurbidity: s.sky.sunsky.turbidity,
+            skyGround: s.sky.sunsky.albedo, sunSize: s.sky.sunsky.sunSize, envStrength: s.sky.strength, envBackgroundStrength: s.sky.strength }
+        : { envSource: 0, useEnvMap: true, envMapColorSpace: 1, envRotation: 0, envStrength: s.sky.strength, envBackgroundStrength: s.sky.strength };
     const oven = s.shape === 'oven', chart = s.shape === 'chart';
     // The chart's colours are its own: CHART_SRGB as 24 step stops, physical (linear) by default.
     const gradient = chart
@@ -119,7 +122,7 @@ function labPreset(s: LabScene) {
         },
     };
     if (SET) for (const [k, v] of Object.entries(SET)) Object.assign((preset.features as any)[k] ??= {}, v);   // feature slices are plain objects
-    return { preset, albedoEff: bake.map((c) => c.value) as V3, skyUrl: s.sky ? `${URL_ROOT}/cache/${s.sky.file}` : null };
+    return { preset, albedoEff: bake.map((c) => c.value) as V3, skyUrl: s.sky && 'file' in s.sky ? `${URL_ROOT}/cache/${s.sky.file}` : null };
 }
 
 // ── PFM ──
@@ -311,8 +314,9 @@ async function loadScene(page: Page, gmf: string, overrides: unknown, skyUrl: st
     await page.evaluate('window.__lab.settle(2000)');
     // The sky arrives on its own (fetch, parse, importance map) and can land after the compile
     // settles; samples taken before it are of a black sky. Wait until the worker has it bound.
-    if (skyUrl?.endsWith('.hdr')) {
-        const want = hdrMaxMip(path.join(ROOT, skyUrl));
+    const sunsky = (overrides as any)?.features?.materials?.envSource === -1;
+    if (skyUrl?.endsWith('.hdr') || sunsky) {
+        const want = sunsky ? 10 : hdrMaxMip(path.join(ROOT, skyUrl!));   // the worker bakes Sun & Sky at 1024 x 512
         await page.waitForFunction(`window.__gmtProxy.getUniformsSnapshot().then(u => u && u.uEnvMaxMip === ${want})`, null, { timeout: 60_000, polling: 250 });
     }
 }
@@ -338,7 +342,21 @@ for (const s of labScenes) {
 if (process.argv.includes('--scenes-only')) process.exit(0);
 const mitsubaScenes = labScenes.filter((s) => !s.shape || s.shape === 'sphere');
 if (mitsubaScenes.length) {
-    const specs = mitsubaScenes.map((s) => ({ ...s, material: { ...s.material, albedoEff: prepared.get(s.id)!.albedoEff } }));
+    // GMT's Sun & Sky reaches Mitsuba as an environment map of the very bake the worker makes.
+    const sunskyFile = (p: SunSky) => {
+        const name = `gmt-sunsky-${[p.elevation, p.azimuth, p.turbidity, p.albedo, p.sunSize].join('_')}.pfm`;
+        const file = path.join(CACHE, name);
+        if (!fs.existsSync(file)) {
+            const { data, width, height } = bakeSunSky(p, 1024, 512);
+            const rgb = new Float32Array(width * height * 3);   // PFM: bottom row first
+            for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let c = 0; c < 3; c++)
+                rgb[((height - 1 - y) * width + x) * 3 + c] = data[(y * width + x) * 4 + c];
+            writePfm(file, { w: width, h: height, px: rgb });
+        }
+        return name;
+    };
+    const specs = mitsubaScenes.map((s) => ({ ...s, material: { ...s.material, albedoEff: prepared.get(s.id)!.albedoEff },
+        ...(s.sky && 'sunsky' in s.sky ? { sky: { file: sunskyFile(s.sky.sunsky), strength: s.sky.strength } } : {}) }));
     fs.writeFileSync(path.join(CACHE, 'scenes.json'), JSON.stringify(specs, null, 1));
     execFileSync('python', ['-I', path.join(LAB, 'mitsuba.py'), 'refs', path.join(CACHE, 'scenes.json'), path.join(OUT, 'refs')], { stdio: 'inherit' });
 }

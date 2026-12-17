@@ -53,6 +53,8 @@ Every GMT release, newest first.
 - **AgX tone mapping fixed.** It was washed out and about two stops too bright; it now shows the soft highlights it is known for.
 - **Colours look the way you pick them.** New scenes use Linear (Physical) gradient colours and the Neutral tone mapper, so a picked colour renders as picked instead of washed out; built-in presets open with deeper colour. Your saved scenes keep their look.
 - **HDR suns light the scene fully.** With an HDR sky image, the path tracer was losing about half of the sun's light (and its reflection in shiny surfaces); sunlit scenes now come out at their true brightness, with far less grain.
+- **Sun & Sky.** A new Source under Background & Sky: a physical daylight sky with a real sun, placed by Sun Elevation and Sun Direction, with Haze, Ground brightness and Sun Size. A high sun gives white noon light, a low one warm, dim light and long shadows; bigger suns give softer shadows. In path tracing the sun casts the shadows; in Direct mode it lights the scene as a sky.
+- **No more sparkle under HDR suns.** Path-traced sunlit surfaces under an HDR sky could carry bright speckles that took very long to clear, depending on where the sun sat in the image; they are gone, and sun-lit grain clears about twice as fast.
 - **Crisp highlights on smooth surfaces.** Reflections of lights on very smooth materials (roughness under about 0.1) were drawn far too dim, up to thousands of times at the smoothest, in both render modes.
 - **Specular 0 is fully matte.** Surfaces with Specular at 0 no longer show a mirror-like rim at glancing angles.
 - **Deleted lights stay off.** In path tracing, a light you deleted could keep lighting the scene.

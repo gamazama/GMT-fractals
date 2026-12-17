@@ -14,11 +14,16 @@ export interface MaterialState {
     rimColor: THREE.Color;
     envStrength: number;
     envBackgroundStrength: number; // UI label 'Sky Visibility'
-    envSource: number; // 0=Sky Image, 1=Gradient, 2=Solid (ADR-0098)
+    envSource: number; // 0=Sky Image, 1=Gradient, 2=Solid (ADR-0098), -1=Sun & Sky (generated; features/sunsky)
     envMapData: string | null;
     envMapColorSpace: number; // 0=sRGB, 1=Linear, 2=ACES
     useEnvMap: boolean;
     envRotation: number;
+    sunElevation: number;
+    sunAzimuth: number;
+    skyTurbidity: number;
+    skyGround: number;
+    sunSize: number;
     envGradientStops: GradientStop[] | GradientConfig;
     emission: number;
     emissionMode: number;
@@ -201,10 +206,14 @@ export const MaterialFeature: FeatureDefinition = {
             shortId: 'eo',
             uniform: 'uEnvSource',
             group: 'env',
+            // Sun & Sky is -1 so every threshold in the shader and the UI already reads it as an
+            // image sky that is not Solid: the worker bakes it into the sky texture
+            // (MaterialController, grep SUN & SKY), and nothing in the shader changes.
             options: [
                 { label: 'Solid', value: 2.0 },
                 { label: 'Gradient', value: 1.0 },
-                { label: 'Sky Image', value: 0.0 }
+                { label: 'Sky Image', value: 0.0 },
+                { label: 'Sun & Sky', value: -1.0 }
             ],
             description: 'What the sky is — a solid colour, a procedural gradient, or a panorama image. Shared by the backdrop, the environment light, reflections, and the fog Sky Tint.',
             helpId: 'scene.background',
@@ -269,9 +278,40 @@ export const MaterialFeature: FeatureDefinition = {
             min: 0.0, max: 6.28, step: 0.01,
             group: 'env',
             parentId: 'envSource',
-            condition: { eq: 0.0 },
-            description: 'Spins the sky image around the vertical axis.',
+            condition: { lt: 0.5 },
+            description: 'Spins the sky around the vertical axis.',
             helpId: 'scene.background',
+        },
+        // --- Sun & Sky (envSource -1): Hosek-Wilkie sky + sun, baked by the worker into the sky
+        // texture (engine-gmt/features/sunsky/sunSky.ts). Uniforms only carry the values to the
+        // worker; no shader reads them.
+        sunElevation: {
+            type: 'float', default: 35, label: 'Sun Elevation', shortId: 'se', uniform: 'uSunElevation',
+            min: -5, max: 90, step: 0.1, group: 'env', parentId: 'envSource', condition: { eq: -1.0 },
+            format: (v: number) => `${v.toFixed(1)}°`,
+            description: 'How high the sun stands above the horizon. A low sun is warmer, dimmer and casts long shadows.',
+        },
+        sunAzimuth: {
+            type: 'float', default: 220, label: 'Sun Direction', shortId: 'sa', uniform: 'uSunAzimuth',
+            min: 0, max: 360, step: 0.5, group: 'env', parentId: 'envSource', condition: { eq: -1.0 },
+            format: (v: number) => `${v.toFixed(1)}°`,
+            description: 'Where around the horizon the sun stands, in degrees.',
+        },
+        skyTurbidity: {
+            type: 'float', default: 3, label: 'Haze', shortId: 'sh', uniform: 'uSkyTurbidity',
+            min: 1, max: 10, step: 0.01, group: 'env', parentId: 'envSource', condition: { eq: -1.0 },
+            description: 'Atmospheric turbidity: 1 is a crystal-clear sky, 10 a hazy one with a soft, bright horizon.',
+        },
+        skyGround: {
+            type: 'float', default: 0.3, label: 'Ground', shortId: 'sg', uniform: 'uSkyGround',
+            min: 0, max: 1, step: 0.01, group: 'env', parentId: 'envSource', condition: { eq: -1.0 },
+            description: 'How much light the ground reflects: the brightness of the ground below the horizon, which also lifts the sky near it.',
+        },
+        sunSize: {
+            type: 'float', default: 0.5358, label: 'Sun Size', shortId: 'sz', uniform: 'uSunSize',
+            min: 0.25, max: 10, step: 0.01, scale: 'log', group: 'env', parentId: 'envSource', condition: { eq: -1.0 },
+            format: (v: number) => `${v.toFixed(2)}°`,
+            description: 'Apparent diameter of the sun (the real one: 0.54°). Bigger gives softer shadows; the sunlight stays as strong.',
         },
         envGradientStops: {
             type: 'gradient',

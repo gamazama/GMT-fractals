@@ -265,6 +265,7 @@ export class FractalEngine {
 
         this.configManager = new ConfigManager(initialConfig as ShaderConfig);
         this.materials = new MaterialController(initialConfig as ShaderConfig);
+        this.materials.onEnvChanged = () => this.resetAccumulation();
         this.sceneCtrl = new SceneController(this.materials);
         this.pipeline = new RenderPipeline();
         this.pickingCtrl = new PickingController(this.materials, this.sceneCtrl, this.virtualSpace, this.pipeline);

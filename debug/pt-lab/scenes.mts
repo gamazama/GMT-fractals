@@ -19,6 +19,8 @@
  *                  ground lit by that sky. Both renderers read the same file.
  */
 export type V3 = [number, number, number];
+/** GMT's Sun & Sky parameters (engine-gmt/features/sunsky/sunSky.ts SunSkyParams). */
+export interface SunSky { elevation: number; azimuth: number; turbidity: number; albedo: number; sunSize: number }
 
 export interface Material {
     /** Linear base colour: diffuse albedo, or a metal's F0. */
@@ -44,7 +46,9 @@ export interface LabScene {
      *  (lab-chart.gmf: the CHART_SRGB patches; no reference, measured like a hero scene). */
     shape?: 'sphere' | 'oven' | 'chart';
     material: Material;
-    sky?: { file: 'uniform.hdr' | 'sunsky.hdr'; strength: number };
+    /** A sky file from the cache, or GMT's own Sun & Sky (envSource -1, generated in the worker;
+     *  Mitsuba lights with an environment map of the same bake). */
+    sky?: { file: 'uniform.hdr' | 'sunsky.hdr'; strength: number } | { sunsky: SunSky; strength: number };
     /** Directional light: dir points TOWARD the light; irradiance on a surface facing it. */
     sun?: { dir: V3; irradiance: number };
     /** Exact expected brightness of the object, where one exists (furnace: the sky's radiance). */
@@ -117,6 +121,10 @@ export const SCENES: Scene[] = [
     { kind: 'lab', id: 'gold-ball', group: 'Reflections', question: 'Gold at roughness 0.3: does a glossy highlight of the sun match Mitsuba?',
       size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: { albedo: [1.0, 0.766, 0.336], metal: 1, roughness: 0.3, specular: 1 },
       sky: { file: 'sunsky.hdr', strength: 1 } },
+
+    { kind: 'lab', id: 'sunsky-ball', group: 'Sky light', question: "An 18% grey ball under GMT's own Sun & Sky (generated in the renderer): does the whole sky path match Mitsuba?",
+      size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: { albedo: [0.18, 0.18, 0.18], metal: 0, roughness: 0.5, specular: 0 },
+      sky: { sunsky: { elevation: 30, azimuth: 300, turbidity: 3, albedo: 0.3, sunSize: 0.5358 }, strength: 1 } },
 
     // ── A directional light alone: the simplest lighting there is (L = albedo/pi * E * cos).
     { kind: 'lab', id: 'sun-ball', group: 'Lights', question: 'A matte ball lit only by a directional light: right brightness and falloff to the terminator?',

@@ -77,6 +77,29 @@ function sampleRGB(src: EnvImageSource, sx: number, sy: number): [number, number
  * carrying 48% of the light (PT Lab). Sources smaller than the CDF are
  * magnified instead — bilinear at the cell centre.
  */
+/** The texel-integrated cubic B-spline: the share of one texel's light the bicubic base filter
+ *  puts inside the texels 0, ±1, ±2 away (115/192 stays; it sums to 1). */
+const BSPLINE_SPREAD = [1 / 384, 76 / 384, 230 / 384, 76 / 384, 1 / 384];
+
+/** For each of n texels on one axis: flat [cell, weight, cell, weight, ...] of the cells its
+ *  filtered light falls in. Wraps (longitude) or clamps (latitude) at the ends. */
+function spreadToCells(n: number, cells: number, wrap: boolean): Float64Array[] {
+    const lists: Float64Array[] = [];
+    for (let t = 0; t < n; t++) {
+        const acc = new Map<number, number>();
+        for (let d = -2; d <= 2; d++) {
+            let k = t + d;
+            k = wrap ? ((k % n) + n) % n : Math.min(n - 1, Math.max(0, k));
+            const c = Math.min(cells - 1, Math.floor((k * cells) / n));
+            acc.set(c, (acc.get(c) ?? 0) + BSPLINE_SPREAD[d + 2]);
+        }
+        const flat = new Float64Array(acc.size * 2); let q = 0;
+        acc.forEach((w, c) => { flat[q++] = c; flat[q++] = w; });
+        lists.push(flat);
+    }
+    return lists;
+}
+
 function cellColours(src: EnvImageSource, W: number, H: number): Float32Array {
     const out = new Float32Array(W * H * 3);
     const { width: sw, height: sh, data, channels, isByteData } = src;
@@ -89,17 +112,30 @@ function cellColours(src: EnvImageSource, W: number, H: number): Float32Array {
     }
     const scale = isByteData ? 1.0 / 255.0 : 1.0;
     const count = new Uint32Array(W * H);
+    // Each texel's light goes to the cells the SHADER shows it in: GetEnvMap reads the base
+    // level through a cubic B-spline (env.ts sampleEnvBicubic), which spreads a texel over
+    // ±2 texels. Box-averaging the raw texels (until 2026-12-17) missed that spill: a sun
+    // within 2 texels of a cell edge lit the neighbouring cell, which the CDF rated as sky,
+    // so the samples that landed there saw the sun at sky probability — fireflies on every
+    // sunlit surface (PT Lab, sunsky-ball: 75x the noise of the same sun mid-cell).
+    const xs = spreadToCells(sw, W, true), ys = spreadToCells(sh, H, false);
     for (let y = 0; y < sh; y++) {
-        const j = Math.min(H - 1, Math.floor((y * H) / sh));
+        const ly = ys[y];
         for (let x = 0; x < sw; x++) {
-            const c = j * W + Math.min(W - 1, Math.floor((x * W) / sw));
+            const lx = xs[x];
             const idx = (y * sw + x) * channels;
-            out[c * 3] += data[idx];
-            out[c * 3 + 1] += data[idx + 1];
-            out[c * 3 + 2] += data[idx + 2];
-            count[c]++;
+            const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+            for (let a = 0; a < ly.length; a += 2) for (let e = 0; e < lx.length; e += 2) {
+                const c = ly[a] * W + lx[e], w = ly[a + 1] * lx[e + 1];
+                out[c * 3] += r * w; out[c * 3 + 1] += g * w; out[c * 3 + 2] += b * w;
+            }
         }
     }
+    // Texels per cell (rows x columns).
+    const rowsPer = new Uint32Array(H), colsPer = new Uint32Array(W);
+    for (let y = 0; y < sh; y++) rowsPer[Math.min(H - 1, Math.floor((y * H) / sh))]++;
+    for (let x = 0; x < sw; x++) colsPer[Math.min(W - 1, Math.floor((x * W) / sw))]++;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) count[j * W + i] = rowsPer[j] * colsPer[i];
     for (let c = 0; c < W * H; c++) {
         const k = scale / count[c];
         out[c * 3] *= k; out[c * 3 + 1] *= k; out[c * 3 + 2] *= k;

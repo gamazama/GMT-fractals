@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ShaderConfig, ShaderFactory } from './ShaderFactory';
 import { createUniforms } from './UniformSchema';
 import { createGGXAlbedoTexture } from '../shaders/ggxAlbedoTable';
+import { bakeSunSky } from '../features/sunsky/sunSky';
 import { Uniforms, UniformName } from './UniformNames';
 import { updateModularUniforms } from '../utils/GraphCompiler';
 import { generateGradientTextureBuffer } from '../../utils/colorUtils';
@@ -406,7 +407,112 @@ export class MaterialController {
      *   adding a new uniform to `mainUniforms` does not automatically
      *   reach display/export materials unless they share refs.
      */
+    // ---------------------------------------------------------------- SUN & SKY
+    // Two sources share uEnvMapTexture: a loaded sky image (TEXTURE / TEXTURE_HDR in
+    // renderWorker) and the generated Sun & Sky (materials.envSource -1, baked here from its
+    // params). Both are kept, so switching the source back and forth reloads nothing. While Sun &
+    // Sky is the source it also holds the image path's two switches (uUseEnvMap on, linear
+    // profile) — the scene's own values are remembered and come back when it is not.
+    private envImage: THREE.Texture | null = null;
+    private sunSkyTex: THREE.DataTexture | null = null;
+    private sunSkyKey = '';
+    private sunSkyTimer: ReturnType<typeof setTimeout> | null = null;
+    private envUseMapParam = 0;
+    private envColorSpaceParam = 0;
+    private static readonly SUN_SKY_UNIFORMS = new Set(['uEnvSource', 'uSunElevation', 'uSunAzimuth', 'uSkyTurbidity', 'uSkyGround', 'uSunSize']);
+    /** Set by FractalEngine: a new sky invalidates the accumulated image. */
+    public onEnvChanged: (() => void) | null = null;
+
+    /** Which source uEnvMapTexture holds now. */
+    private envBound: 'image' | 'sunsky' = 'image';
+
+    /** A sky image arrived (renderWorker). Bound now, or kept for when Sun & Sky is switched off. */
+    public setEnvImage(tex: THREE.Texture) {
+        if (this.envImage && this.envImage !== tex) this.envImage.dispose();
+        this.envImage = tex;
+        if (this.envBound === 'image') this.bindEnv(tex);
+    }
+
+    private sunSkyOn(): boolean {
+        const v = this.mainUniforms['uEnvSource']?.value;
+        return typeof v === 'number' && v < -0.5;
+    }
+
+    /** Bind a sky texture with its mips and importance map (null: no image, uniform sampling). */
+    private bindEnv(tex: THREE.Texture | null) {
+        if (tex) {
+            // Not through setUniform: its dispose-on-replace would throw away the other source.
+            for (const s of [this.mainUniforms, this.histogramUniforms, this.displayMaterial.uniforms, this.exportMaterial.uniforms]) {
+                if (s['uEnvMapTexture']) s['uEnvMapTexture'].value = tex;
+            }
+            const img = tex.image as { width: number; height: number };
+            this.setUniform('uEnvMaxMip', Math.floor(Math.log2(Math.max(img.width, img.height))));
+            this.rebuildEnvCDF(tex);
+        } else {
+            this.rebuildEnvCDF(null);
+        }
+        this.onEnvChanged?.();
+    }
+
+    /**
+     * Runs once after a burst of Sun & Sky uniform CHANGES (a slider drag, a scene load). Acts only
+     * on a real change: the source switching to or from Sun & Sky, or a Sun & Sky value while it is
+     * the source. Every config update re-syncs every uniform (syncConfigUniforms), so anything less
+     * rebuilt the importance map and reset accumulation on every bloom or grading tweak.
+     */
+    private updateSunSky() {
+        this.sunSkyTimer = null;
+        const on = this.sunSkyOn();
+        if (!on) {
+            if (this.envBound === 'sunsky') {
+                this.envBound = 'image';
+                this.setUniformInner('uUseEnvMap', this.envUseMapParam);       // the scene's own values back
+                this.setUniformInner('uEnvMapColorSpace', this.envColorSpaceParam);
+                this.bindEnv(this.envImage);
+            }
+            return;
+        }
+        const u = (k: string, d: number) => { const v = this.mainUniforms[k]?.value; return typeof v === 'number' ? v : d; };
+        const p = { elevation: u('uSunElevation', 35), azimuth: u('uSunAzimuth', 220), turbidity: u('uSkyTurbidity', 3), albedo: u('uSkyGround', 0.3), sunSize: u('uSunSize', 0.5358) };
+        const key = JSON.stringify(p);
+        if (key === this.sunSkyKey && this.sunSkyTex && this.envBound === 'sunsky') return;
+        if (key !== this.sunSkyKey || !this.sunSkyTex) {
+            const { data, width, height } = bakeSunSky(p, 1024, 512);
+            const half = new Uint16Array(data.length);
+            for (let i = 0; i < data.length; i++) half[i] = THREE.DataUtils.toHalfFloat(data[i]);
+            // Laid out like an .hdr upload (rows from the zenith, flipY), so the importance
+            // map's row order (env_cdf extractEnvImageSource) is the same.
+            const tex = new THREE.DataTexture(half, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
+            tex.mapping = THREE.EquirectangularReflectionMapping;
+            tex.minFilter = THREE.LinearMipmapLinearFilter;
+            tex.magFilter = THREE.LinearFilter;
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.generateMipmaps = true;
+            tex.flipY = true;
+            tex.needsUpdate = true;
+            this.sunSkyTex?.dispose();
+            this.sunSkyTex = tex;
+            this.sunSkyKey = key;
+        }
+        this.envBound = 'sunsky';
+        this.setUniformInner('uUseEnvMap', 1);         // held while Sun & Sky is the source
+        this.setUniformInner('uEnvMapColorSpace', 1);
+        this.bindEnv(this.sunSkyTex);
+    }
+
     public setUniform(key: string, value: any): boolean {
+        // SUN & SKY holds the image path's switches while it is the source (see above).
+        // The scene's values are remembered; the hold itself is written through setUniformInner.
+        if (key === 'uUseEnvMap') { this.envUseMapParam = Number(value) || 0; if (this.sunSkyOn()) value = 1; }
+        else if (key === 'uEnvMapColorSpace') { this.envColorSpaceParam = Number(value) || 0; if (this.sunSkyOn()) value = 1; }
+        // Only a CHANGE counts: config syncs re-send every value (see updateSunSky).
+        const watched = MaterialController.SUN_SKY_UNIFORMS.has(key) && this.mainUniforms[key]?.value !== value;
+        const result = this.setUniformInner(key, value);
+        if (watched && !this.sunSkyTimer) this.sunSkyTimer = setTimeout(() => this.updateSunSky(), 0);
+        return result;
+    }
+
+    private setUniformInner(key: string, value: any): boolean {
         // Probe value-equality against the current MAIN uniform BEFORE we
         // overwrite it, so FractalEngine.setUniform can skip an accumulation
         // reset when a uniform is re-written with the value it already holds.
@@ -573,10 +679,7 @@ export class MaterialController {
                 tex.mapping = THREE.EquirectangularReflectionMapping;
                 tex.minFilter = THREE.LinearMipmapLinearFilter;
                 tex.generateMipmaps = true;
-                const envImg = tex.image as { width: number; height: number };
-                this.setUniform(Uniforms.EnvMaxMip, Math.floor(Math.log2(Math.max(envImg.width, envImg.height))));
-                this.setUniform(Uniforms.EnvMapTexture, tex);
-                this.rebuildEnvCDF(tex);
+                this.setEnvImage(tex);   // binds it, unless Sun & Sky is the source
             }
         });
     }
