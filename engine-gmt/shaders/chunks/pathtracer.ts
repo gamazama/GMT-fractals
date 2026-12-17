@@ -492,6 +492,22 @@ bool tracePTBounce(
 #endif
 }
 
+// The n-th light the path tracer samples (intensity above 0.01), as a light slot. Found by
+// counting, not from a list: a local int array filled and read at run-time indices is an
+// indexable register array on ANGLE's D3D11 backend, and the 8-slot list (2026-12-17) cost
+// the whole path tracer a third of its speed (PT Lab bonetower 18.3 -> 24.6 ms/spp).
+int ptActiveLight(int n) {
+    int seen = 0;
+    for (int i = 0; i < MAX_LIGHTS; i++) {
+        if (i >= uLightCount) break;
+        if (uLightIntensity[i] > 0.01) {
+            if (seen == n) return i;
+            seen++;
+        }
+    }
+    return 0;
+}
+
 // @invariant a white non-absorbing diffuse surface in a uniform sky renders exactly as
 //   bright as the sky (no bias in lobe choice, roulette or env MIS) — proven by: npm run test:pt-furnace
 vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, float seed) {
@@ -516,15 +532,14 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
     float roughness_prev = 1.0;
     float probSpec_prev = 0.0;
 
-    // Loop-invariant light list (depends only on uniforms) — also reused by the
-    // next-iter !hit branch's MIS, which needs activeCount without re-scanning.
-    // Every light the list holds (up to MAX_LIGHTS, as Direct mode): until
-    // 2026-12-17 only the first three, so lights 4-8 vanished in path tracing.
+    // How many lights the path tracer samples (loop-invariant, uniforms only); the
+    // next-iter !hit branch's MIS reuses it. Every light, up to MAX_LIGHTS, as Direct
+    // mode: until 2026-12-17 only the first three, so lights 4-8 vanished in path
+    // tracing. Which one a sample picks: ptActiveLight (no local array, see there).
     int activeCount = 0;
-    int activeIndices[MAX_LIGHTS];
     for (int i = 0; i < MAX_LIGHTS; i++) {
         if (i >= uLightCount) break;
-        if (uLightIntensity[i] > 0.01) activeIndices[activeCount++] = i;
+        if (uLightIntensity[i] > 0.01) activeCount++;
     }
 
     for (int bounce = 0; bounce < 8; bounce++) {
@@ -701,10 +716,10 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
             #ifdef PT_NEE_ALL_LIGHTS
             for (int nee_i = 0; nee_i < MAX_LIGHTS; nee_i++) {
                 if (nee_i >= activeCount) break;
-                int lightIdx = activeIndices[nee_i];
+                int lightIdx = ptActiveLight(nee_i);
             #else
             {
-                int lightIdx = activeIndices[pick];
+                int lightIdx = ptActiveLight(pick);
             #endif
 
                 bool isDirectional = uLightType[lightIdx] > 0.5 && uLightType[lightIdx] < 1.5;
