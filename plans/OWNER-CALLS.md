@@ -16,8 +16,18 @@ How this file is kept:
 1. **Material source routing is gated on three choices:** Direct mode first and the path tracer
    later; the phone posture (at most two images, refraction off); how it leaves the dev-only Shader
    Compiler panel for a user "Advanced Material" section. (2026-06-21)
-2. **Fog in Direct mode.** Path-traced fog is being rebuilt as a real medium (your yes,
-   2026-12-17); Direct keeps today's god rays for now. You said to revisit Direct later.
+2. **Path-traced fog needs an edge before it is built.** You said yes (2026-12-17) to rebuilding
+   Volumetric Scatter as a real medium in path tracing, Direct to revisit later. Designing it showed my
+   recommendation had a hole: a real medium with no edge hides the sky and puts out the sun. At the
+   default density 0.01 the sky is at ~2% behind 400 units of fog, and Height Falloff defaults to 0
+   (fog everywhere), so every Volumetric Scatter scene would become a fog-filled sky. "Sunlight
+   unattenuated" does not save it (camera rays still lose the sky) and cannot be checked against
+   Mitsuba. Options: (a) a Fog Extent control, the fog filling a sphere of that radius around the
+   fractal: physical, checkable against Mitsuba, the sky visible past it; (b) only Height Falloff
+   fog (which thins out upward) becomes a real medium, and uniform fog keeps today's god rays.
+   Recommendation: (a), with a default extent of a few times the fractal's size so current scenes
+   stay close to how they look. Not built; adaptive sampling, which I put after it, waits too.
+   (2026-12-17)
 
 ## Gradient Explorer
 
