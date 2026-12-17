@@ -518,11 +518,14 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
 
     // Loop-invariant light list (depends only on uniforms) — also reused by the
     // next-iter !hit branch's MIS, which needs activeCount without re-scanning.
+    // Every light the list holds (up to MAX_LIGHTS, as Direct mode): until
+    // 2026-12-17 only the first three, so lights 4-8 vanished in path tracing.
     int activeCount = 0;
-    int activeIndices[3];
-    if (uLightIntensity[0] > 0.01) activeIndices[activeCount++] = 0;
-    if (uLightIntensity[1] > 0.01) activeIndices[activeCount++] = 1;
-    if (uLightIntensity[2] > 0.01) activeIndices[activeCount++] = 2;
+    int activeIndices[MAX_LIGHTS];
+    for (int i = 0; i < MAX_LIGHTS; i++) {
+        if (i >= uLightCount) break;
+        if (uLightIntensity[i] > 0.01) activeIndices[activeCount++] = i;
+    }
 
     for (int bounce = 0; bounce < 8; bounce++) {
         if (bounce >= ${loopLimit}) break;
@@ -692,22 +695,17 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
         if (activeCount > 0) {
             int pick = clamp(int(pickSample.x * float(activeCount)), 0, activeCount - 1);
 
-            // PT_NEE_ALL_LIGHTS: evaluate every active light per bounce.
-            // Default: sample one random light with PDF compensation (unbiased, faster).
-            int neeCount = 1;
+            // PT_NEE_ALL_LIGHTS: evaluate every active light per bounce (a loop).
+            // Default: sample one random light with PDF compensation (unbiased,
+            // faster) — a plain block, so the compiler has no loop to unroll.
             #ifdef PT_NEE_ALL_LIGHTS
-                neeCount = activeCount;
+            for (int nee_i = 0; nee_i < MAX_LIGHTS; nee_i++) {
+                if (nee_i >= activeCount) break;
+                int lightIdx = activeIndices[nee_i];
+            #else
+            {
+                int lightIdx = activeIndices[pick];
             #endif
-
-            for (int nee_i = 0; nee_i < 3; nee_i++) {
-                if (nee_i >= neeCount) break;
-
-                int lightIdx;
-                #ifdef PT_NEE_ALL_LIGHTS
-                    lightIdx = activeIndices[nee_i];
-                #else
-                    lightIdx = activeIndices[pick];
-                #endif
 
                 bool isDirectional = uLightType[lightIdx] > 0.5 && uLightType[lightIdx] < 1.5;
                 // Footprint-relative bias (the old additive uShadowBias was
