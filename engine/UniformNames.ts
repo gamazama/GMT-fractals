@@ -54,6 +54,9 @@ export const Uniforms = {
     EnvCDFMarginal: 'uEnvCDFMarginal',       // 1×H R32F — row CDF (PT_ENV_MIS_IS only)
     EnvCDFConditional: 'uEnvCDFConditional', // W×H R32F — per-row column CDF (PT_ENV_MIS_IS only)
     EnvCDFSize: 'uEnvCDFSize',               // (W,H) of CDF; (1,1) = stub, fall back to uniform sphere
+    EnvCDFSubMarginal: 'uEnvCDFSubMarginal',       // W×(H·K) R32F — each cell's CDF over its sub-rows
+    EnvCDFSubConditional: 'uEnvCDFSubConditional', // (W·K)×(H·K) R32F — each sub-row's CDF over the cell's sub-columns
+    EnvCDFSubK: 'uEnvCDFSubK',                     // sub-cells per cell per axis; 1 = no sub-level
     EnvLumIntegral: 'uEnvLumIntegral',       // ∫L sin(θ) dθ dφ — pdf normalizer
     EnvMaxMip: 'uEnvMaxMip',                 // floor(log2(max(W,H))) — top mip level for roughness→LOD blur
     GGXAlbedo: 'uGGXAlbedo',                 // E(NdotV, roughness) of the GGX lobe — multiple-scattering compensation

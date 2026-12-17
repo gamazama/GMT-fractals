@@ -723,6 +723,9 @@ export class MaterialController {
         this.setUniform(Uniforms.EnvCDFMarginal, cdf.marginal);
         this.setUniform(Uniforms.EnvCDFConditional, cdf.conditional);
         this.setUniform(Uniforms.EnvCDFSize, new THREE.Vector2(cdf.size.w, cdf.size.h));
+        this.setUniform(Uniforms.EnvCDFSubMarginal, cdf.subMarginal);
+        this.setUniform(Uniforms.EnvCDFSubConditional, cdf.subConditional);
+        this.setUniform(Uniforms.EnvCDFSubK, cdf.subK);
         this.setUniform(Uniforms.EnvLumIntegral, cdf.lumIntegral);
         // Solid-angle average → GetEnvMap blends rough reflections toward it
         // instead of the pole-biased box-mip top (ADR-0069 prefilter).
@@ -731,6 +734,7 @@ export class MaterialController {
 
     private setEnvCDFStub() {
         this.setUniform(Uniforms.EnvCDFSize, new THREE.Vector2(1, 1));
+        this.setUniform(Uniforms.EnvCDFSubK, 1.0);
         this.setUniform(Uniforms.EnvLumIntegral, 1.0);
         // Sentinel: extraction failed → GetEnvMap falls back to LOD capping.
         this.setUniform(Uniforms.EnvAvgColor, new THREE.Vector3(-1, -1, -1));

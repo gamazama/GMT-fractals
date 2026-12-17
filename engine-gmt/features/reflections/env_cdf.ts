@@ -32,6 +32,17 @@ export interface EnvCDFTextures {
      * the pole-biased box-mip global average at the top of the chain.
      */
     avgColor: [number, number, number];
+    /**
+     * SUB-CELL level: each cell's own K x K distribution, so a sample that picked a cell lands on
+     * the light inside it rather than anywhere in it. subMarginal is W x (H*K): texel (i, j*K + r)
+     * is the cell's CDF over its sub-rows, up to sub-row r. subConditional is (W*K) x (H*K): texel
+     * (i*K + c, j*K + r) is sub-row r's CDF over the cell's sub-columns, up to c. Both are
+     * normalised inside the cell, so they keep full float precision next to a sun. K = 1 (1x1
+     * stubs) when the source is no finer than the cells.
+     */
+    subMarginal: THREE.DataTexture;
+    subConditional: THREE.DataTexture;
+    subK: number;
 }
 
 export interface EnvImageSource {
@@ -100,7 +111,10 @@ function spreadToCells(n: number, cells: number, wrap: boolean): Float64Array[] 
     return lists;
 }
 
-function cellColours(src: EnvImageSource, W: number, H: number): Float32Array {
+/** Sub-cells per cell on each axis: as many as the source has texels per cell, at most 8. */
+const MAX_SUB = 8;
+
+function cellColours(src: EnvImageSource, W: number, H: number): { cell: Float32Array; fine: Float32Array | null; K: number } {
     const out = new Float32Array(W * H * 3);
     const { width: sw, height: sh, data, channels, isByteData } = src;
     if (sw < W || sh < H) {
@@ -108,8 +122,14 @@ function cellColours(src: EnvImageSource, W: number, H: number): Float32Array {
             const rgb = sampleRGB(src, (i + 0.5) / W * sw - 0.5, (j + 0.5) / H * sh - 0.5);
             out.set(rgb, (j * W + i) * 3);
         }
-        return out;
+        return { cell: out, fine: null, K: 1 };
     }
+    // The same spread at sub-cell resolution gives the SUB-CELL level (EnvCDFTextures): fine
+    // cell (fr, fc) lies in cell (fr / K, fc / K), and spreading onto the fine grid then summing
+    // per cell equals spreading onto the cells, so the two levels agree exactly.
+    const K = Math.max(1, Math.min(MAX_SUB, Math.floor(sw / W), Math.floor(sh / H)));
+    const FW = W * K, FH = H * K;
+    const fine = K > 1 ? new Float32Array(FW * FH) : null;
     const scale = isByteData ? 1.0 / 255.0 : 1.0;
     const count = new Uint32Array(W * H);
     // Each texel's light goes to the cells the SHADER shows it in: GetEnvMap reads the base
@@ -118,16 +138,19 @@ function cellColours(src: EnvImageSource, W: number, H: number): Float32Array {
     // within 2 texels of a cell edge lit the neighbouring cell, which the CDF rated as sky,
     // so the samples that landed there saw the sun at sky probability — fireflies on every
     // sunlit surface (PT Lab, sunsky-ball: 75x the noise of the same sun mid-cell).
-    const xs = spreadToCells(sw, W, true), ys = spreadToCells(sh, H, false);
+    const xs = spreadToCells(sw, FW, true), ys = spreadToCells(sh, FH, false);
     for (let y = 0; y < sh; y++) {
         const ly = ys[y];
         for (let x = 0; x < sw; x++) {
             const lx = xs[x];
             const idx = (y * sw + x) * channels;
             const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+            const lum = Math.max(0, r * REC709[0] + g * REC709[1] + b * REC709[2]);
             for (let a = 0; a < ly.length; a += 2) for (let e = 0; e < lx.length; e += 2) {
-                const c = ly[a] * W + lx[e], w = ly[a + 1] * lx[e + 1];
+                const fr = ly[a], fc = lx[e], w = ly[a + 1] * lx[e + 1];
+                const c = Math.floor(fr / K) * W + Math.floor(fc / K);
                 out[c * 3] += r * w; out[c * 3 + 1] += g * w; out[c * 3 + 2] += b * w;
+                if (fine) fine[fr * FW + fc] += lum * w;
             }
         }
     }
@@ -140,17 +163,64 @@ function cellColours(src: EnvImageSource, W: number, H: number): Float32Array {
         const k = scale / count[c];
         out[c * 3] *= k; out[c * 3 + 1] *= k; out[c * 3 + 2] *= k;
     }
-    return out;
+    return { cell: out, fine, K };
+}
+
+/** R32F nearest-filtered data texture (the CDF tables). */
+function cdfTexture(data: Float32Array<ArrayBuffer>, w: number, h: number): THREE.DataTexture {
+    const t = new THREE.DataTexture(data, w, h, THREE.RedFormat, THREE.FloatType);
+    t.minFilter = THREE.NearestFilter;
+    t.magFilter = THREE.NearestFilter;
+    t.wrapS = THREE.ClampToEdgeWrapping;
+    t.wrapT = THREE.ClampToEdgeWrapping;
+    t.needsUpdate = true;
+    return t;
+}
+
+/** The SUB-CELL tables (EnvCDFTextures.subMarginal / subConditional) from the fine grid. */
+function buildSubCells(fine: Float32Array, W: number, H: number, K: number) {
+    const FW = W * K, FH = H * K;
+    const subCond = new Float32Array(FW * FH);
+    const subMarg = new Float32Array(W * FH);
+    const rowTot = new Float64Array(W * FH);              // per cell and sub-row, sinθ-weighted
+    for (let fr = 0; fr < FH; fr++) {
+        const sinT = Math.sin(((fr + 0.5) / FH) * Math.PI);
+        for (let i = 0; i < W; i++) {
+            const base = fr * FW + i * K;
+            let sum = 0;
+            for (let c = 0; c < K; c++) sum += fine[base + c];
+            let acc = 0;
+            for (let c = 0; c < K; c++) {
+                acc += fine[base + c];
+                subCond[base + c] = sum > 0 ? acc / sum : (c + 1) / K;
+            }
+            subCond[base + K - 1] = 1;
+            rowTot[fr * W + i] = sum * sinT;
+        }
+    }
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+        let tot = 0;
+        for (let r = 0; r < K; r++) tot += rowTot[(j * K + r) * W + i];
+        let acc = 0;
+        for (let r = 0; r < K; r++) {
+            acc += rowTot[(j * K + r) * W + i];
+            subMarg[(j * K + r) * W + i] = tot > 0 ? acc / tot : (r + 1) / K;
+        }
+        subMarg[(j * K + K - 1) * W + i] = 1;
+    }
+    return { subMarginal: cdfTexture(subMarg, W, FH), subConditional: cdfTexture(subCond, FW, FH) };
 }
 
 /**
  * Build env CDF tables. Downsamples to (targetW × targetH) — overkill is
  * wasted VRAM and doesn't help precision; under-resolution misses sun discs.
- * 256×128. NEE reads the sharp sky, so Le / pdf varies with the contrast inside
- * one cell (a 0.5° sun in a 1.4° cell). Finer was tried (512×256, PT Lab
- * 2026-12-17) and was far noisier: a cell's probability is the difference of
- * two float32 CDF values, and next to a sun that holds most of its row those
- * differences fall below float32 resolution. Finer needs a per-cell pdf texture.
+ * 256×128, with a SUB-CELL level under it (EnvCDFTextures.subK): a finer single
+ * CDF (512×256, PT Lab 2026-12-17) was far noisier — a cell's probability is the
+ * difference of two float32 CDF values, and next to a sun that holds most of its
+ * row those differences fall below float32 resolution — so the finer level is
+ * normalised inside each cell instead. Without it, a sample aimed at a cell
+ * holding a 0.5° sun landed uniformly in the cell: on a 2048×1024 sky ~5% of them
+ * hit the sun, on an 8K sky well under 1%.
  */
 export function buildEnvCDF(
     src: EnvImageSource,
@@ -159,7 +229,7 @@ export function buildEnvCDF(
 ): EnvCDFTextures {
     const W = targetW;
     const H = targetH;
-    const cell = cellColours(src, W, H);
+    const { cell, fine, K } = cellColours(src, W, H);
 
     // Per-texel weighted luminance: L_ij × sin(θ_j). Stored row-major.
     const weighted = new Float32Array(W * H);
@@ -258,12 +328,18 @@ export function buildEnvCDF(
     condTex.wrapT = THREE.ClampToEdgeWrapping;
     condTex.needsUpdate = true;
 
+    const sub = fine && K > 1
+        ? buildSubCells(fine, W, H, K)
+        : { subMarginal: cdfTexture(new Float32Array([1]), 1, 1), subConditional: cdfTexture(new Float32Array([1]), 1, 1) };
+
     return {
         marginal: margTex,
         conditional: condTex,
         size: { w: W, h: H },
         lumIntegral: total > 0 ? lumIntegral : 1.0,
         avgColor,
+        ...sub,
+        subK: fine && K > 1 ? K : 1,
     };
 }
 

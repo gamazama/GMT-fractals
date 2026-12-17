@@ -147,6 +147,9 @@ export const LightingFeature: FeatureDefinition = {
         // Defaults are 1×1 stubs so the GLSL declarations stay valid when no CDF has been built.
         { name: Uniforms.EnvCDFMarginal, type: 'sampler2D', default: null },
         { name: Uniforms.EnvCDFConditional, type: 'sampler2D', default: null },
+        { name: Uniforms.EnvCDFSubMarginal, type: 'sampler2D', default: null },
+        { name: Uniforms.EnvCDFSubConditional, type: 'sampler2D', default: null },
+        { name: Uniforms.EnvCDFSubK, type: 'float', default: 1.0 },
         { name: Uniforms.GGXAlbedo, type: 'sampler2D', default: null },  // set once: MaterialController (ggxAlbedoTable.ts)
         { name: Uniforms.EnvCDFSize, type: 'vec2', default: new THREE.Vector2(1, 1) },
         { name: Uniforms.EnvLumIntegral, type: 'float', default: 1.0 },

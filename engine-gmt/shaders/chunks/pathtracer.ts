@@ -252,6 +252,30 @@ vec3 sampleEnvImportance(vec2 seed, out float pdf) {
     //      dir.x = cos(φ) sin(θ) ; .y = -cos(θ) ; .z = sin(φ) sin(θ)
     float fu = clamp((seed.y - c0) / max(du, 1.0e-12), 0.0, 0.999999);
     float fv = clamp((seed.x - m0) / max(dv, 1.0e-12), 0.0, 0.999999);
+    // 4b. The SUB-CELL (env_cdf.ts EnvCDFTextures): the cell's own K x K distribution picks a
+    //     sub-row, then a sub-column, from where the seed fell within the cell's steps, so a
+    //     sample aimed at a cell holding a sun lands on the sun rather than anywhere in the cell.
+    float subP = 1.0;   // the sub-cell's share of its cell x K² (1 when there is no sub-level)
+    int K = int(uEnvCDFSubK + 0.5);
+    if (K > 1) {
+        int r = K - 1; float s0 = 0.0, s1 = 1.0;
+        for (int t = 0; t < 7; t++) {           // the last sub-row's CDF is 1: no fetch
+            if (t >= K - 1) break;
+            float c = texelFetch(uEnvCDFSubMarginal, ivec2(i, j * K + t), 0).r;
+            if (fv < c) { r = t; s1 = c; break; }
+            s0 = c;
+        }
+        int q = K - 1; float q0 = 0.0, q1 = 1.0;
+        for (int t = 0; t < 7; t++) {
+            if (t >= K - 1) break;
+            float c = texelFetch(uEnvCDFSubConditional, ivec2(i * K + t, j * K + r), 0).r;
+            if (fu < c) { q = t; q1 = c; break; }
+            q0 = c;
+        }
+        fv = (float(r) + clamp((fv - s0) / max(s1 - s0, 1.0e-12), 0.0, 0.999999)) / float(K);
+        fu = (float(q) + clamp((fu - q0) / max(q1 - q0, 1.0e-12), 0.0, 0.999999)) / float(K);
+        subP = (s1 - s0) * (q1 - q0) * float(K * K);
+    }
     float u = (float(i) + fu) / float(W);
     float v = (float(j) + fv) / float(H);
     float theta = v * PI;
@@ -272,7 +296,7 @@ vec3 sampleEnvImportance(vec2 seed, out float pdf) {
     //      uniform in (u, v) over a cell of area 1/(W·H) → dω = sin(θ) · TAU·π / (W·H)
     //      pdf(ω) = (du · dv · W·H) / (TAU·π · sin(θ))   — sinθ of THIS point,
     //    as pdfEnvImportance evaluates it for any direction.
-    pdf = (du * dv * float(W) * float(H)) / (TAU * PI * max(1.0e-6, sinT));
+    pdf = (du * dv * subP * float(W) * float(H)) / (TAU * PI * max(1.0e-6, sinT));
     if (pdf <= 1.0e-10) pdf = 1.0 / (4.0 * PI);
 
     return dir;
@@ -303,7 +327,19 @@ float pdfEnvImportance(vec3 dir) {
 
     float du = c1 - c0;
     float dv = m1 - m0;
-    float pdf = (du * dv * float(W) * float(H)) / (TAU * PI * max(1.0e-6, sin(theta)));
+    // The sub-cell's share (see sampleEnvImportance 4b).
+    float subP = 1.0;
+    int K = int(uEnvCDFSubK + 0.5);
+    if (K > 1) {
+        int q = clamp(int((u * float(W) - float(i)) * float(K)), 0, K - 1);
+        int r = clamp(int((v * float(H) - float(j)) * float(K)), 0, K - 1);
+        float s1 = r < K - 1 ? texelFetch(uEnvCDFSubMarginal, ivec2(i, j * K + r), 0).r : 1.0;
+        float s0 = r > 0 ? texelFetch(uEnvCDFSubMarginal, ivec2(i, j * K + r - 1), 0).r : 0.0;
+        float q1 = q < K - 1 ? texelFetch(uEnvCDFSubConditional, ivec2(i * K + q, j * K + r), 0).r : 1.0;
+        float q0 = q > 0 ? texelFetch(uEnvCDFSubConditional, ivec2(i * K + q - 1, j * K + r), 0).r : 0.0;
+        subP = (s1 - s0) * (q1 - q0) * float(K * K);
+    }
+    float pdf = (du * dv * subP * float(W) * float(H)) / (TAU * PI * max(1.0e-6, sin(theta)));
     return pdf > 1.0e-10 ? pdf : 1.0 / (4.0 * PI);
 }
 #endif
