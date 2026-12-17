@@ -1248,22 +1248,3 @@ export class FractalEngine {
         return supported;
     }
 }
-
-// Lazy singleton — allows future replacement with WorkerProxy for off-thread rendering
-let _engine: FractalEngine | null = null;
-
-/**
- * @assumption `getEngine()` is lazy, BUT the bottom-of-module
- *   `export const engine = getEngine()` forces construction on import.
- *   New code should prefer `getEngine()` rather than importing `engine`
- *   directly so test harnesses can swap the singleton.
- */
-export function getEngine(): FractalEngine {
-    if (!_engine) {
-        _engine = new FractalEngine();
-    }
-    return _engine;
-}
-
-/** @deprecated Use getEngine() for new code. Kept for backward compatibility with existing imports. */
-export const engine = getEngine();
