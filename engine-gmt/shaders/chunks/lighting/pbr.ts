@@ -174,7 +174,11 @@ export const getLightingPBRFull = (stochasticShadows: boolean) => `
 // ------------------------------------------------------------------
 // PBR HELPERS (Cook-Torrance GGX)
 // ------------------------------------------------------------------
-${getLoopOpen(stochasticShadows)}
+${getLoopOpen(stochasticShadows, `
+    // The GGX lobe's energy (shared.ts ggxLobeEnergy) and exact Smith masking on the view side.
+    vec3 ggxMsComp, ggxSpecAlbedo;
+    ggxLobeEnergy(F0, NdotV, roughness, ggxMsComp, ggxSpecAlbedo);
+    float ggxG1Vx = ggxSmithG1(NdotV, roughnessSq);`)}
         // F0 / NdotV / ggxA2 / ggxKG / ggxG1V are hoisted in the prelude.
         vec3 h = normalize(l + v);
         float HdotV = max(0.0, dot(h, v));
@@ -187,12 +191,13 @@ ${getLoopOpen(stochasticShadows)}
         float denom = NdotH * NdotH * (ggxA2 - 1.0) + 1.0;
         float D = ggxA2 / (PI * denom * denom + GGX_EPSILON);
 
-        // Geometry (Smith-GGX)
-        float G1L = NdotL / (NdotL * (1.0 - ggxKG) + ggxKG);
-        float G = ggxG1V * G1L;
+        // Geometry: exact Smith G1 per side (ggxSmithG1, the lobe the energy table was
+        // measured with; Schlick's k = a/2 form until 2026-12-17).
+        float G = ggxG1Vx * ggxSmithG1(NdotL, roughnessSq);
 
-        // Cook-Torrance specular BRDF
-        vec3 specular = (D * F * G) / (4.0 * NdotV * NdotL + GGX_EPSILON);
+        // Cook-Torrance specular BRDF, with the light the single-scattering lobe loses put
+        // back (ggxMsComp: rough metals were darker than path traced, ADR-0139 update).
+        vec3 specular = (D * F * G) / (4.0 * NdotV * NdotL + GGX_EPSILON) * ggxMsComp;
 
         // Energy Conservation
         vec3 kS = F;

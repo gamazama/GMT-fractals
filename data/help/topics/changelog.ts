@@ -61,6 +61,7 @@ Every GMT release, newest first.
 - **Deleted lights stay off.** In path tracing, a light you deleted could keep lighting the scene.
 - **All eight lights in path tracing.** Path tracing only used the first three lights of a scene; lights four to eight now light it too, as in Direct mode.
 - **Older path-traced scenes lose a false shadow.** Scenes saved path traced before October kept a self-shadow on fine detail to preserve their old look; with the sky now lighting properly it cost them light, so they now load with matched shadows (raise Shadow Tolerance to bring it back).
+- **Rough metals as bright in Direct as path traced.** Direct mode now puts back the light a rough metal's reflection loses, as path tracing already does, so rough metals no longer render darker in Direct (a white metal at roughness 0.8: about 85% brighter). Smooth metals and plastics are unchanged.
 - **Rough metals and glossy plastics keep their light.** Path-traced rough metals now reflect all the light they should (at full roughness they were losing more than half), glossy dielectrics no longer gain or lose a few percent, and rough reflections in both modes are no longer overstated.
 
 ---

@@ -471,13 +471,7 @@ float pdfVNDF(vec3 nrm, vec3 v, vec3 l, float roughness) {
 //              F0·(E − B) + F90·B (B: the albedo with F = (1 − V·H)^5). The matte base under
 //              the coat gets what it leaves, 1 − specAlbedo — in light sampling and bounces
 //              alike — so a white plastic returns all its light too (Kulla & Conty 2017).
-void ggxLobeEnergy(vec3 F0, float NdotV, float roughness, out vec3 msComp, out vec3 specAlbedo) {
-    // The table's grid includes both ends: map onto texel centres (32 x 32).
-    vec2 EB = textureLod(uGGXAlbedo, vec2(NdotV, roughness) * (31.0 / 32.0) + 0.5 / 32.0, 0.0).rg;
-    msComp = vec3(1.0) + F0 * (1.0 / max(EB.x, 0.1) - 1.0);
-    float f90 = clamp(dot(F0, vec3(50.0 * 0.33)), 0.0, 1.0);   // as fresnelSchlick
-    specAlbedo = (F0 * (EB.x - EB.y) + f90 * EB.y) * msComp;
-}
+// ggxLobeEnergy: chunks/lighting/shared.ts (Direct mode's Cook-Torrance uses it too).
 
 // Mixture density combining VNDF specular lobe + cosine-weighted diffuse lobe.
 // MUST match the bounce-direction sampler's mixture (search "BOUNCE DIRECTION

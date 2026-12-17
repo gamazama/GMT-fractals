@@ -1,5 +1,12 @@
 # ADR-0139: Cook-Torrance is the Direct specular model; Blinn-Phong stays for the Fastest preset and for scenes authored under it
 
+> **Update 2026-12-17 (owner's yes, OWNER-CALLS; decision unchanged):** The Cook-Torrance specular
+> now masks with exact Smith G1 (grep `ggxSmithG1`) instead of Schlick's k = a/2 form, and puts back
+> the light a single-scattering GGX lobe loses (Turquin 2019; grep `ggxLobeEnergy` in
+> `engine-gmt/shaders/chunks/lighting/shared.ts`, the same table, `uGGXAlbedo`, the path tracer
+> uses). Rough metals had rendered darker in Direct than path traced: the default scene as a white
+> metal at roughness 0.8 reads +85% brighter. The diffuse kD and the env reflections are unchanged.
+
 > **Update 2026-10-13 (later the same day; the Fast tier's model changed, the rest of the decision
 > unchanged):** The Fastest preset no longer runs the legacy Blinn-Phong. It runs a third model,
 > `specularModel` 2, a Fresnel-weighted Blinn-Phong (grep `getLightingPBRFastFresnel` in

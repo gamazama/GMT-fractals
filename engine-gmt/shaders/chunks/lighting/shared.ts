@@ -20,6 +20,30 @@ vec3 fresnelSchlick(float cosTheta, vec3 F0) {
     float f90 = clamp(dot(F0, vec3(50.0 * 0.33)), 0.0, 1.0);
     return F0 + (vec3(f90) - F0) * pow(1.0 - cosTheta, 5.0);
 }
+
+// Exact Smith masking for GGX, G1 = 2 / (1 + sqrt(1 + a^2 tan^2)): the lobe the multiple-
+// scattering table (uGGXAlbedo, ggxAlbedoTable.ts) was measured with. The path tracer's twin
+// is vndf.ts <fn>G1.
+float ggxSmithG1(float NdotX, float alpha) {
+    float c2 = max(NdotX * NdotX, 1.0e-8);
+    return 2.0 / (1.0 + sqrt(1.0 + alpha * alpha * (1.0 - c2) / c2));
+}
+
+// The GGX lobe's energy, both render modes (the path tracer since 2026-12-17, Direct mode's
+// Cook-Torrance from the same day):
+//   msComp     — Turquin 2019 multiple-scattering compensation, 1 + F0 (1/E - 1), E the lobe's
+//                single-scattering albedo at (NdotV, roughness) from uGGXAlbedo. Without it a
+//                rough metal loses up to ~60% of its light (white-metal furnace, roughness 1).
+//   specAlbedo — the light the coat reflects: F0·(E − B) + F90·B (B: the albedo with
+//                F = (1 − V·H)^5). The matte base under the coat gets what it leaves, 1 − specAlbedo
+//                (Kulla & Conty 2017) — the path tracer uses it; Direct mode keeps its per-light kD.
+void ggxLobeEnergy(vec3 F0, float NdotV, float roughness, out vec3 msComp, out vec3 specAlbedo) {
+    // The table's grid includes both ends: map onto texel centres (32 x 32).
+    vec2 EB = textureLod(uGGXAlbedo, vec2(NdotV, roughness) * (31.0 / 32.0) + 0.5 / 32.0, 0.0).rg;
+    msComp = vec3(1.0) + F0 * (1.0 / max(EB.x, 0.1) - 1.0);
+    float f90 = clamp(dot(F0, vec3(50.0 * 0.33)), 0.0, 1.0);   // as fresnelSchlick
+    specAlbedo = (F0 * (EB.x - EB.y) + f90 * EB.y) * msComp;
+}
 `;
 
 // Combined export for paths that need everything (Cook-Torrance, PT)
