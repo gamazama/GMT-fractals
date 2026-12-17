@@ -493,6 +493,9 @@ export class UniformManager {
                 // without per-consumer negation (NdotL, shadows, volumetrics all need toward-light)
                 (dirArr[i] as THREE.Vector3).copy(this.lightDir).negate().normalize();
             }
+            // Slots past the list would keep their last values, and the path tracer picks
+            // lights by intensity: a deleted light went on lighting PT renders (2026-12-17).
+            for (let i = count; i < MAX_LIGHTS; i++) intArr[i] = 0;
         }
 
         // --- 3-STAGE ROTATION MATRIX UPDATE (Branchless via mix) ---

@@ -104,6 +104,7 @@ export class WorkerProxy implements AccumulationController {
     private _onBootedCallback: (() => void) | null = null;
     private _pendingSnapshots: Map<string, (blob: Blob) => void> = new Map();
     private _pendingEnvMaps: Map<string, (blob: Blob | null) => void> = new Map();
+    private _pendingLinear: Map<string, (r: { width: number; height: number; data: Float32Array } | null) => void> = new Map();
     private _pendingPicks: Map<string, (pos: THREE.Vector3 | null) => void> = new Map();
     private _pendingFocusPicks: Map<string, (distance: number) => void> = new Map();
     private _pendingHistograms: Map<string, (data: Float32Array) => void> = new Map();
@@ -407,6 +408,9 @@ export class WorkerProxy implements AccumulationController {
                 break;
             case 'ENV_MAP_RESULT':
                 this._resolveRequest(msg.id, this._pendingEnvMaps, msg.blob);
+                break;
+            case 'LINEAR_RESULT':
+                this._resolveRequest(msg.id, this._pendingLinear, msg.result);
                 break;
             case 'PICK_RESULT':
                 this._resolveRequest(msg.id, this._pendingPicks,
@@ -965,6 +969,12 @@ export class WorkerProxy implements AccumulationController {
     captureSnapshot(): Promise<Blob | null> {
         return this._pendingRequest(this._pendingSnapshots as Map<string, (v: Blob | null) => void>,
             id => ({ type: 'CAPTURE_SNAPSHOT', id }), null, 10000);
+    }
+
+    /** The accumulated render as scene-linear float RGBA, rows bottom-up (FractalEngine.captureLinear). */
+    captureLinear(): Promise<{ width: number; height: number; data: Float32Array } | null> {
+        return this._pendingRequest(this._pendingLinear,
+            id => ({ type: 'CAPTURE_LINEAR', id }), null, 10000);
     }
 
     captureEnvMap(maxEdge: number = 1024): Promise<Blob | null> {

@@ -44,6 +44,10 @@ integrand as the final image — no cheaper motion path in `ray.ts`, `trace.ts` 
   same formula body, loop init and `getDist`, because the refine loop's mid-point
   `mapDist` has to converge on the silhouette `map` found the hit on. `mapDist`
   strips the colour/trap machinery only — never anything that perturbs `z`.
+- **Every random number the path tracer draws comes from `qmc2(dim)`** (`chunks/blue_noise.ts`),
+  each decision with its own dimension id (`QMC_PT_PER_BOUNCE` in `pathtracer.ts`). Two
+  decisions sharing a number, or a non-uniform warp like `fract(x * 1.618)`, bias the
+  converged picture; `test:pt-furnace` sees it.
 - **These are strings, so a typo is a runtime compile error, not a type error.**
   `typecheck` cannot see inside them.
 
@@ -52,6 +56,8 @@ integrand as the final image — no cheaper motion path in `ray.ts`, `trace.ts` 
 ```
 npm run test:refine        # fast (0.8 s); reaches 9 of the 21 files
 npm run test:env-sampling  # env-map sampling contract (ADR-0069 / ADR-0072)
+npm run test:pt-furnace    # real GPU, ~1 min, dev server on 3400 — path tracer energy: white furnace
+npm run lab:pt             # real GPU + Mitsuba 3, ~5 min — the PT Lab: lab scenes vs Mitsuba, gallery hero scenes; report in debug/scratch/pt-lab/out
 npm run test:shader        # long — full native config sweep, compiles the real programs (19 of 21)
 ```
 

@@ -25,10 +25,14 @@ export const getFragmentMainGLSL = (enablePathTracing: boolean, maxLights: numbe
 // Output Layout for GLSL 3.00 ES - single color output
 layout(location = 0) out vec4 pc_fragColor;
 
-// Safety to prevent NaNs/Infs from poisoning the accumulation buffer.
-// Clamp to 200.0 (not 1.0) to preserve HDR range for tone mapping — fireflies above this are clamped.
+// Safety to prevent NaNs/Infs from poisoning the accumulation buffer — NOT a
+// firefly clamp (that is the path tracer's Firefly Clamp, clampByLuminance).
+// The ceiling is the half-float accumulation buffer's range (65504; mobile).
+// It was 200 until 2026-12-17: a hidden second clamp that cut a real HDR sun
+// (~60000, seen or reflected) to 200 and capped the Firefly Clamp setting
+// itself. The PT Lab measured it: sun + sky scenes lost ~52% of their light.
 vec3 sanitizeColor(vec3 col) {
-    return min(max(col, vec3(0.0)), vec3(200.0));
+    return min(max(col, vec3(0.0)), vec3(65000.0));
 }
 
 vec3 renderPixel(vec2 uvCoord, float seedOffset, out float outDepth) {

@@ -159,7 +159,6 @@ const SCENE_TAG = argVal('--tag') ?? '';   // appended to image filenames so
 //   --pt-refl-mode=0|1|2                        (ptReflMode dropdown:
 //                                                  0=Off, 1=Env MIS,
 //                                                  2=Env MIS + IS)
-//   --pt-sobol-bounce=true|false                (PT_SOBOL_BOUNCE define)
 const RENDER_MODE = argVal('--render-mode') ?? '';
 const PT_BOUNCES = argVal('--pt-bounces') ? parseInt(argVal('--pt-bounces')!, 10) : null;
 const parseBool = (v: string | undefined): boolean | null => {
@@ -173,7 +172,6 @@ const PT_NEE_ALL = parseBool(argVal('--pt-nee-all'));
 const PT_ENV_NEE = parseBool(argVal('--pt-env-nee'));
 const PT_AREA_LIGHTS = parseBool(argVal('--pt-area-lights'));
 const PT_REFL_MODE = argVal('--pt-refl-mode') !== undefined ? parseInt(argVal('--pt-refl-mode')!, 10) : null;
-const PT_SOBOL_BOUNCE = parseBool(argVal('--pt-sobol-bounce'));
 const IS_PT = RENDER_MODE === 'PathTracing';
 
 // Shadow FPS-sweep flags (shadow benchmark matrix):
@@ -532,7 +530,6 @@ async function captureLiveSnapshot(): Promise<Snapshot> {
         ptEnvNee: boolean | null;
         ptAreaLights: boolean | null;
         ptReflMode: number | null;
-        ptSobolBounce: boolean | null;
         areaLights: boolean | null;
         shadowAlgorithm: string;
         volumetric: boolean | null;
@@ -627,7 +624,7 @@ async function captureLiveSnapshot(): Promise<Snapshot> {
         const wantsLightingOverride = opts.renderMode === 'PathTracing'
             || opts.ptNeeAll !== null || opts.ptEnvNee !== null
             || opts.ptAreaLights !== null || opts.ptBounces !== null
-            || opts.ptReflMode !== null || opts.ptSobolBounce !== null
+            || opts.ptReflMode !== null
             || opts.areaLights !== null || !!opts.shadowAlgorithm;
         if (wantsLightingOverride && setters.setLighting) {
             const lightingPatch: any = {};
@@ -637,7 +634,6 @@ async function captureLiveSnapshot(): Promise<Snapshot> {
             if (opts.ptAreaLights !== null) lightingPatch.ptAreaLights = opts.ptAreaLights;
             if (opts.ptBounces !== null) lightingPatch.ptBounces = opts.ptBounces;
             if (opts.ptReflMode !== null) lightingPatch.ptReflMode = opts.ptReflMode;
-            if (opts.ptSobolBounce !== null) lightingPatch.ptSobolBounce = opts.ptSobolBounce;
             if (opts.shadowAlgorithm) {
                 const algMap: Record<string, number> = { hard: 2.0, lite: 1.0, robust: 0.0 };
                 const a = algMap[opts.shadowAlgorithm];
@@ -697,7 +693,6 @@ async function captureLiveSnapshot(): Promise<Snapshot> {
             appliedPtNeeAll: after.lighting?.ptNEEAllLights ?? 'unset',
             appliedPtEnvNee: after.lighting?.ptEnvNEE ?? 'unset',
             appliedPtReflMode: after.lighting?.ptReflMode ?? 'unset',
-            appliedPtSobolBounce: after.lighting?.ptSobolBounce ?? 'unset',
             appliedPtVolumetric: after.volumetric?.ptVolumetric ?? 'unset',
             appliedVolEnabled:   after.volumetric?.volEnabled   ?? 'unset',
             appliedVolDensity:   after.volumetric?.volDensity   ?? 'unset',
@@ -715,7 +710,6 @@ async function captureLiveSnapshot(): Promise<Snapshot> {
         ptEnvNee: PT_ENV_NEE,
         ptAreaLights: PT_AREA_LIGHTS,
         ptReflMode: PT_REFL_MODE,
-        ptSobolBounce: PT_SOBOL_BOUNCE,
         areaLights: AREA_LIGHTS,
         shadowAlgorithm: SHADOW_ALGORITHM,
         volumetric: VOLUMETRIC,
@@ -730,7 +724,7 @@ async function captureLiveSnapshot(): Promise<Snapshot> {
     });
     console.log(`[bench-shader] preset diag: applied=${JSON.stringify({ refl: presetApplied.appliedReflectionMode, rough: presetApplied.appliedRoughness, reflectionStrength: presetApplied.appliedReflection })}`);
     if (RENDER_MODE) {
-        console.log(`[bench-shader] render-mode diag: applied=${JSON.stringify({ mode: presetApplied.appliedRenderMode, ptEnabled: presetApplied.appliedPtEnabled, ptNeeAll: presetApplied.appliedPtNeeAll, ptEnvNee: presetApplied.appliedPtEnvNee, ptReflMode: presetApplied.appliedPtReflMode, ptSobolBounce: presetApplied.appliedPtSobolBounce })}`);
+        console.log(`[bench-shader] render-mode diag: applied=${JSON.stringify({ mode: presetApplied.appliedRenderMode, ptEnabled: presetApplied.appliedPtEnabled, ptNeeAll: presetApplied.appliedPtNeeAll, ptEnvNee: presetApplied.appliedPtEnvNee, ptReflMode: presetApplied.appliedPtReflMode })}`);
     }
     if (VOLUMETRIC !== null) {
         console.log(`[bench-shader] volumetric diag: applied=${JSON.stringify({ pt: presetApplied.appliedPtVolumetric, runtime: presetApplied.appliedVolEnabled, density: presetApplied.appliedVolDensity, emissive: presetApplied.appliedVolEmissive, lights: presetApplied.appliedVolLights })}`);

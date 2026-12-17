@@ -49,4 +49,97 @@ vec4 getStableBlueNoise4(vec2 screenCoord) {
     vec2 uv = mod(screenCoord, res) / res;
     return textureLod(uBlueNoiseTexture, uv, 0.0);
 }
+
+// ------------------------------------------------------------------
+// QMC SAMPLER — every random number the path tracer draws, and the lens sample
+// ------------------------------------------------------------------
+// qmc2(dim) returns two uniform numbers in [0,1) for one DECISION of this pixel's
+// current sample. Each decision asks with its own dimension id (QMC_LENS, and the
+// path tracer's per-bounce ids), and no two ids share a number: path-traced light is
+// an integral over all of them at once, and two decisions fed the same number
+// integrate over a slice of it, converging to a different picture. That is what the
+// path tracer did until 2026-12: the light pick, Russian roulette and the lens radius
+// read one blue-noise value, the Sobol bounce seed reused one index at every bounce,
+// and fract(x * 1.618) warped three of its numbers off uniform.
+//
+// Construction: Owen-scrambled Sobol' (Burley 2020, "Practical Hash-based Owen
+// Scrambling") — dims 0 and 1, the index shuffled per id, which is Burley's padding
+// — plus a per-pixel blue-noise Cranley-Patterson shift (Georgiev & Fajardo 2016),
+// so one sample's error is blue noise across the screen and successive samples of a
+// pixel are stratified.
+//
+// The scramble is salted with uFrameCount - index, which is constant through one
+// accumulation where the frame counter advances once per sample (full-frame
+// accumulation, a bucket, an exported video frame) and new for every exported frame
+// and every frame while moving (index 0). Banded viewport passes tick uFrameCount
+// once per BAND, so there the salt changes between a pixel's samples: still
+// unbiased, without the stratification.
+// @assumption qmcSobolD1 equals the 32-step direction-number generator it replaced
+//   (checked bit-exact on 2M indices, 2026-12-17; no standing test).
+const int QMC_LENS = 0;
+
+uint qmcReverseBits(uint b) {
+    b = (b << 16u) | (b >> 16u);
+    b = ((b & 0x55555555u) << 1u) | ((b & 0xAAAAAAAAu) >> 1u);
+    b = ((b & 0x33333333u) << 2u) | ((b & 0xCCCCCCCCu) >> 2u);
+    b = ((b & 0x0F0F0F0Fu) << 4u) | ((b & 0xF0F0F0F0u) >> 4u);
+    b = ((b & 0x00FF00FFu) << 8u) | ((b & 0xFF00FF00u) >> 8u);
+    return b;
+}
+
+uint qmcHash(uint x) {   // lowbias32 (Wellons)
+    x ^= x >> 16u; x *= 0x7feb352du;
+    x ^= x >> 15u; x *= 0x846ca68bu;
+    x ^= x >> 16u;
+    return x;
+}
+
+// Laine-Karras permutation with Burley's constants: each bit flips by a hash of
+// the bits BELOW it. On bit-reversed digits that is an Owen scramble.
+uint qmcLKPermute(uint x, uint seed) {
+    x += seed;
+    x ^= x * 0x6c50b47cu;
+    x ^= x * 0xb82f1e52u;
+    x ^= x * 0xc7afe638u;
+    x ^= x * 0x8d22f6e6u;
+    return x;
+}
+
+// Sobol' dimension 1 of the index whose bit-reverse is ri. Its generator is
+// Pascal's triangle mod 2, so output digit q is the XOR of the index digits whose
+// position contains q as a bit subset (Lucas): a superset transform, five
+// shift-mask steps in place of the 32-step direction-number loop.
+uint qmcSobolD1(uint ri) {
+    uint y = ri;
+    y ^= (y << 1u) & 0xAAAAAAAAu;
+    y ^= (y << 2u) & 0xCCCCCCCCu;
+    y ^= (y << 4u) & 0xF0F0F0F0u;
+    y ^= (y << 8u) & 0xFF00FF00u;
+    y ^= (y << 16u) & 0xFFFF0000u;
+    return y;
+}
+
+// This pixel's sample number, from 0. uBlendFactor is exactly 1/(n+1) for the
+// (n+1)-th sample in every accumulation mode (RenderPipeline.render, the band
+// scheduler's pass blend, WorkerExporter), so it advances once per sample even
+// when the picture is drawn in bands.
+uint qmcSampleIndex() {
+    return uint(1.0 / max(uBlendFactor, 1.0e-7) + 0.5) - 1u;
+}
+
+vec2 qmc2(int dim) {
+    uint index = qmcSampleIndex();
+    uint seed = qmcHash(uint(dim) * 0x9E3779B9u ^ qmcHash(uint(uFrameCount) - index));
+    // Shuffled index, kept bit-reversed: reversed, it IS Sobol' dimension 0.
+    uint ri = qmcLKPermute(qmcReverseBits(index), seed);
+    uint x = qmcReverseBits(qmcLKPermute(qmcReverseBits(ri), qmcHash(seed ^ 0x68bc21ebu)));
+    uint y = qmcReverseBits(qmcLKPermute(qmcReverseBits(qmcSobolD1(ri)), qmcHash(seed ^ 0x02e5be93u)));
+    vec2 u = vec2(float(x >> 8u), float(y >> 8u)) * (1.0 / 16777216.0);
+
+    // Per-pixel shift: a stable blue-noise texel, at an R2-spaced offset per id.
+    vec2 res = max(uBlueNoiseResolution, vec2(64.0));
+    vec2 off = floor(fract(float(dim) * vec2(R2_A1, R2_A2)) * res);
+    vec4 bn = textureLod(uBlueNoiseTexture, mod(gl_FragCoord.xy + off, res) / res, 0.0);
+    return fract(u + ((dim & 1) == 0 ? bn.rg : bn.ba));
+}
 `;

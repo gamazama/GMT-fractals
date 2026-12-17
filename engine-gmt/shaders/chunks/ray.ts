@@ -106,14 +106,16 @@ void getCameraRay(vec2 uvCoord, out vec3 ro, out vec3 rd, out float stochasticSe
     if (uDOFStrength > 0.000001) {
         vec3 focalPoint = ro + rd * uDOFFocus;
         
-        // Use stable blue noise during navigation, animated during accumulation
+        // Stable blue noise during navigation; while accumulating, the lens's own
+        // QMC dimension (blue_noise.ts qmc2), stratified across samples and
+        // independent of every shading decision.
         vec2 noiseCoord = uvOriginal * 0.5 + 0.5; // Convert from NDC [-1,1] to [0,1] (full-output UV)
         vec2 noisePixel = noiseCoord * uFullOutputResolution;
-        vec4 blue = isMoving ? getStableBlueNoise4(noisePixel)
-                             : getBlueNoise4(noisePixel);
-        
-        float r = sqrt(blue.r);
-        float theta = blue.g * TAU;
+        vec2 lens = isMoving ? getStableBlueNoise4(noisePixel).rg
+                             : qmc2(QMC_LENS);
+
+        float r = sqrt(lens.x);
+        float theta = lens.y * TAU;
 
         // Polygonal Bokeh Shape (Hexagon)
         float blades = 6.0;

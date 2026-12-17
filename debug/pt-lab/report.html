@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<!--
+  PT Lab report viewer (debug/pt-lab). run.mts copies this next to report.json and the PFM
+  images in debug/scratch/pt-lab/out/; open it through the dev server:
+    http://localhost:3400/debug/scratch/pt-lab/out/index.html
+  Everything is computed here from the float images: exposure, A/B flip, the error map.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PT Lab</title>
+<style>
+  :root { --bg: #111214; --panel: #1a1c1f; --line: #2a2d31; --text: #d9dbde; --dim: #8b9096; --good: #5fbf7a; --warn: #d9a441; --bad: #e0605a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, sans-serif; }
+  header { padding: 18px 24px 6px; }
+  h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
+  .meta { color: var(--dim); }
+  main { padding: 0 24px 40px; }
+  table { border-collapse: collapse; margin: 14px 0 24px; }
+  th, td { padding: 5px 12px 5px 0; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--dim); font-weight: 500; }
+  td.num { font-variant-numeric: tabular-nums; text-align: right; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  h2 { font-size: 13px; font-weight: 600; margin: 28px 0 8px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px; margin: 0 0 16px; display: flex; gap: 18px; flex-wrap: wrap; }
+  .card h3 { margin: 0 0 2px; font-size: 14px; }
+  .q { color: var(--dim); margin: 0 0 10px; max-width: 520px; }
+  .view { position: relative; }
+  canvas.img { display: block; image-rendering: pixelated; background: #000; max-width: 100%; cursor: crosshair; }
+  .tools { display: flex; gap: 6px; align-items: center; margin: 8px 0 0; flex-wrap: wrap; }
+  button { background: #24272b; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 3px 9px; font: inherit; cursor: pointer; }
+  button.on { background: #3a4f6b; border-color: #4d6a8f; }
+  input[type=range] { width: 140px; }
+  .probe { color: var(--dim); font-variant-numeric: tabular-nums; min-height: 1.4em; margin-top: 4px; }
+  .side { min-width: 300px; flex: 1; }
+  .kv { display: grid; grid-template-columns: auto auto; gap: 2px 14px; margin: 0 0 12px; width: max-content; }
+  .kv span:nth-child(odd) { color: var(--dim); }
+  .kv span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; }
+  .legend { display: flex; align-items: center; gap: 6px; color: var(--dim); }
+  .legend i { display: inline-block; width: 120px; height: 8px; background: linear-gradient(90deg, #3b6fd6, #f2f2f2, #d6453b); border-radius: 2px; }
+  svg text { fill: var(--dim); font-size: 10px; }
+</style>
+</head>
+<body>
+<header><h1>PT Lab</h1><div class="meta" id="meta">loading…</div></header>
+<main>
+  <table id="summary"></table>
+  <div id="cards"></div>
+</main>
+<script>
+const fmtPct = (v) => v == null || !isFinite(v) ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(2)}%`;
+const grade = (v, ok = 0.01, warn = 0.03) => v == null || !isFinite(v) ? '' : Math.abs(v) <= ok ? 'good' : Math.abs(v) <= warn ? 'warn' : 'bad';
+const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) k === 'class' ? e.className = v : k.startsWith('on') ? e.addEventListener(k.slice(2), v) : e.setAttribute(k, v); for (const k of kids) e.append(k); return e; };
+
+async function readPfm(url) {
+  const buf = new Uint8Array(await (await fetch(url)).arrayBuffer());
+  let pos = 0; const line = () => { let e = pos; while (buf[e] !== 10) e++; const s = new TextDecoder().decode(buf.subarray(pos, e)); pos = e + 1; return s.trim(); };
+  const kind = line(); const [w, h] = line().split(/\s+/).map(Number); line();
+  const ch = kind === 'PF' ? 3 : 1;
+  const raw = new Float32Array(buf.slice(pos, pos + w * h * ch * 4).buffer);
+  const px = new Float32Array(w * h * 3);   // top row first, RGB
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const s = ((h - 1 - y) * w + x) * ch, d = (y * w + x) * 3;
+    px[d] = raw[s]; px[d + 1] = raw[s + (ch > 1 ? 1 : 0)]; px[d + 2] = raw[s + (ch > 1 ? 2 : 0)];
+  }
+  return { w, h, px };
+}
+const lum = (p, i) => 0.2126 * p[i * 3] + 0.7152 * p[i * 3 + 1] + 0.0722 * p[i * 3 + 2];
+const oetf = (v) => v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+const LUT = new Uint8ClampedArray(4096); for (let i = 0; i < 4096; i++) LUT[i] = Math.round(oetf(i / 4095) * 255);
+const enc = (v) => LUT[Math.max(0, Math.min(4095, (v * 4095) | 0))];
+
+function diverging(t) {   // -1 blue .. 0 white .. +1 red
+  t = Math.max(-1, Math.min(1, t));
+  const a = [59, 111, 214], m = [242, 242, 242], b = [214, 69, 59], c = t < 0 ? a : b, k = Math.abs(t);
+  return m.map((v, i) => v + (c[i] - v) * k);
+}
+
+function viewer(images, labels, opts) {
+  const first = images[0];
+  const cv = el('canvas', { class: 'img', width: first.w, height: first.h });
+  cv.style.width = Math.min(first.w, opts.maxWidth ?? 512) + 'px';
+  const ctx = cv.getContext('2d'), id = ctx.createImageData(first.w, first.h);
+  let mode = 0, hold = false, ev = opts.ev, range = 0.1;
+  const probe = el('div', { class: 'probe' });
+  const draw = () => {
+    const d = id.data, k = Math.pow(2, ev);
+    const showDiff = labels[mode] === 'Difference', showNoise = labels[mode] === 'Noise';
+    const img = images[hold ? 1 : Math.min(mode, images.length - 1)];
+    for (let i = 0; i < first.w * first.h; i++) {
+      if (showDiff || showNoise) {
+        const a = lum(images[0].px, i), b = lum(images[1].px, i);
+        const t = showDiff ? (a - b) / Math.max(b, 1e-3) / range : (a - b) / Math.max((a + b) / 2, 1e-3) / range;
+        const c = diverging(t); d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2];
+      } else {
+        d[i * 4] = enc(img.px[i * 3] * k); d[i * 4 + 1] = enc(img.px[i * 3 + 1] * k); d[i * 4 + 2] = enc(img.px[i * 3 + 2] * k);
+      }
+      d[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(id, 0, 0);
+  };
+  const btns = labels.map((l, i) => el('button', { onclick: () => { mode = i; btns.forEach((b, j) => b.classList.toggle('on', j === i)); legend.style.display = (l === 'Difference' || l === 'Noise') ? '' : 'none'; draw(); } }, l));
+  btns[0].classList.add('on');
+  const evIn = el('input', { type: 'range', min: -8, max: 8, step: 0.1, value: ev });
+  const evLabel = el('span', { class: 'meta' }, `${ev.toFixed(1)} EV`);
+  evIn.oninput = () => { ev = +evIn.value; evLabel.textContent = `${ev.toFixed(1)} EV`; draw(); };
+  const rangeIn = el('select', {}, ...[0.02, 0.05, 0.1, 0.25, 0.5].map((r) => el('option', { value: r }, `±${r * 100}%`)));
+  rangeIn.value = range; rangeIn.onchange = () => { range = +rangeIn.value; draw(); };
+  const legend = el('span', { class: 'legend' }, opts.diffWord ?? 'darker', el('i'), opts.diffWord2 ?? 'brighter', rangeIn);
+  legend.style.display = 'none';
+  if (images.length > 1) {
+    cv.addEventListener('mousedown', () => { hold = true; draw(); });
+    window.addEventListener('mouseup', () => { if (hold) { hold = false; draw(); } });
+  }
+  cv.addEventListener('mousemove', (e) => {
+    const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * first.w), y = Math.floor((e.clientY - r.top) / r.height * first.h);
+    const i = y * first.w + x; if (i < 0 || i >= first.w * first.h) return;
+    const vals = images.map((im, j) => `${opts.short[j]} ${lum(im.px, i).toFixed(4)}`);
+    const rel = images.length > 1 ? `  Δ ${fmtPct(lum(images[0].px, i) / Math.max(lum(images[1].px, i), 1e-6) - 1)}` : '';
+    probe.textContent = `(${x}, ${y})  ${vals.join('  ')}${rel}`;
+  });
+  draw();
+  return el('div', { class: 'view' }, cv,
+    el('div', { class: 'tools' }, ...btns, el('span', { class: 'meta' }, '  exposure'), evIn, evLabel),
+    el('div', { class: 'tools' }, legend), probe,
+    el('div', { class: 'meta' }, images.length > 1 ? opts.hint : ''));
+}
+
+function chart(conv) {
+  const W = 300, H = 170, P = 34;
+  const xs = conv.map((c) => Math.log10(c.spp)), ys = conv.map((c) => Math.log10(c.relMSE));
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), yMin = Math.min(...ys, ys[0] - (x1 - x0)) - 0.2, yMax = Math.max(...ys) + 0.2;
+  const X = (v) => P + (v - x0) / (x1 - x0 || 1) * (W - P - 8), Y = (v) => 8 + (yMax - v) / (yMax - yMin) * (H - P - 8);
+  const ideal = `M${X(x0)},${Y(ys[0])} L${X(x1)},${Y(ys[0] - (x1 - x0))}`;
+  const line = conv.map((c, i) => `${i ? 'L' : 'M'}${X(xs[i])},${Y(ys[i])}`).join(' ');
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('width', W); svg.setAttribute('height', H);
+  svg.innerHTML = `
+    <path d="${ideal}" stroke="#555" stroke-dasharray="4 3" fill="none"/>
+    <path d="${line}" stroke="#7fb0ff" stroke-width="2" fill="none"/>
+    ${conv.map((c, i) => `<circle cx="${X(xs[i])}" cy="${Y(ys[i])}" r="3" fill="#7fb0ff"/><text x="${X(xs[i])}" y="${H - P + 14}" text-anchor="middle">${c.spp}</text>`).join('')}
+    <text x="${P}" y="${H - 4}">samples per pixel (log)</text>
+    <text x="4" y="12">error (log)</text>
+    <text x="${X(x1) - 4}" y="${Y(ys[0] - (x1 - x0)) - 6}" text-anchor="end">ideal 1/N</text>`;
+  return svg;
+}
+
+(async () => {
+  const rep = await (await fetch('report.json', { cache: 'no-store' })).json();
+  document.getElementById('meta').textContent = `${new Date(rep.date).toLocaleString()} · ${rep.commit}${rep.dirty ? ' + uncommitted changes' : ''} · ${rep.gpu}${rep.quick ? ' · QUICK RUN (few samples)' : ''} · references: Mitsuba ${rep.mitsubaRefSpp} spp`;
+  const sum = document.getElementById('summary');
+  sum.append(el('tr', {}, ...['Scene', 'What it asks', 'Ball vs Mitsuba', 'vs exact', 'Worst 16-px block', 'Sky vs Mitsuba', 'Error (relMSE)', 'Noise A vs B', 'ms / sample'].map((t) => el('th', {}, t))));
+  for (const s of rep.scenes) {
+    const m = s.metrics;
+    sum.append(el('tr', {},
+      el('td', {}, el('a', { href: '#' + s.id, style: 'color:inherit' }, s.id)), el('td', { class: 'meta' }, s.question),
+      el('td', { class: 'num ' + grade(s.shape === 'oven' ? null : m.objectBias) }, s.shape === 'oven' ? '—' : fmtPct(m.objectBias)),
+      el('td', { class: 'num ' + grade(m.analyticBias) }, fmtPct(m.analyticBias)),
+      el('td', { class: 'num ' + grade(m.worstBlock, 0.02, 0.05) }, fmtPct(m.worstBlock)),
+      el('td', { class: 'num ' + grade(m.skyBias) }, fmtPct(m.skyBias)),
+      el('td', { class: 'num' }, m.relMSE != null ? m.relMSE.toExponential(2) : '—'),
+      el('td', { class: 'num' }, m.noiseRelMSE != null ? m.noiseRelMSE.toExponential(2) : '—'),
+      el('td', { class: 'num' }, s.msPerSample.toFixed(1))));
+  }
+  const cards = document.getElementById('cards');
+  let group = null;
+  for (const s of rep.scenes) {
+    if (s.group !== group) { group = s.group; cards.append(el('h2', {}, group)); }
+    const card = el('div', { class: 'card', id: s.id });
+    cards.append(card);
+    const m = s.metrics;
+    if (s.kind === 'lab') {
+      const [g, r] = await Promise.all([readPfm(s.files.gmt), readPfm(s.files.ref)]);
+      let mean = 0; for (let i = 0; i < r.w * r.h; i++) mean += lum(r.px, i); mean /= r.w * r.h;
+      const ev = Math.round(Math.log2(0.18 / Math.max(mean, 1e-4)) * 2) / 2;
+      const refName = s.shape === 'oven' ? 'Exact' : 'Mitsuba';
+      card.append(viewer([g, r], ['GMT', refName, 'Difference'], { ev, short: ['GMT', refName], hint: `Hold the mouse button on the image to flip to ${refName}.`, diffWord: 'GMT darker', diffWord2: 'GMT brighter' }));
+      card.append(el('div', { class: 'side' },
+        el('h3', {}, s.id), el('p', { class: 'q' }, s.question),
+        el('div', { class: 'kv' },
+          ...(s.shape === 'oven' ? [] : [el('span', {}, 'Ball brightness vs Mitsuba'), el('span', { class: grade(m.objectBias) }, fmtPct(m.objectBias))]),
+          el('span', {}, 'Worst 16-px block'), el('span', { class: grade(m.worstBlock, 0.02, 0.05) }, fmtPct(m.worstBlock)),
+          ...(m.analyticBias != null ? [el('span', {}, 'Ball vs exact answer'), el('span', { class: grade(m.analyticBias) }, fmtPct(m.analyticBias)),
+                                         el('span', {}, 'Mitsuba vs exact answer'), el('span', {}, fmtPct(m.refAnalyticBias))] : []),
+          el('span', {}, 'Background vs Mitsuba'), el('span', { class: grade(m.skyBias) }, fmtPct(m.skyBias)),
+          el('span', {}, 'Ball error at ' + s.spp + ' spp'), el('span', {}, m.relMSE.toExponential(2)),
+          el('span', {}, 'Albedo / F0 (linear)'), el('span', {}, s.albedoEff.map((v) => v.toFixed(3)).join(', ')),
+          el('span', {}, 'Roughness · metal'), el('span', {}, `${s.material.roughness} · ${s.material.metal ? 'metal' : 'dielectric'}`),
+          el('span', {}, 'GPU time per sample'), el('span', {}, s.msPerSample.toFixed(2) + ' ms')),
+        chart(s.convergence)));
+    } else {
+      const [a, b] = await Promise.all([readPfm(s.files.gmt), readPfm(s.files.gmtB)]);
+      let mean = 0; for (let i = 0; i < a.w * a.h; i++) mean += lum(a.px, i); mean /= a.w * a.h;
+      const ev = Math.round(Math.log2(0.18 / Math.max(mean, 1e-4)) * 2) / 2;
+      card.append(viewer([a, b], ['Run A', 'Run B', 'Noise'], { ev, short: ['A', 'B'], maxWidth: 960, hint: 'Two independent runs; hold the mouse button to flip. Noise shows where they disagree.', diffWord: 'B brighter', diffWord2: 'A brighter' }));
+      card.append(el('div', { class: 'side' }, el('h3', {}, s.id), el('p', { class: 'q' }, s.question),
+        el('div', { class: 'kv' },
+          el('span', {}, 'Gallery scene'), el('span', {}, s.gallery),
+          el('span', {}, 'Samples per run'), el('span', {}, String(s.spp)),
+          el('span', {}, 'Noise (relMSE, one run)'), el('span', {}, m.noiseRelMSE.toExponential(2)),
+          el('span', {}, 'Mean brightness'), el('span', {}, m.mean.toFixed(4)),
+          el('span', {}, 'GPU time per sample'), el('span', {}, s.msPerSample.toFixed(2) + ' ms'))));
+    }
+  }
+})();
+</script>
+</body>
+</html>

@@ -586,6 +586,12 @@ self.onmessage = (e: MessageEvent<MainToWorkerMessage>) => {
                 }
                 break;
 
+            case 'CAPTURE_LINEAR': {
+                const result = engine ? engine.captureLinear() : null;
+                postMsg({ type: 'LINEAR_RESULT', id: msg.id, result }, result ? [result.data.buffer] : undefined);
+                break;
+            }
+
             case 'CAPTURE_ENV_MAP':
                 if (engine) {
                     engine.captureEnvMap(msg.maxEdge ?? 1024).then(blob => {

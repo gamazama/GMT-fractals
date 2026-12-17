@@ -102,7 +102,12 @@ vec3 AgXToneMap(vec3 val) {
         + 0.1191 * val
         - 0.00232;
     val = agxOutset * val;
-    return clamp(val, 0.0, 1.0);
+    // The curve's output is display-encoded (mid grey 0.18 lands at 0.50). Decode it
+    // with AgX's 2.2 display exponent so the sRGB output encode below does not apply a
+    // second encoding — until 2026-12 it did, and AgX came out washed out and ~2 EV bright.
+    // (three.js AgXToneMapping linearizes the same way.)
+    val = pow(clamp(val, 0.0, 1.0), vec3(2.2));
+    return val;
 }
 
 // Reinhard Tone Mapping (extended, luminance-based)

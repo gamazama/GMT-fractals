@@ -149,6 +149,8 @@
     "test:compat:write": "tsx debug/test-compat.mts --write",
     "test:dither": "tsx debug/test-dither.mts",
     "test:env-sampling": "tsx debug/test-env-sampling.mts",
+    "test:pt-furnace": "tsx debug/test-pt-furnace.mts",
+    "lab:pt": "tsx debug/pt-lab/run.mts",
     "test:export-naming": "tsx debug/test-export-naming.mts",
     "test:fft": "tsx debug/test-fft.mts",
     "test:filterbank": "tsx debug/test-filterbank.mts",

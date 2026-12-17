@@ -11,8 +11,14 @@ void buildTangentBasis(vec3 n, out vec3 t, out vec3 b) {
 
 // Fresnel helper — only needed by Cook-Torrance and Path Tracing
 export const LIGHTING_SHARED_FRESNEL = `
+// Schlick with the grazing value F90 taken from F0 (Filament): an F0 under ~2%
+// (Specular < 0.5) also dims the grazing reflection, so Specular 0 is a purely
+// diffuse surface. Plain Schlick reaches 100% at grazing whatever F0 is, so a
+// "matte" surface still mirrored the sky at its rim (PT Lab, 2026-12-17).
+// F0 >= 0.02 — the default Specular 1 (F0 0.04) and every metal — is unchanged.
 vec3 fresnelSchlick(float cosTheta, vec3 F0) {
-    return F0 + (1.0 - F0) * pow(1.0 - cosTheta, 5.0);
+    float f90 = clamp(dot(F0, vec3(50.0 * 0.33)), 0.0, 1.0);
+    return F0 + (vec3(f90) - F0) * pow(1.0 - cosTheta, 5.0);
 }
 `;
 

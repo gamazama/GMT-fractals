@@ -1054,10 +1054,31 @@ export class FractalEngine {
         const srcH = (envTex.image as any).height ?? maxEdge;
         const w = Math.min(srcW, maxEdge);
         const h = Math.min(srcH, maxEdge);
+        const floats = this.readTextureFloat(envTex, w, h);
+        return floats ? encodeRadianceHDR(floats, w, h) : null;
+    }
 
-        // Float32 render target — preserves HDR values above 1.0 through
-        // the readback. NoColorSpace because we want raw linear floats,
-        // not sRGB-encoded ones.
+    /**
+     * The accumulated render as scene-linear float RGBA: the path tracer's /
+     * raymarcher's running mean, BEFORE exposure, tone mapping, grading and
+     * bloom (those live in the display pass). Rows bottom-up, as GL reads them.
+     * For measurement tools (debug/pt-lab); not a user-facing export.
+     */
+    public captureLinear(): { width: number; height: number; data: Float32Array } | null {
+        const tex = this.pipeline.getOutputTexture();
+        if (!tex || !tex.image) return null;
+        const { width: w, height: h } = tex.image as { width: number; height: number };
+        const data = this.readTextureFloat(tex, w, h);
+        return data ? { width: w, height: h, data } : null;
+    }
+
+    /**
+     * Copy a texture to a Float32 RGBA buffer at w×h through a passthrough quad:
+     * no tone map, no colour encoding, values above 1 kept. A copy rather than a
+     * direct readPixels so half-float sources read back the same way.
+     */
+    private readTextureFloat(tex: THREE.Texture, w: number, h: number): Float32Array | null {
+        if (!this.renderer) return null;
         const target = new THREE.WebGLRenderTarget(w, h, {
             type: THREE.FloatType,
             format: THREE.RGBAFormat,
@@ -1071,7 +1092,7 @@ export class FractalEngine {
         const scene = new THREE.Scene();
         const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
         const mat = new THREE.ShaderMaterial({
-            uniforms: { uMap: { value: envTex } },
+            uniforms: { uMap: { value: tex } },
             vertexShader: `
                 varying vec2 vUv;
                 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
@@ -1102,8 +1123,7 @@ export class FractalEngine {
         target.dispose();
         mat.dispose();
         (quad.geometry as THREE.BufferGeometry).dispose();
-
-        return encodeRadianceHDR(floats, w, h);
+        return floats;
     }
 
     public async captureSnapshot(): Promise<Blob | null> {

@@ -2,6 +2,7 @@
 import { FeatureDefinition } from '../FeatureSystem';
 
 export interface ColorGradingState {
+    exposure: number;
     active: boolean;
     toneMapping: number;
     saturation: number;
@@ -24,6 +25,20 @@ export const ColorGradingFeature: FeatureDefinition = {
         }
     ],
     params: {
+        // Camera exposure, in photographic stops, on the linear picture before tone
+        // mapping. Not under Color Correction: like a camera's, it is always in effect.
+        exposure: {
+            type: 'float',
+            default: 0.0,
+            label: 'Exposure',
+            shortId: 'ex',
+            uniform: 'uExposure',
+            min: -6.0, max: 6.0, step: 0.01,
+            group: 'grading',
+            noAccumReset: true,
+            format: (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV`,
+            description: 'Brightness of the whole picture in stops (EV), before tone mapping: +1 doubles the light, -1 halves it.',
+        },
         active: {
             type: 'boolean',
             default: false,
@@ -116,6 +131,7 @@ export const ColorGradingFeature: FeatureDefinition = {
             }
         `,
         main: `
+            col *= exp2(uExposure);
             if (uGradingActive > 0.5) {
                 col = applyColorGrading(col);
             }

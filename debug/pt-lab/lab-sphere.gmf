@@ -1,0 +1,42 @@
+<!--
+  PT Lab test shape: one exact sphere of radius "Radius" at the origin (debug/pt-lab).
+  The distance is exact (|p| - R), so any difference from the reference renderer is
+  the renderer's, not the shape's.
+-->
+<Metadata>
+{
+  "id": "LabSphere",
+  "name": "Lab Sphere",
+  "juliaType": "none",
+  "parameters": [
+    { "label": "Radius", "id": "paramC", "min": 0.1, "max": 4, "step": 0.01, "default": 1 }
+  ],
+  "shaderMeta": { "selfContainedSDE": true },
+  "defaultPreset": {
+    "formula": "LabSphere",
+    "features": {
+      "coreMath": { "iterations": 1, "paramC": 1 },
+      "quality": { "fudgeFactor": 1, "maxSteps": 300 }
+    }
+  }
+}
+</Metadata>
+
+<Shader_Function>
+void formula_LabSphere(inout vec4 z, inout float dr, inout float trap, vec4 c) {
+    float len = length(z.xyz);
+    trap = min(trap, len);
+    // z.x carries the SIGNED distance to getDist below. Signed matters: the hit point
+    // sits within a hair of the surface, the normal's taps straddle it, and |d| would
+    // fold the field into a V there (inverted, noisy normals).
+    z = vec4(len - uParamC, 0.0, 0.0, 0.0);
+}
+</Shader_Function>
+
+<Shader_Loop>
+formula_LabSphere(z, dr, trap, c); break;
+</Shader_Loop>
+
+<Shader_Dist>
+return vec2(z.x, 0.0);
+</Shader_Dist>

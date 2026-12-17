@@ -4,6 +4,11 @@
 **Status:** Accepted
 **Scope:** `engine-gmt/shaders/chunks/lighting/env.ts` (`GetEnvMap`), `engine/UniformNames.ts`, `engine-gmt/features/lighting/index.ts` (uniform schema), `engine-gmt/engine/MaterialController.ts` + `engine-gmt/engine/worker/renderWorker.ts` (env upload sites)
 
+> **Update 2026-12-17 (`sampleEnvAtCDFMip` and `uEnvCDFMipBias` removed; decision unchanged):**
+> the path tracer's env NEE now reads the sharp sky through `GetEnvMap(dir, 0.0)`, as the
+> BSDF side does. The CDF cells hold area averages (`cellColours` in
+> `engine-gmt/features/reflections/env_cdf.ts`), which is what the mip read used to stand in for.
+
 > **Update 2026-06-19 (solid-angle prefilter; the `-4` cap is now a fallback):**
 > The deferred "proper prefilter" is implemented as a **correct-average blend**
 > (the robust subset of approach A). `buildEnvCDF` now also returns the sinθ-

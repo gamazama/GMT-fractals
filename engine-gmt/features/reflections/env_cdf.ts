@@ -15,8 +15,8 @@
 //                   row to recover the column.
 //   lumIntegral   — ∫L sin(θ) dθ dφ, used to normalize the per-direction PDF.
 //
-// Build cost: ~10ms for 256×128 from a typical 4K HDR. Runs once per env load
-// when ptReflMode = 'Env MIS + IS'; cached on the uniform until next env swap.
+// Build cost: one pass over the source texels (~20 ms for a 2K HDR). Runs once
+// per env load; cached on the uniform until the next env swap.
 
 import * as THREE from 'three';
 
@@ -32,15 +32,6 @@ export interface EnvCDFTextures {
      * the pole-biased box-mip global average at the top of the chain.
      */
     avgColor: [number, number, number];
-    /**
-     * Mip level on the source env that matches CDF resolution. NEE callers
-     * sample Le at this mip so per-direction Le matches what the pdf was
-     * built from — without it, a sub-pixel sun inside a dim CDF cell
-     * produces firefly spikes (full-res Le over avg-cell pdf). The BSDF
-     * estimator at the !hit branch keeps using full-res Le so sharp sun
-     * reflections still resolve through MIS.
-     */
-    mipBias: number;
 }
 
 export interface EnvImageSource {
@@ -55,40 +46,6 @@ export interface EnvImageSource {
 }
 
 const REC709 = [0.2126, 0.7152, 0.0722] as const;
-
-/** Bilinear sample of the source env, returning luminance only. */
-function sampleLuminance(src: EnvImageSource, sx: number, sy: number): number {
-    const { width: W, height: H, data, channels, isByteData } = src;
-    // Clamp inputs (cheap, avoids out-of-bounds at exact W/H).
-    const x = Math.max(0, Math.min(W - 1, sx));
-    const y = Math.max(0, Math.min(H - 1, sy));
-    const xi = Math.floor(x);
-    const yi = Math.floor(y);
-    const fx = x - xi;
-    const fy = y - yi;
-    const xi1 = Math.min(W - 1, xi + 1);
-    const yi1 = Math.min(H - 1, yi + 1);
-
-    const scale = isByteData ? 1.0 / 255.0 : 1.0;
-
-    // 4 corner samples, take luminance of each then bilerp luminance scalar.
-    const s = (px: number, py: number) => {
-        const idx = (py * W + px) * channels;
-        const r = data[idx]     * scale;
-        const g = data[idx + 1] * scale;
-        const b = data[idx + 2] * scale;
-        return r * REC709[0] + g * REC709[1] + b * REC709[2];
-    };
-
-    const l00 = s(xi,  yi);
-    const l10 = s(xi1, yi);
-    const l01 = s(xi,  yi1);
-    const l11 = s(xi1, yi1);
-
-    const l0 = l00 * (1 - fx) + l10 * fx;
-    const l1 = l01 * (1 - fx) + l11 * fx;
-    return l0 * (1 - fy) + l1 * fy;
-}
 
 /** Bilinear sample of the source env, returning raw [r,g,b] (scaled to [0,1] for byte data). */
 function sampleRGB(src: EnvImageSource, sx: number, sy: number): [number, number, number] {
@@ -109,9 +66,55 @@ function sampleRGB(src: EnvImageSource, sx: number, sy: number): [number, number
 }
 
 /**
+ * The env's colour over each CDF cell (W × H, RGB, row 0 = north pole).
+ *
+ * A cell is the AVERAGE of the source texels it covers, so its probability is
+ * the light it actually holds; NEE then reads the sharp sky (as the BSDF side
+ * does) and Le / pdf stays bounded by the contrast inside one cell. A point
+ * sample at the cell centre (the builder until
+ * 2026-12-17) misses anything smaller than a cell: on a 2048×1024 sky a 7-texel
+ * sun fell between the samples and got 0% of the importance samples while
+ * carrying 48% of the light (PT Lab). Sources smaller than the CDF are
+ * magnified instead — bilinear at the cell centre.
+ */
+function cellColours(src: EnvImageSource, W: number, H: number): Float32Array {
+    const out = new Float32Array(W * H * 3);
+    const { width: sw, height: sh, data, channels, isByteData } = src;
+    if (sw < W || sh < H) {
+        for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+            const rgb = sampleRGB(src, (i + 0.5) / W * sw - 0.5, (j + 0.5) / H * sh - 0.5);
+            out.set(rgb, (j * W + i) * 3);
+        }
+        return out;
+    }
+    const scale = isByteData ? 1.0 / 255.0 : 1.0;
+    const count = new Uint32Array(W * H);
+    for (let y = 0; y < sh; y++) {
+        const j = Math.min(H - 1, Math.floor((y * H) / sh));
+        for (let x = 0; x < sw; x++) {
+            const c = j * W + Math.min(W - 1, Math.floor((x * W) / sw));
+            const idx = (y * sw + x) * channels;
+            out[c * 3] += data[idx];
+            out[c * 3 + 1] += data[idx + 1];
+            out[c * 3 + 2] += data[idx + 2];
+            count[c]++;
+        }
+    }
+    for (let c = 0; c < W * H; c++) {
+        const k = scale / count[c];
+        out[c * 3] *= k; out[c * 3 + 1] *= k; out[c * 3 + 2] *= k;
+    }
+    return out;
+}
+
+/**
  * Build env CDF tables. Downsamples to (targetW × targetH) — overkill is
  * wasted VRAM and doesn't help precision; under-resolution misses sun discs.
- * 256×128 is the sweet spot for typical equirectangular HDRs.
+ * 256×128. NEE reads the sharp sky, so Le / pdf varies with the contrast inside
+ * one cell (a 0.5° sun in a 1.4° cell). Finer was tried (512×256, PT Lab
+ * 2026-12-17) and was far noisier: a cell's probability is the difference of
+ * two float32 CDF values, and next to a sun that holds most of its row those
+ * differences fall below float32 resolution. Finer needs a per-cell pdf texture.
  */
 export function buildEnvCDF(
     src: EnvImageSource,
@@ -120,39 +123,35 @@ export function buildEnvCDF(
 ): EnvCDFTextures {
     const W = targetW;
     const H = targetH;
+    const cell = cellColours(src, W, H);
 
     // Per-texel weighted luminance: L_ij × sin(θ_j). Stored row-major.
     const weighted = new Float32Array(W * H);
     // Per-row totals — used both for the conditional row sum and the marginal.
     const rowSum = new Float32Array(H);
 
-    const sxStep = src.width  / W;
-    const syStep = src.height / H;
-
     // Solid-angle (sinθ) weighted RGB accumulation → env average for GetEnvMap.
     let sumR = 0, sumG = 0, sumB = 0, sumSA = 0;
 
     let total = 0;
     for (let j = 0; j < H; j++) {
-        // Latitude θ at row center. Equirectangular: y=0 → north pole (θ=0).
+        // Latitude θ at row center: row 0 is the texture's v = 0 row (straight
+        // down; see extractEnvImageSource). sinθ is symmetric, so only the
+        // sampler's mapping, not this weight, depends on which pole is row 0.
         const v = (j + 0.5) / H;          // [0,1)
         const theta = v * Math.PI;        // [0, π)
         const sinT = Math.sin(theta);
 
         let row = 0;
         for (let i = 0; i < W; i++) {
-            const u = (i + 0.5) / W;
-            // Sample SOURCE at the corresponding texel center; bilinear handles
-            // non-integer ratios cleanly.
-            const sx = u * src.width  - 0.5;
-            const sy = v * src.height - 0.5;
-            const lum = Math.max(0, sampleLuminance(src, sx, sy));
+            const k = (j * W + i) * 3;
+            const r = cell[k], g = cell[k + 1], b = cell[k + 2];
+            const lum = Math.max(0, r * REC709[0] + g * REC709[1] + b * REC709[2]);
             const w = lum * sinT;
             weighted[j * W + i] = w;
             row += w;
 
-            const rgb = sampleRGB(src, sx, sy);
-            sumR += rgb[0] * sinT; sumG += rgb[1] * sinT; sumB += rgb[2] * sinT;
+            sumR += r * sinT; sumG += g * sinT; sumB += b * sinT;
             sumSA += sinT;
         }
         rowSum[j] = row;
@@ -223,18 +222,12 @@ export function buildEnvCDF(
     condTex.wrapT = THREE.ClampToEdgeWrapping;
     condTex.needsUpdate = true;
 
-    // Mip level that brings the source env down to CDF resolution. log2(ratio)
-    // — clamped to non-negative since sources smaller than the CDF res don't
-    // need any mip bias (and log2 of <1 would give negative bias = magnification).
-    const mipBias = Math.max(0, Math.log2(src.width / W));
-
     return {
         marginal: margTex,
         conditional: condTex,
         size: { w: W, h: H },
         lumIntegral: total > 0 ? lumIntegral : 1.0,
         avgColor,
-        mipBias,
     };
 }
 
@@ -257,21 +250,34 @@ export function extractEnvImageSource(
     if (!img) return null;
 
     // DataTexture path — HDR upload from RGBELoader is RGBA HalfFloatType.
+    //
+    // The CDF's rows follow the GL texture's row order: row 0 is v = 0, the
+    // direction straight DOWN (sampleEnvImportance: dir.y = -cos(v·π)). An
+    // ImageBitmap arrives in that order already (WorkerProxy creates it with
+    // imageOrientation 'flipY'), but a DataTexture's data is in FILE order, top
+    // row first, and the GPU flips it on upload (flipY). Its rows are reversed
+    // here. Until 2026-12-17 they weren't: every HDR sky's importance map was
+    // upside down, aiming the env samples at the mirror image of the sun below
+    // the horizon (PT Lab).
     if (tex instanceof THREE.DataTexture) {
         const data = (img.data ?? tex.image.data) as ArrayBufferView;
-        if (data instanceof Float32Array) {
-            return { data, width: img.width, height: img.height, channels: 4, isByteData: false };
-        }
-        if (data instanceof Uint16Array) {
-            // Half-float: decode to Float32 once on env load (cheap, runs once
-            // per upload). Three.js ships fromHalfFloat as the canonical
-            // CPU-side decoder.
-            const f32 = new Float32Array(data.length);
-            for (let i = 0; i < data.length; i++) f32[i] = THREE.DataUtils.fromHalfFloat(data[i]);
-            return { data: f32, width: img.width, height: img.height, channels: 4, isByteData: false };
+        const w = img.width as number, h = img.height as number;
+        const row = (y: number) => (tex.flipY ? h - 1 - y : y) * w * 4;   // source row for CDF row y
+        if (data instanceof Float32Array || data instanceof Uint16Array) {
+            // Half-float is decoded to Float32 once per env load. Three.js ships
+            // fromHalfFloat as the canonical CPU-side decoder.
+            const f32 = new Float32Array(w * h * 4);
+            for (let y = 0; y < h; y++) {
+                const from = row(y), to = y * w * 4;
+                if (data instanceof Float32Array) f32.set(data.subarray(from, from + w * 4), to);
+                else for (let k = 0; k < w * 4; k++) f32[to + k] = THREE.DataUtils.fromHalfFloat(data[from + k]);
+            }
+            return { data: f32, width: w, height: h, channels: 4, isByteData: false };
         }
         if (data instanceof Uint8Array || data instanceof Uint8ClampedArray) {
-            return { data, width: img.width, height: img.height, channels: 4, isByteData: true };
+            const u8 = new Uint8Array(w * h * 4);
+            for (let y = 0; y < h; y++) u8.set(data.subarray(row(y), row(y) + w * 4), y * w * 4);
+            return { data: u8, width: w, height: h, channels: 4, isByteData: true };
         }
         return null;
     }

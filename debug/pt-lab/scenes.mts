@@ -1,0 +1,114 @@
+/**
+ * PT Lab scenes — the one description both renderers read.
+ *
+ * A LAB scene is a test with a known answer: an exact sphere (lab-sphere.gmf), one
+ * material, one sky and/or a sun, rendered by GMT and by Mitsuba 3 from this same
+ * record (run.mts builds the GMT preset, mitsuba.py builds the Mitsuba scene). Keep
+ * every field physical: linear albedo, radiance, irradiance, degrees.
+ * shape 'oven' (lab-oven.gmf) is lycium's second light-oven test instead: a closed
+ * room around the camera where every surface reflects a and emits a, so every pixel
+ * must read a·(1 − a^N)/(1 − a) for N path-traced bounces; no Mitsuba needed.
+ *
+ * A HERO scene is a public gallery scene, rendered as users see it. It has no outside
+ * reference; the lab measures its noise (two independent runs) and how its brightness
+ * moves between lab runs.
+ *
+ * Skies (built once into debug/scratch/pt-lab/cache by mitsuba.py):
+ *   uniform.hdr  — radiance 1.0 in every direction (the white furnace)
+ *   sunsky.hdr   — Mitsuba's Hosek-Wilkie sun + sky, sun at SUN_DIR, over a grey
+ *                  ground lit by that sky. Both renderers read the same file.
+ */
+export type V3 = [number, number, number];
+
+export interface Material {
+    /** Linear base colour: diffuse albedo, or a metal's F0. */
+    albedo: V3;
+    /** 0 = dielectric (GMT Reflectivity 0), 1 = metal (Reflectivity 1). */
+    metal: 0 | 1;
+    roughness: number;
+    /** GMT Specular (dielectric F0 = 0.04 x specular). Mitsuba side: 0 = pure diffuse. */
+    specular: number;
+}
+
+export interface LabScene {
+    kind: 'lab';
+    id: string;
+    group: string;
+    /** The question the scene answers, in plain words. */
+    question: string;
+    size: [number, number];
+    spp: number;
+    camera: { pos: V3; target: V3; fovY: number };
+    sphere: { radius: number };
+    /** 'sphere' (default, vs Mitsuba) or 'oven' (closed emissive room, analytic). */
+    shape?: 'sphere' | 'oven';
+    material: Material;
+    sky?: { file: 'uniform.hdr' | 'sunsky.hdr'; strength: number };
+    /** Directional light: dir points TOWARD the light; irradiance on a surface facing it. */
+    sun?: { dir: V3; irradiance: number };
+    /** Exact expected brightness of the object, where one exists (furnace: the sky's radiance). */
+    analytic?: number;
+}
+
+export interface HeroScene {
+    kind: 'hero';
+    id: string;
+    group: string;
+    question: string;
+    size: [number, number];
+    spp: number;
+    gallery: string;   // gallery slug
+}
+
+export type Scene = LabScene | HeroScene;
+
+/** Toward the sun: 35° up, from the camera's front-left. Shared by sunsky.hdr and the sun scenes. */
+export const SUN_DIR: V3 = (() => {
+    const el = 35 * Math.PI / 180, az = -40 * Math.PI / 180;   // az 0 = toward the camera (+Z)
+    return [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)];
+})();
+
+const CAM = { pos: [0, 0.35, 3.6] as V3, target: [0, 0, 0] as V3, fovY: 38 };
+const BALL = { radius: 1 };
+const LAB_SIZE: [number, number] = [512, 512];
+const LAB_SPP = 1024;
+
+const white = (metal: 0 | 1, roughness: number): Material => ({ albedo: [1, 1, 1], metal, roughness, specular: metal ? 1 : 0 });
+
+export const SCENES: Scene[] = [
+    // ── Energy: the white furnace. Every path from a white object in a uniform sky carries
+    // the sky's radiance; the object must come out exactly as bright as the sky.
+    { kind: 'lab', id: 'furnace-matte', group: 'Energy', question: 'A white matte ball in a uniform sky must be exactly as bright as the sky.',
+      size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: white(0, 0.5), sky: { file: 'uniform.hdr', strength: 0.5 }, analytic: 0.5 },
+    { kind: 'lab', id: 'furnace-metal-25', group: 'Energy', question: 'White metal, roughness 0.25, in a uniform sky: how much light does the material lose?',
+      size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: white(1, 0.25), sky: { file: 'uniform.hdr', strength: 0.5 }, analytic: 0.5 },
+    { kind: 'lab', id: 'furnace-metal-50', group: 'Energy', question: 'White metal, roughness 0.5, in a uniform sky: how much light does the material lose?',
+      size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: white(1, 0.5), sky: { file: 'uniform.hdr', strength: 0.5 }, analytic: 0.5 },
+    { kind: 'lab', id: 'furnace-metal-100', group: 'Energy', question: 'White metal, roughness 1, in a uniform sky: how much light does the material lose?',
+      size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: white(1, 1.0), sky: { file: 'uniform.hdr', strength: 0.5 }, analytic: 0.5 },
+
+    { kind: 'lab', id: 'oven', group: 'Energy', question: 'Closed room, camera inside: every surface reflects half the light and glows at 0.5 — every pixel must read the same (≈1, under 8 bounces). Checks emission, bounces, Russian roulette and leaks together, on a Menger sponge.',
+      size: LAB_SIZE, spp: LAB_SPP, camera: { pos: [0.4, 0.9, 4.0], target: [0.2, -0.1, 0], fovY: 60 }, sphere: BALL, shape: 'oven',
+      material: { albedo: [0.5, 0.5, 0.5], metal: 0, roughness: 0.5, specular: 0 } },
+
+    // ── The lookdev trio, under a real sun + sky.
+    { kind: 'lab', id: 'grey-ball', group: 'Sky light', question: 'An 18% grey matte ball under sun and sky: does it match Mitsuba?',
+      size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: { albedo: [0.18, 0.18, 0.18], metal: 0, roughness: 0.5, specular: 0 },
+      sky: { file: 'sunsky.hdr', strength: 1 } },
+    { kind: 'lab', id: 'chrome-ball', group: 'Reflections', question: 'A mirror ball: is the sky reflected in the right place, sharp, and at the right brightness?',
+      size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: { albedo: [0.9, 0.9, 0.9], metal: 1, roughness: 0.04, specular: 1 },
+      sky: { file: 'sunsky.hdr', strength: 1 } },
+    { kind: 'lab', id: 'gold-ball', group: 'Reflections', question: 'Gold at roughness 0.3: does a glossy highlight of the sun match Mitsuba?',
+      size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: { albedo: [1.0, 0.766, 0.336], metal: 1, roughness: 0.3, specular: 1 },
+      sky: { file: 'sunsky.hdr', strength: 1 } },
+
+    // ── A directional light alone: the simplest lighting there is (L = albedo/pi * E * cos).
+    { kind: 'lab', id: 'sun-ball', group: 'Lights', question: 'A matte ball lit only by a directional light: right brightness and falloff to the terminator?',
+      size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: { albedo: [0.5, 0.5, 0.5], metal: 0, roughness: 0.5, specular: 0 },
+      sun: { dir: SUN_DIR, irradiance: 3 } },
+
+    // ── Hero scenes from the public gallery, path traced as saved.
+    { kind: 'hero', id: 'bonetower', group: 'Hero', question: 'Sky HDRI, sunlight and bounce light on a pale surface.', size: [960, 540], spp: 256, gallery: 'bonetower' },
+    { kind: 'hero', id: 'metallonian', group: 'Hero', question: 'A rough metal ball reflecting an HDRI.', size: [960, 540], spp: 256, gallery: 'metallonian' },
+    { kind: 'hero', id: 'kleinsideoutside', group: 'Hero', question: 'A bright glow inside a glossy interior: hard light paths and fireflies.', size: [960, 540], spp: 256, gallery: 'kleinsideoutside' },
+];

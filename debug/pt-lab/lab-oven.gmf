@@ -1,0 +1,65 @@
+<!--
+  PT Lab oven (debug/pt-lab): a closed spherical room of radius 6 around the camera, holding a
+  Menger sponge (level 4, crevices and fine detail) and a torus. lycium's second light-oven test:
+  with every surface at albedo a AND emission a, every pixel converges to a + a·a + a·a² + …,
+  so the whole integrator (emission, bounces, Russian roulette, MIS, leaks) is checked at once.
+  Distances are exact or bounded (iq's Menger), and signed — see lab-sphere.gmf.
+-->
+<Metadata>
+{
+  "id": "LabOven",
+  "name": "Lab Oven",
+  "juliaType": "none",
+  "parameters": [],
+  "shaderMeta": { "selfContainedSDE": true },
+  "defaultPreset": {
+    "formula": "LabOven",
+    "features": {
+      "coreMath": { "iterations": 1 },
+      "quality": { "fudgeFactor": 1, "maxSteps": 300 }
+    }
+  }
+}
+</Metadata>
+
+<Shader_Preamble>
+float labBox(vec3 p, vec3 b) {
+    vec3 q = abs(p) - b;
+    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+}
+float labMenger(vec3 p) {
+    float d = labBox(p, vec3(1.0));
+    float s = 1.0;
+    for (int m = 0; m < 4; m++) {
+        vec3 a = mod(p * s, 2.0) - 1.0;
+        s *= 3.0;
+        vec3 r = abs(1.0 - 3.0 * abs(a));
+        float c = (min(max(r.x, r.y), min(max(r.y, r.z), max(r.z, r.x))) - 1.0) / s;
+        d = max(d, c);
+    }
+    return d;
+}
+float labTorus(vec3 p, vec2 t) {
+    vec2 q = vec2(length(p.xz) - t.x, p.y);
+    return length(q) - t.y;
+}
+</Shader_Preamble>
+
+<Shader_Function>
+void formula_LabOven(inout vec4 z, inout float dr, inout float trap, vec4 c) {
+    vec3 p = z.xyz;
+    trap = min(trap, length(p));
+    float room  = 6.0 - length(p);                                   // inside of the enclosing sphere
+    float menger = labMenger(p - vec3(-0.6, -0.2, 0.0));
+    float torus  = labTorus((p - vec3(1.7, 0.0, 0.3)).xzy, vec2(0.6, 0.22));
+    z = vec4(min(room, min(menger, torus)), 0.0, 0.0, 0.0);         // z.x = signed distance
+}
+</Shader_Function>
+
+<Shader_Loop>
+formula_LabOven(z, dr, trap, c); break;
+</Shader_Loop>
+
+<Shader_Dist>
+return vec2(z.x, 0.0);
+</Shader_Dist>

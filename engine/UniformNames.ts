@@ -55,7 +55,6 @@ export const Uniforms = {
     EnvCDFConditional: 'uEnvCDFConditional', // W×H R32F — per-row column CDF (PT_ENV_MIS_IS only)
     EnvCDFSize: 'uEnvCDFSize',               // (W,H) of CDF; (1,1) = stub, fall back to uniform sphere
     EnvLumIntegral: 'uEnvLumIntegral',       // ∫L sin(θ) dθ dφ — pdf normalizer
-    EnvCDFMipBias: 'uEnvCDFMipBias',         // log2(srcW/cdfW) — mip level matching CDF resolution
     EnvMaxMip: 'uEnvMaxMip',                 // floor(log2(max(W,H))) — top mip level for roughness→LOD blur
     EnvAvgColor: 'uEnvAvgColor',             // sinθ-weighted solid-angle average of the env (raw space); .r<0 = none
     FogColorLinear: 'uFogColorLinear', // CPU: InverseACESFilm(uFogColor)

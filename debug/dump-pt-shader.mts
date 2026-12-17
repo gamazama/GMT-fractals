@@ -2,7 +2,7 @@
  * Dump the live-assembled PT fragment shader for inspection.
  *
  * Boots app-gmt, forces the MAXIMAL path-tracing variant (every PT compile gate
- * on: area lights, NEE-all, Env MIS+IS, Sobol), waits for the recompile, then
+ * on: area lights, NEE-all, Env MIS+IS), waits for the recompile, then
  * writes the generated GLSL (window.__gmtProxy._lastGeneratedFrag) to a file so
  * it can be scanned for duplicated heavy-function inlines (the L5 hog pattern).
  *
@@ -47,7 +47,7 @@ console.log('[dump] booted');
 
 await page.evaluate(`(async () => {
   const st = window.__store.getState(); const p = window.__gmtProxy;
-  st.setLighting({ ptEnabled: true, ptAreaLights: true, ptNEEAllLights: true, ptReflMode: 2, ptSobolBounce: true });
+  st.setLighting({ ptEnabled: true, ptAreaLights: true, ptNEEAllLights: true, ptReflMode: 2 });
   st.setRenderMode('PathTracing');
   const t0 = performance.now(); while (performance.now() - t0 < 8000 && !p.isCompiling) await new Promise(r => setTimeout(r, 4));
   const ts = performance.now(); while (p.isCompiling && performance.now() - ts < 120000) await new Promise(r => setTimeout(r, 4));

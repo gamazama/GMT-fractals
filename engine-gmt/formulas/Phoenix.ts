@@ -331,7 +331,6 @@ export const Phoenix: FractalDefinition = {
                 ptAreaLights: false,
                 ptNEEAllLights: true,
                 ptReflMode: 0,
-                ptSobolBounce: true,
                 ptEnvNEE: false,
                 ptMaxLuminance: 10,
                 shadows: true,

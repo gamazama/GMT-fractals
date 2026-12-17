@@ -1,6 +1,6 @@
 
 // Emits the PT compile-gated #defines (PT_ENV_MIS, PT_ENV_MIS_IS, PT_AREA_LIGHTS,
-// PT_NEE_ALL_LIGHTS, PT_SOBOL_BOUNCE). These gates' bodies are the measured
+// PT_NEE_ALL_LIGHTS). These gates' bodies are the measured
 // cold-compile hogs — their GLSL is the target of the compile-faster rewrites.
 // @see docs/policy/shader-compile-optimization.md §2.3 + §8 (L5/L4)
 import { FeatureDefinition } from '../../engine/FeatureSystem';
@@ -41,8 +41,6 @@ export interface LightingState {
      *   2.0 = Env MIS + IS — also imports samples bright env regions via CDF.
      */
     ptReflMode: number;
-    /** Sobol(2)+Cranley-Patterson rotation for the bounce direction seed. */
-    ptSobolBounce: boolean;
     ptMaxLuminance: number;
     /** Path-traced shadow-ray threshold as a multiple of the surface's own hit
      *  threshold. 1 = matched; old path-traced scenes are pinned to their pre-fix
@@ -152,7 +150,6 @@ export const LightingFeature: FeatureDefinition = {
         { name: Uniforms.EnvCDFConditional, type: 'sampler2D', default: null },
         { name: Uniforms.EnvCDFSize, type: 'vec2', default: new THREE.Vector2(1, 1) },
         { name: Uniforms.EnvLumIntegral, type: 'float', default: 1.0 },
-        { name: Uniforms.EnvCDFMipBias, type: 'float', default: 0.0 },
         // Top mip level of the env map (floor(log2(max(W,H)))). Drives the
         // roughness→LOD env blur in GetEnvMap via textureLod (the texture()
         // bias form is clamped by GL_MAX_TEXTURE_LOD_BIAS, so rough reflections
@@ -304,13 +301,6 @@ export const LightingFeature: FeatureDefinition = {
             ],
             onUpdate: 'compile', noAccumReset: true,
             description: 'Direct env-map sampling with MIS for path-traced reflections. Env MIS handles broad skies; Env MIS + IS adds importance sampling for HDR maps with sun discs / concentrated lights. Replaces the older Environment NEE (which only handled diffuse).'
-        },
-        ptSobolBounce: {
-            type: 'boolean', default: true, label: 'Sobol Bounce Sampling', shortId: 'psb',
-            group: 'engine_settings', parentId: 'ptEnabled',
-            ui: 'checkbox', onUpdate: 'compile', noAccumReset: true,
-            estCompileMs: 25,  // measured cold marginal ~23ms (§2.3) — effectively free; was 50
-            description: 'Low-discrepancy 2D sequence (Sobol) with per-pixel rotation for the bounce-direction seed. Measurably less variance on shiny surfaces; no effect on rough/diffuse-heavy scenes.'
         },
         ptEnvNEE: {
             type: 'boolean', default: false, hidden: true, label: 'Environment NEE (legacy)', shortId: 'pen',
@@ -503,7 +493,6 @@ export const LightingFeature: FeatureDefinition = {
             if (reflMode >= 1.0) builder.addDefine('PT_ENV_MIS', '1');
             if (reflMode >= 2.0) builder.addDefine('PT_ENV_MIS_IS', '1');
 
-            if (state?.ptSobolBounce) builder.addDefine('PT_SOBOL_BOUNCE', '1');
             // PT_VOLUMETRIC moved to features/volumetric
         }
 

@@ -46,6 +46,18 @@ export const CHANGELOG_TOPICS: Record<string, HelpSection> = {
         content: `
 Every GMT release, newest first.
 
+## Unreleased
+
+- **Less grain in path tracing.** Glossy, sky-lit scenes reach the same smoothness in half the samples or fewer, and surfaces now settle at their true brightness (they could be up to 3% off).
+- **Exposure.** A new Exposure slider in the Scene panel brightens or darkens the whole picture in stops, as a camera does.
+- **AgX tone mapping fixed.** It was washed out and about two stops too bright; it now shows the soft highlights it is known for.
+- **HDR suns light the scene fully.** With an HDR sky image, the path tracer was losing about half of the sun's light (and its reflection in shiny surfaces); sunlit scenes now come out at their true brightness, with far less grain.
+- **Crisp highlights on smooth surfaces.** Reflections of lights on very smooth materials (roughness under about 0.1) were drawn far too dim, up to thousands of times at the smoothest, in both render modes.
+- **Specular 0 is fully matte.** Surfaces with Specular at 0 no longer show a mirror-like rim at glancing angles.
+- **Deleted lights stay off.** In path tracing, a light you deleted could keep lighting the scene.
+
+---
+
 ## 0.9.8.6a — KaliBox
 > October 22, 2026
 

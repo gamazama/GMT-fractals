@@ -28,7 +28,7 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochast
         if (uAreaLights > 0.5) {
             // Stochastic jitter (runtime): perturb the ray within the light's
             // disc; softness emerges from accumulating jittered samples.
-            vec2 jitter = blueNoise.gb;
+            vec2 jitter = qmc2(qmcDim + 2);
             vec3 sT, sB;
             buildTangentBasis(lDir, sT, sB);
 
@@ -81,8 +81,11 @@ vec3 clampByLuminance(vec3 c) {
     return c * (ln / max(l, 0.001));
 }
 
+// seedVec must be uniform: the throughput weight assumes exactly the cosine pdf.
+// (Until 2026-12 seedVec.x went through fract(x * phi), which is not uniform: it
+// sampled within ~52° of the normal twice as densely as the rest, unweighted.)
 vec3 cosineSampleHemisphere(vec3 n, vec2 seedVec) {
-    float r = fract(seedVec.x * phi);
+    float r = seedVec.x;
     float angle = seedVec.y * TAU;
     vec2 p = vec2(sqrt(r) * cos(angle), sqrt(r) * sin(angle));
     vec3 t, b;
@@ -95,8 +98,7 @@ vec3 cosineSampleHemisphere(vec3 n, vec2 seedVec) {
 // reflection path via one emitter (no duplicate algorithm). The previous Heitz
 // 2018 routine is superseded: spherical caps is cheaper, never samples below the
 // horizon, and the bound trims occluded normals on rough surfaces. The bounce
-// seed is passed straight through (sobol/CP or blue-noise is already a good 2D
-// sample — no extra fract*phi hash needed). @see docs/adr/0068
+// seed (qmc2) is passed straight through. @see docs/adr/0068
 ${getVNDFSamplerGLSL('sampleGGXVNDF')}
 
 #ifdef PT_AREA_LIGHTS
@@ -161,73 +163,17 @@ float misPower2(float pdfA, float pdfB) {
     return a2 / max(1.0e-20, a2 + b2);
 }
 
-#ifdef PT_SOBOL_BOUNCE
-// 2D Sobol' sequence with Cranley-Patterson rotation per pixel.
-// Used only for the GGX bounce-direction seed — blue noise is retained for
-// shadow jitter, light selection, and RR (where its spatial-dither property
-// matters more than per-sequence stratification).
-//
-// Implementation notes:
-//   - radicalInverse_VdC(i) = van der Corput base-2 = bit-reverse(i)/2^32.
-//     This is the d=0 dimension of Sobol' (identity direction matrix).
-//   - sobol2_d1(i) = the d=1 dimension's direction matrix gives the upper-
-//     triangular all-ones generator. Loop walks the bits of i and XORs in
-//     the surviving direction-vector contributions.
-//   - cpHash(fragCoord): per-pixel 2D PCG-flavored hash → uniform [0,1)².
-//     Adding (mod 1) decorrelates pixels so neighbors don't draw the same
-//     subsequence (which would manifest as visible structure).
-float radicalInverse_VdC(uint bits) {
-    bits = (bits << 16u) | (bits >> 16u);
-    bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
-    bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
-    bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
-    bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
-    return float(bits) * 2.3283064365386963e-10;  // 1 / 2^32
-}
-
-float sobol2_d1(uint i) {
-    uint r = 0u;
-    uint v = 1u << 31u;
-    for (int k = 0; k < 32; k++) {
-        if (i == 0u) break;
-        if ((i & 1u) != 0u) r ^= v;
-        i >>= 1u;
-        v ^= v >> 1u;
-    }
-    return float(r) * 2.3283064365386963e-10;
-}
-
-vec2 cpHash(vec2 fragCoord) {
-    // Two independent PCG-style hashes per axis. Constants are coprime;
-    // any pair from the standard LCG / PCG mixer set works.
-    uvec2 p = uvec2(fragCoord);
-    uint hx = p.x * 1664525u + p.y * 1013904223u;
-    uint hy = p.y * 1664525u + p.x * 1013904223u;
-    hx ^= hx >> 16u; hx *= 0x21f0aaadu; hx ^= hx >> 15u;
-    hy ^= hy >> 16u; hy *= 0x21f0aaadu; hy ^= hy >> 15u;
-    return vec2(float(hx), float(hy)) * 2.3283064365386963e-10;
-}
-
-// Sobol' + CP rotation with a purpose seed. Index is stride-1 across frames
-// (sIdx = uFrameCount); decorrelation between use sites (bounce dir vs env-
-// NEE dir, and across bounces) lives in the CP rotation, NOT the index.
-// Stride-N indexing traps every pixel inside a 1/N-wide band of the sample
-// space — VdC(N*k) = VdC(k)/N — which shows up as fixed-pixel hotspots
-// that don't average out.
-vec2 sobol2CPSeeded(uint i, vec2 fragCoord, int purpose) {
-    vec2 s = vec2(radicalInverse_VdC(i), sobol2_d1(i));
-    vec2 phOffset = vec2(float(purpose) * 17.123, float(purpose) * 23.456);
-    vec2 ph = cpHash(fragCoord + phOffset);
-    return fract(s + ph);
-}
-#endif
+// QMC dimension ids (blue_noise.ts qmc2): one per random decision per bounce.
+// QMC_LENS (0) is the camera's.
+const int QMC_PT_FIRST      = 1;
+const int QMC_PT_PER_BOUNCE = 6;   // +0 light pick / lobe, +1 sphere-light point, +2 shadow jitter, +3 env-NEE direction, +4 bounce direction, +5 Russian roulette
 
 #ifdef PT_ENV_MIS
 #ifdef PT_ENV_MIS_IS
 // Env-map luminance importance sampling. Two-LUT inverse CDF (Pharr/Jakob/
 // Humphreys §13.6.5): binary search the marginal for a row, then binary
-// search that row's conditional for a column. Recover (θ, φ) from the cell
-// center and convert to a unit direction.
+// search that row's conditional for a column, then place the direction inside
+// that cell with the rest of the seed (continuous, not the cell centre).
 //
 // CPU side (features/reflections/env_cdf.buildEnvCDF) computes the CDFs
 // from a downsampled env map weighted by sin(θ). The GLSL is just lookup +
@@ -289,13 +235,25 @@ vec3 sampleEnvImportance(vec2 seed, out float pdf) {
     // 2. Conditional search within row j → column index i.
     int i = binarySearchCDFRow(uEnvCDFConditional, seed.y, W, row_v);
 
-    // 3. Recover (θ, φ) at cell center, convert to direction. Match the env
-    //    convention used in env.ts:
-    //      latitude  v ∈ [0,1]  →  θ = v · π   (north pole at v=0)
-    //      longitude u ∈ [0,1]  →  φ = (u - 0.5) · TAU
-    //      dir.x = cos(φ) sin(θ)  ; .y = -cos(θ)  ; .z = sin(φ) sin(θ)
-    float u = (float(i) + 0.5) / float(W);
-    float v = (float(j) + 0.5) / float(H);
+    // 3. The cell's steps in the two CDFs: its probability, and where the seed fell.
+    float c1 = textureLod(uEnvCDFConditional, vec2((float(i) + 0.5) / float(W), row_v), 0.0).r;
+    float c0 = i > 0 ? textureLod(uEnvCDFConditional, vec2((float(i - 1) + 0.5) / float(W), row_v), 0.0).r : 0.0;
+    float m1 = textureLod(uEnvCDFMarginal, vec2(0.5, row_v), 0.0).r;
+    float m0 = j > 0 ? textureLod(uEnvCDFMarginal, vec2(0.5, (float(j - 1) + 0.5) / float(H)), 0.0).r : 0.0;
+    float du = c1 - c0;
+    float dv = m1 - m0;
+
+    // 4. A point INSIDE the cell, placed by where the seed fell within the cell's
+    //    CDF steps (PBRT's continuous 2D distribution: uniform in (u, v) over the
+    //    cell). The cell centre alone (until 2026-12-17) saw a sun smaller than a
+    //    cell only if the sun covered the centre — NEE had read a blurred mip to
+    //    hide that, which blurred the sun's shadows to a whole cell.
+    //    Convention, as env.ts: θ = v · π, φ = (u - 0.5) · TAU,
+    //      dir.x = cos(φ) sin(θ) ; .y = -cos(θ) ; .z = sin(φ) sin(θ)
+    float fu = clamp((seed.y - c0) / max(du, 1.0e-12), 0.0, 0.999999);
+    float fv = clamp((seed.x - m0) / max(dv, 1.0e-12), 0.0, 0.999999);
+    float u = (float(i) + fu) / float(W);
+    float v = (float(j) + fv) / float(H);
     float theta = v * PI;
     float phi   = (u - 0.5) * TAU;
     float sinT = sin(theta);
@@ -309,24 +267,11 @@ vec3 sampleEnvImportance(vec2 seed, out float pdf) {
     // convention), giving the inverse without an explicit transpose().
     dir.xz = dir.xz * uEnvRotationMatrix;
 
-    // 4. Evaluate pdf via successive-difference on the CDFs. Derivation
-    //    (Pharr/Jakob/Humphreys §14.2.4):
-    //      du = c1 - c0          = L_ij / rowSum_unweighted_j
-    //      dv = m1 - m0          = sin(θ_j) · rowSum_unweighted_j / S
-    //                              (where S = Σ L_kl sin(θ_l))
-    //      du · dv               = L_ij · sin(θ) / S
-    //    Per-cell solid angle on a (W,H) equirectangular grid:
-    //      dω = sin(θ) · TAU·π / (W·H)
-    //    pdf(ω) = (probability of cell) / dω
-    //           = (L_ij · sin(θ) / S) · W·H / (TAU·π · sin(θ))
-    //           = (du · dv · W·H) / (TAU·π · sin(θ))
-    //    — clean, lumIntegral cancels.
-    float c1 = textureLod(uEnvCDFConditional, vec2((float(i) + 0.5) / float(W), row_v), 0.0).r;
-    float c0 = i > 0 ? textureLod(uEnvCDFConditional, vec2((float(i - 1) + 0.5) / float(W), row_v), 0.0).r : 0.0;
-    float m1 = textureLod(uEnvCDFMarginal, vec2(0.5, row_v), 0.0).r;
-    float m0 = j > 0 ? textureLod(uEnvCDFMarginal, vec2(0.5, (float(j - 1) + 0.5) / float(H)), 0.0).r : 0.0;
-    float du = c1 - c0;
-    float dv = m1 - m0;
+    // 5. pdf per solid angle at this point (Pharr/Jakob/Humphreys §14.2.4):
+    //      du · dv = probability of the cell = L_ij · sin(θ_j) / S
+    //      uniform in (u, v) over a cell of area 1/(W·H) → dω = sin(θ) · TAU·π / (W·H)
+    //      pdf(ω) = (du · dv · W·H) / (TAU·π · sin(θ))   — sinθ of THIS point,
+    //    as pdfEnvImportance evaluates it for any direction.
     pdf = (du * dv * float(W) * float(H)) / (TAU * PI * max(1.0e-6, sinT));
     if (pdf <= 1.0e-10) pdf = 1.0 / (4.0 * PI);
 
@@ -552,6 +497,8 @@ bool tracePTBounce(
 #endif
 }
 
+// @invariant a white non-absorbing diffuse surface in a uniform sky renders exactly as
+//   bright as the sky (no bias in lobe choice, roulette or env MIS) — proven by: npm run test:pt-furnace
 vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, float seed) {
     vec3 radiance = vec3(0.0);
     vec3 throughput = vec3(1.0);
@@ -585,12 +532,10 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
     for (int bounce = 0; bounce < 8; bounce++) {
         if (bounce >= ${loopLimit}) break;
 
-        // Coprime decorrelation: irrational constants shift the blue noise texture lookup by a different
-        // amount each bounce, ensuring samples from different bounces land on uncorrelated texels.
-        // 17.123 and 23.456 are mutually irrational (no integer ratio) — same principle as Halton sequences.
-        // 7.31 / 11.17 used for secondary env noise lookup below (also mutually irrational).
-        vec2 bounceOffset = vec2(float(bounce) * 17.123, float(bounce) * 23.456);
-        vec4 blueNoise = getBlueNoise4(gl_FragCoord.xy + bounceOffset);
+        // This bounce's random decisions each draw from their own QMC dimension
+        // (QMC_PT_PER_BOUNCE lists them); .x picks the light, .y the lobe.
+        int qmcDim = QMC_PT_FIRST + bounce * QMC_PT_PER_BOUNCE;
+        vec2 pickSample = qmc2(qmcDim);
 
         if (!hit) {
 #ifdef PT_AREA_LIGHTS
@@ -749,8 +694,7 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
         vec3 viewDirNEE = p_ray / max(cameraDist, 1.0e-12);
 
         if (activeCount > 0) {
-            float lightSeed = blueNoise.r;
-            int pick = clamp(int(lightSeed * float(activeCount)), 0, activeCount - 1);
+            int pick = clamp(int(pickSample.x * float(activeCount)), 0, activeCount - 1);
 
             // PT_NEE_ALL_LIGHTS: evaluate every active light per bounce.
             // Default: sample one random light with PDF compensation (unbiased, faster).
@@ -798,9 +742,7 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
                 float pdfSphereDir = 0.0;
                 float sphereCenterDist = 0.0;
                 if (isSphere) {
-                    // Fresh blue-noise dims, decorrelated from light-pick (.r),
-                    // shadow jitter (.gb), bounce-type (.a), env-NEE (.rg+offset).
-                    vec4 areaNoise = getBlueNoise4(gl_FragCoord.xy + bounceOffset + vec2(13.7, 19.3));
+                    vec2 areaNoise = qmc2(qmcDim + 1);
                     // When PT_NEE_ALL_LIGHTS, every light is evaluated so there's
                     // no selection-probability divisor — pass 1.
                     int pdfSel;
@@ -920,14 +862,7 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
         // per bounce, not the diffuse-only Lambertian we had before MIS.
         #ifdef PT_ENV_MIS
         if (uEnvStrength > 0.001) {
-            // Env-NEE direction seed. The +1 purpose decorrelates from the
-            // bounce-direction site (purpose +0) at the same bounce.
-            #ifdef PT_SOBOL_BOUNCE
-                vec2 envSeed = sobol2CPSeeded(uint(uFrameCount), gl_FragCoord.xy, bounce * 2 + 1);
-            #else
-                vec4 envNoise = getBlueNoise4(gl_FragCoord.xy + bounceOffset + vec2(7.31, 11.17));
-                vec2 envSeed = envNoise.rg;
-            #endif
+            vec2 envSeed = qmc2(qmcDim + 3);
             float pdf_env_nee;
             vec3 envDir = sampleEnvDirection(envSeed, pdf_env_nee);
             float envNdotL = max(0.0, dot(n, envDir));
@@ -964,15 +899,13 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
                     vec3 kS_env = F_env;
                     vec3 kD_env = (vec3(1.0) - kS_env) * (1.0 - uReflection);
 
-                    // Le must be queried at CDF resolution under PT_ENV_MIS_IS
-                    // so it matches the cell-average luminance the pdf was built
-                    // from; sharp sun reflections come through the BSDF-side
-                    // !hit branch via full-res sampleMiss.
-                    #ifdef PT_ENV_MIS_IS
-                        vec3 envColor = sampleEnvAtCDFMip(envDir) * uEnvStrength;
-                    #else
-                        vec3 envColor = GetEnvMap(envDir, 0.0) * uEnvStrength;
-                    #endif
+                    // The same sharp sky the BSDF-side !hit branch reads: both MIS
+                    // halves must estimate one integrand. (Until 2026-12-17 this read
+                    // a CDF-resolution mip, which blurred the sun's shadows to a CDF
+                    // cell and, under the sRGB / inverse-ACES sky profiles, darkened
+                    // the light — the profile is not linear. The CDF cells now hold
+                    // area averages, so the sharp Le cannot outrun the pdf.)
+                    vec3 envColor = GetEnvMap(envDir, 0.0) * uEnvStrength;
                     vec3 brdf_eval = kD_env * albedo * uDiffuse / PI + spec_env;
 
                     // MIS power-heuristic: pdf_env vs pdf_bsdf at envDir.
@@ -995,16 +928,11 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
         // --- BOUNCE DIRECTION SELECTION ---
         // probSpec, weightSpec, weightDiff hoisted above NEE (see header of this
         // bounce iteration). Reused here for direction sampling.
-        float randType = fract(blueNoise.a * 1.618);  // Golden ratio decorrelation for bounce type selection
-        // Bounce-direction seed: purpose +0 at this bounce. Env-NEE above
-        // takes +1 with the same Sobol' index, decorrelating the two via CP
-        // rotation. See sobol2CPSeeded for why purpose lives there, not in
-        // the index.
-        #ifdef PT_SOBOL_BOUNCE
-            vec2 dirSeed = sobol2CPSeeded(uint(uFrameCount), gl_FragCoord.xy, bounce * 2 + 0);
-        #else
-            vec2 dirSeed = blueNoise.gb;
-        #endif
+        // Lobe choice must be uniform for the 1/probSpec weights below to hold.
+        // (Until 2026-12 it was fract(x * 1.618): the specular lobe came up 1.24x
+        // as often as its weight assumed, the diffuse one correspondingly less.)
+        float randType = pickSample.y;
+        vec2 dirSeed = qmc2(qmcDim + 4);
 
         if (randType < probSpec) {
             // VNDF sampling (Heitz 2018). The half-vector H is sampled from the
@@ -1057,7 +985,7 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
         if (bounce >= 1) {
             float maxThroughput = max(throughput.r, max(throughput.g, throughput.b));
             float q = clamp(maxThroughput, 0.05, 1.0);  // 5% floor prevents pathological 1/q boost
-            float rrRand = fract(blueNoise.r * 1.618 + 0.7);  // golden-ratio decorrelation from bounce-type rand
+            float rrRand = qmc2(qmcDim + 5).x;
             if (rrRand > q) break;
             throughput /= q;
         }

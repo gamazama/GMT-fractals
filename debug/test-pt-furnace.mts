@@ -1,0 +1,153 @@
+/**
+ * test-pt-furnace — the path tracer's white-furnace test (real GPU, headed Chrome).
+ *
+ * A white, non-absorbing object inside a uniform white sky must come out exactly as
+ * bright as the sky: every path that leaves it carries the sky's radiance, and nothing
+ * along the way may add or lose light. Anything else is a bias in the integrator or an
+ * energy leak in the material model.
+ *
+ * Scene: Octahedron at 1 iteration (a solid convex polyhedron, so every bounce ray
+ * escapes and no bounce cap interferes), a Solid sky dimmed to about half of white (so
+ * a result above 1 is not clipped by the display), lights off, tone mapping None, firefly clamp
+ * out of reach. The object's mean brightness divided by the sky's is the reading.
+ *
+ * Cases:
+ *   lambert   — Reflectivity 0: a pure white diffuse surface. MUST read 1.000; this is the
+ *               gate (the integrator itself: lobe choice, Russian roulette, env MIS).
+ *   dielectric/metal rows — reported, not gated: single-scattering GGX loses energy on
+ *               rough surfaces by construction. They are the target of the material work.
+ *
+ * Seen red 2026-12-17: the sampler before the QMC rewrite read 0.986 on lambert (its
+ * lobe choice and Russian roulette drew non-uniform numbers); the QMC sampler reads 0.999.
+ *
+ * Run (dev server on 3400):  npm run test:pt-furnace     (FURNACE_SHOT=x.png saves the mask frame)
+ */
+import { chromium } from 'playwright';
+
+const BASE_URL = process.env.ENGINE_URL ?? 'http://localhost:3400';
+const W = 384, H = 384, SAMPLES = Number(process.env.FURNACE_SPP ?? 512);
+// Sky colour white reaches the shader as ~5.55 (the Sky Color picker is display-referred:
+// UniformManager inverts ACES on it), so 0.1 puts the sky near 0.55, inside the display range.
+const SKY = 0.1;
+const GATE = 0.01;
+
+const CASES: Array<{ name: string; mat: Record<string, number>; gate?: boolean }> = [
+    { name: 'lambert',               mat: { specular: 0, reflection: 0, roughness: 0.5 }, gate: true },
+    { name: 'dielectric rough 0.2',  mat: { specular: 1, reflection: 0, roughness: 0.2 } },
+    { name: 'dielectric rough 0.6',  mat: { specular: 1, reflection: 0, roughness: 0.6 } },
+    { name: 'metal rough 0.2',       mat: { specular: 1, reflection: 1, roughness: 0.2 } },
+    { name: 'metal rough 0.6',       mat: { specular: 1, reflection: 1, roughness: 0.6 } },
+    { name: 'metal rough 1.0',       mat: { specular: 1, reflection: 1, roughness: 1.0 } },
+];
+
+const browser = await chromium.launch({
+    channel: 'chrome', headless: false,
+    args: ['--use-angle=d3d11', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'],
+});
+const page = await (await browser.newContext({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 })).newPage();
+page.on('pageerror', (e) => console.error('[furnace] PAGEERROR:', e.message));
+await page.goto(BASE_URL + '/', { waitUntil: 'domcontentloaded', timeout: 90_000 });
+await page.waitForFunction('window.__gmtProxy && window.__gmtProxy.hasCompiledShader && !window.__gmtProxy.isCompiling', { timeout: 120_000, polling: 100 });
+
+const settle = (quietMs = 4000) => page.evaluate(`(async () => {
+  const p = window.__gmtProxy; const t0 = performance.now(); let q = -1;
+  while (performance.now() - t0 < 240000) {
+    if (p.isCompiling) q = -1; else if (q < 0) q = performance.now();
+    else if (performance.now() - q > ${quietMs}) return true;
+    await new Promise(r => setTimeout(r, 50));
+  } return false;
+})()`);
+const pin = () => page.evaluate(`(() => {
+  const st = window.__store.getState();
+  st.setAdaptiveSuppressed(true);
+  st.setResolutionMode('Fixed');
+  st.setFixedResolution(${W}, ${H});
+  st.setQuality({ adaptiveTarget: 0, dynamicScaling: false });
+})()`);
+
+await pin();
+await page.evaluate(`(async () => {
+  const st = window.__store.getState();
+  await st.setFormula('Octahedron');
+})()`);
+await new Promise(r => setTimeout(r, 1500));
+await settle();
+await page.evaluate(`(async () => {
+  const st = window.__store.getState();
+  st.setCoreMath({ iterations: 1, paramB: 0.3 });
+  st.setRenderMode('PathTracing');
+  st.setLighting({
+    lights: st.lighting.lights.map(l => ({ ...l, intensity: 0 })),
+    ptBounces: 8, ptGIStrength: 1, ptMaxLuminance: 200,
+  });
+  st.setAtmosphere({ fogColor: '#ffffff', fogIntensity: 0, fogDensity: 0, glowIntensity: 0 });
+  st.setMaterials({ envSource: 2, envStrength: ${SKY}, envBackgroundStrength: ${SKY}, diffuse: 1, emission: 0, rim: 0 });
+  st.setColoring({ gradient: { stops: [
+      { id: 'w0', position: 0, color: '#ffffff', bias: 0.5, interpolation: 'linear' },
+      { id: 'w1', position: 1, color: '#ffffff', bias: 0.5, interpolation: 'linear' } ], colorSpace: 'linear' },
+    blendOpacity: 0, layer3Strength: 0 });
+  st.setColorGrading({ toneMapping: 4, active: false });
+  st.setOptics({ dofStrength: 0 });
+})()`);
+await new Promise(r => setTimeout(r, 1500));
+await settle();
+await pin();
+await settle(2000);
+
+await page.evaluate(`(() => {
+  // display (sRGB, tone mapping None) -> linear; object = pixels the depth says are a hit is
+  // not readable here, so the object is found as the pixels that differ from the corner sky
+  // at 1 sample and the reading is taken over them at the full count.
+  const lin = (v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+  window.__lum = async () => {
+    const blob = await window.__gmtProxy.captureSnapshot();
+    const bmp = await createImageBitmap(blob);
+    const c = new OffscreenCanvas(bmp.width, bmp.height); const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
+    const d = g.getImageData(0, 0, bmp.width, bmp.height).data;
+    const out = new Float32Array(bmp.width * bmp.height);
+    for (let i = 0; i < out.length; i++) out[i] = 0.2126 * lin(d[i*4]) + 0.7152 * lin(d[i*4+1]) + 0.0722 * lin(d[i*4+2]);
+    return { w: bmp.width, h: bmp.height, px: Array.from(out) };
+  };
+})()`);
+
+const waitFor = (n: number) => page.evaluate(`(async () => {
+  const p = window.__gmtProxy; const t0 = performance.now(); let stable = 0, last = -1;
+  while (performance.now() - t0 < 300000) {
+    const c = p.accumulationCount;
+    if (c >= ${n}) { if (c === last) { if (++stable >= 4) return true; } else stable = 0; }
+    last = c; await new Promise(r => setTimeout(r, 40));
+  } return false;
+})()`);
+
+// Object mask: render once with the object black (diffuse 0, specular 0) — every pixel below
+// the sky is the object.
+await page.evaluate(`(() => { const st = window.__store.getState(); st.setMaterials({ diffuse: 0, specular: 0, reflection: 0 }); st.setSampleCap(4); window.__gmtProxy.resetAccumulation(); })()`);
+await new Promise(r => setTimeout(r, 600));
+await waitFor(4);
+const m = await page.evaluate('window.__lum()') as { w: number; h: number; px: number[] };
+if (process.env.FURNACE_SHOT) {
+    const b64 = await page.evaluate(`(async () => { const u = new Uint8Array(await (await window.__gmtProxy.captureSnapshot()).arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); })()`) as string;
+    (await import('fs')).writeFileSync(process.env.FURNACE_SHOT, Buffer.from(b64, 'base64'));
+}
+const skyRef = m.px[0];   // top-left corner is sky
+const mask = m.px.map((v) => v < skyRef * 0.5);
+const objPx = mask.filter(Boolean).length;
+if (objPx < 2000) throw new Error(`furnace: object covers only ${objPx} pixels — framing failed`);
+
+let failed = false;
+console.log(`[furnace] ${W}x${H}, ${SAMPLES} samples, object ${objPx} px, sky ${skyRef.toFixed(3)}`);
+for (const cs of CASES) {
+    await page.evaluate(`(() => { const st = window.__store.getState(); st.setMaterials({ diffuse: 1, ...${JSON.stringify(cs.mat)} }); st.setSampleCap(${SAMPLES}); window.__gmtProxy.resetAccumulation(); })()`);
+    await new Promise(r => setTimeout(r, 600));
+    await page.evaluate('window.__gmtProxy.resetAccumulation()');
+    if (!(await waitFor(SAMPLES))) throw new Error(`furnace: ${cs.name} timed out`);
+    const r = await page.evaluate('window.__lum()') as { px: number[] };
+    let sObj = 0, sSky = 0, nSky = 0;
+    r.px.forEach((v, i) => { if (mask[i]) sObj += v; else { sSky += v; nSky++; } });
+    const ratio = (sObj / objPx) / (sSky / nSky);
+    const bad = cs.gate && Math.abs(ratio - 1) > GATE;
+    if (bad) failed = true;
+    console.log(`[furnace] ${cs.name.padEnd(22)} ${ratio.toFixed(3)}${cs.gate ? (bad ? '   FAIL (gate ±' + GATE + ')' : '   ok') : ''}`);
+}
+await browser.close();
+process.exit(failed ? 1 : 0);

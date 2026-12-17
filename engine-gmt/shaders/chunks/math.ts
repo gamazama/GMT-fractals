@@ -160,7 +160,7 @@ ${GLSL_MATH_CONSTANTS}
 #define BOUNDING_RADIUS 400.0
 #define PRECISION_RATIO_HIGH 5.0e-7 // ~0.5 ppm — float precision floor, scales with distance from fractal origin
 #define PRECISION_RATIO_LOW  1.0e-5 // ~10 ppm — low precision / mobile float floor
-#define GGX_EPSILON 1.0e-7          // GGX denominator safety — must be tiny: at low roughness (a²≈6e-6 at r=0.05), an epsilon of 1e-4 dominates the peak math and crushes specular highlights ~800,000× dimmer than they should be. 1e-7 only kicks in at literal div-by-zero singularities and leaves the GGX peak math intact.
+#define GGX_EPSILON 1.0e-20         // GGX denominator safety: guards only the literal 0/0 (a² = 0 at the peak). It must stay far below the PEAK denominator π·(a²)², which is ~2e-11 at the path tracer's minimum roughness 0.04 (a² = r⁴ = 2.6e-6). 1e-7 (until 2026-12-17) was 5000× that: it crushed every GGX peak below roughness ~0.12 — highlights of lights on smooth surfaces, and the path tracer's BSDF pdf, which then lost the sun's mirror reflection to MIS (PT Lab).
 #define DIR_LIGHT_DIST 100.0        // Directional light distance proxy — larger than BOUNDING_RADIUS, treated as infinite
 
 // --- RANDOM FUNCTIONS ---
