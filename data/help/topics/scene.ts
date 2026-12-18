@@ -7,12 +7,11 @@ export const SCENE_TOPICS: Record<string, HelpSection> = {
         category: 'UI',
         title: 'Scene Panel',
         content: `
-Configures the camera, the sky and atmosphere, and post-processing.
+Configures the camera, the atmosphere, and post-processing. The background and sky are the **Environment**, the square at the left of the light bar.
 
 ## Sections
 - **Optics (DOF & Lens)**: Field of view, projection mode, and Depth of Field (blur).
 - **Camera & Navigation** (Advanced Mode Only): Movement mode, speed, and absolute coordinates.
-- **Background & Sky**: What surrounds the fractal — a solid color, gradient, or HDR sky image — and how much it shows and lights the scene.
 - **Fog**: Distance fog that follows the sky's colors by default.
 - **Volumetric Scatter**: Atmospheric light scattering (compiled in only when you enable it).
 - **Water Plane** (when enabled): Water surface simulation.
@@ -22,21 +21,28 @@ Configures the camera, the sky and atmosphere, and post-processing.
     },
     'scene.background': {
         id: 'scene.background',
-        category: 'UI',
-        title: 'Background & Sky',
-        parentId: 'panel.scene',
+        category: 'Lighting',
+        title: 'Environment',
+        parentId: 'panel.light',
         content: `
-The backdrop IS the sky: one environment definition feeds everything that looks at it — the visible background, environment lighting, fog color, and reflections.
+The square at the left of the light bar is the **Environment**: everything around the fractal. It shows what is set — the Ground's color or gradient (a landscape icon for an image), with a blue band over the top while the Sky is on. Click it to open its controls; drag the popup's handle to tear it off into a floating panel.
 
-## Source
-Pick what the sky is:
-- **Solid**: A single **Sky Color**. Simple, and still a real sky — lighting and fog read from it.
-- **Gradient**: A **Sky Gradient** you can edit like any other gradient.
-- **Sky Image**: An HDR environment map. The **Skies** button opens the Sky Library — bundled sample skies load with one click, and skies you upload are kept on your device. **Rotation** turns the sky around you.
+One environment feeds everything that looks at it: the visible background, environment lighting, fog color, and reflections.
+
+## Ground
+Pick its **Source**:
+- **Solid**: A single **Color**. Simple, and still a real environment — lighting and fog read from it.
+- **Gradient**: A **Sky Gradient**, from below (its left end) to overhead (its right end), that you can edit like any other gradient.
+- **Sky Image**: An HDR environment map. The **Skies** button opens the Sky Library — bundled sample skies load with one click, and skies you upload are kept on your device.
+
+**Rotation** turns the environment any way round, since a fractal has no down, and **Align** turns its up to the view's up.
+
+## Sky
+The **Sky** switch lays a physical daylight sky over the upper half, with the Ground below the horizon. The first Sun light lights it (add one with the **+** in the light bar): high, white noon light; low, warm light; below the horizon, night. **Haze** runs from crystal clear to hazy.
 
 ## The two consumer sliders
-- **Sky Visibility**: How much of the sky you *see* behind the fractal. At 0 the backdrop is black but the sky can still light the scene.
-- **Environment Light**: How much the sky *illuminates* the fractal surface.
+- **Sky Visibility**: How much of the environment you *see* behind the fractal. At 0 the backdrop is black but it can still light the scene.
+- **Environment Light**: How much the environment *illuminates* the fractal surface.
 
 Camera Blur (Depth of Field) softens the backdrop consistently with scene depth, so an out-of-focus sky reads naturally.
 `

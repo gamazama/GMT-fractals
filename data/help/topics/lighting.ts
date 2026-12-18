@@ -11,16 +11,18 @@ The engine utilizes a sophisticated **Physically Based Rendering (PBR)** approxi
 
 ## Light Types
 - **Point**: Standard light source. Has position and falloff.
-- **Directional (Sun)**: Parallel rays from infinity. Has rotation only. No falloff.
+- **Directional**: Parallel rays from infinity. Has rotation only. No falloff.
 - **Sphere (Area)**: Physical area light with finite extent. Produces geometrically-correct soft shadows and visible specular highlights on glossy/mirror surfaces. Requires Path Tracing mode + the **True Area Lights** engine setting. See *Sphere Area Lights* topic for the full setup.
 
 ## Top Bar Interaction
+- **Environment**: The square at the left of the light orbs opens the Ground and the Sky around the fractal (see *Environment*).
 - **Light Orbs**: Click an orb to toggle that light on/off.
-- **Hover Popup**: Hover over any orb to open its settings popup — Power, Range, Color/Temperature, Cast Shadows, and a direction control for Sun lights.
+- **Hover Popup**: Hover over any orb to open its settings popup — Power, Range, Color/Temperature, Cast Shadows, and a direction control for Directional and Sun lights.
 - **Anchor Icon**: In the popup header, the anchor icon toggles between **World** (cyan) and **Headlamp** (orange) mode. See *Attachment Mode* below.
 - **☰ Menu**: Opens options for Light Type, Intensity Unit, Falloff Curve, Duplicate, and Delete.
 - **Right-click**: Opens the quick context menu (same options as ☰, plus a help section).
 - **Drag & Drop**: Drag a light orb onto the 3D viewport to place it near the visible surface. Automatically enables shadows and gizmos on drop.
+- **Add (+)**: An empty slot's **+** asks what to add: Point, Sphere, Directional or Sun. Drag it onto the viewport instead to place a Point light where you let go.
 - **Expand (↓)**: The small chevron at the right of the light orbs expands the studio to show all 8 light slots.
 
 ## Lights
@@ -38,7 +40,7 @@ When **Show 3D helpers** is enabled (in the Advanced Light panel), Point lights 
     'light.type': {
         id: 'light.type',
         category: 'Lighting',
-        title: 'Light Type (Point / Sun / Sphere)',
+        title: 'Light Type (Point / Directional / Sphere)',
         parentId: 'panel.light',
         content: `
 ### Point Light
@@ -48,7 +50,7 @@ Emits light from a specific point in space radiating outwards.
 - **Shadows**: Perspective shadows that grow larger/softer with distance from the object.
 - **Visible Sphere**: Optionally adds a glowing sphere at the light's position in the scene. You can control its radius and edge softness for a sharp or hazy look.
 
-### Directional Light (Sun)
+### Directional Light
 Emits parallel light rays from infinity.
 - **Position**: Irrelevant. Only **Rotation** matters.
 - **Falloff**: Disabled (Infinite range). The light creates a constant wall of illumination.
@@ -119,7 +121,7 @@ For Point lights the toggle keeps its old behaviour: off = invisible analytical 
         title: 'Heliotrope (Direction)',
         parentId: 'panel.light',
         content: `
-The **Heliotrope** is a specialized control for setting the angle of Directional (Sun) lights. It maps the 3D sky dome onto a 2D circle.
+The **Heliotrope** is a specialized control for setting the angle of Directional and Sun lights. It maps the 3D sky dome onto a 2D circle.
 
 ### How to use
 - **Center**: Light comes from directly "Forward" (relative to Camera or World, depending on Mode).
