@@ -18,7 +18,7 @@ import { KeyframeButton } from '../../../../components/KeyframeButton';
 import { evaluateTrackValue } from '../../../../utils/timelineUtils';
 import { LightType, isDirectionalType } from '../../../types';
 import type { SunShape } from '../../../types/graphics';
-import { SUN_SHAPE_ORDER, sunShapeOf } from '../../sunsky/sunShapes';
+import { SUN_SHAPE_ORDER, sunShapeOf, MOON_PHASE_DEFAULT } from '../../sunsky/sunShapes';
 import { Dropdown } from '../../../../components/Dropdown';
 import { LightDirectionControl } from './LightDirectionControl';
 import { kelvinToHex, COLOR_TEMPERATURE_PRESETS } from '../../../../utils/colorUtils';
@@ -329,10 +329,13 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
     const isSun = light.type === 'Sun';
 
     // A Sun's Shape and the controls that shape uses (ADR-0144): Size for all; Aspect (a
-    // rectangle's width / height) and Roll for Softbox and Strip; Thickness for a Ring.
+    // rectangle's width / height) and Roll for Softbox and Strip; Thickness for a Ring; Roll and the
+    // Phase (Auto: lit by the first Sun; sunShapes.ts moonLightOf) for a Moon.
     const renderSunShapeSection = () => {
         const s = sunShapeOf(light);
         const rect = s.shape === 'Softbox' || s.shape === 'Strip';
+        const moon = s.shape === 'Moon';
+        const phaseAuto = light.phaseAuto !== false;
         const deg = (v: number) => `${v < 10 ? v.toFixed(2) : v.toFixed(1)}°`;
         return (
             <div className="space-y-1 pt-1">
@@ -374,13 +377,41 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                         onChange={(v) => updateLight({ index, params: { aspect: v } })}
                     />
                 )}
-                {rect && (
+                {(rect || moon) && (
                     <Slider
                         label="Roll"
                         value={s.roll}
                         min={-180} max={180} step={0.5}
                         overrideInputText={deg(s.roll)}
                         onChange={(v) => updateLight({ index, params: { roll: v } })}
+                    />
+                )}
+                {moon && (
+                    <div className="flex items-center justify-between px-2">
+                        <label className="text-xs text-fg-muted font-medium">Auto Phase</label>
+                        <button
+                            onClick={() => {
+                                handleInteractionStart('param');
+                                updateLight({ index, params: { phaseAuto: !phaseAuto } });
+                                handleInteractionEnd();
+                            }}
+                            className={`text-[9px] font-bold px-2 py-0.5 rounded border transition-colors ${
+                                phaseAuto
+                                    ? 'bg-accent-500/20 text-accent-300 border-accent-500/50'
+                                    : 'bg-line/5 text-fg-muted border-line/20 hover:border-line/40'
+                            }`}
+                            title="On: the Moon is lit by your first Sun light, as the real one is (full with none). Off: set its Phase yourself."
+                        >
+                            {phaseAuto ? 'ON' : 'OFF'}
+                        </button>
+                    </div>
+                )}
+                {moon && !phaseAuto && (
+                    <Slider
+                        label="Phase"
+                        value={light.phase ?? MOON_PHASE_DEFAULT}
+                        min={0} max={1} step={0.005}
+                        onChange={(v) => updateLight({ index, params: { phase: v } })}
                     />
                 )}
                 <Slider

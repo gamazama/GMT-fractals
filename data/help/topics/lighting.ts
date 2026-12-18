@@ -40,7 +40,7 @@ When **Show 3D helpers** is enabled (in the Advanced Light panel), Point lights 
     'light.type': {
         id: 'light.type',
         category: 'Lighting',
-        title: 'Light Type (Point / Directional / Sphere)',
+        title: 'Light Type (Point / Directional / Sun / Sphere)',
         parentId: 'panel.light',
         content: `
 ### Point Light
@@ -56,6 +56,12 @@ Emits parallel light rays from infinity.
 - **Falloff**: Disabled (Infinite range). The light creates a constant wall of illumination.
 - **Shadows**: Orthographic (Parallel) shadows. Ideally suited for "Sunlight" effects.
 - **Visuals**: Indicated by a Sun icon (Rayed Circle) in the top bar.
+
+### Sun
+A light at infinity with a shape you can see behind the fractal, aimed like a Directional light. Add one with the **+** in the light bar, or pick **Sun** in a light's Light Type menu.
+- **Shape**: Sun, Moon, Softbox, Strip or Ring. **Size** is its angular size in degrees, and a bigger shape casts softer shadows. A Softbox or Strip has an **Aspect** and a **Roll**, a Ring a **Thickness**, and **Edge Softness** softens any edge.
+- **In the background** every shape is drawn crisp at any render size, in both render modes: the Sun with its darker rim, a Softbox, Strip or Ring as soft as its Edge Softness. With the Sky on, a Sun near the horizon looks flattened, as the air bends its light: about four fifths of its height on the horizon, round again about 10° up.
+- **Moon**: shows its face, from NASA's map of the Moon (north up; **Roll** turns it), lit by its phase, with a faint glow of earthshine on its dark part. With **Auto Phase** on, your first Sun light lights it, as the real Moon is lit (full when there is no Sun). Turn it off to set the **Phase** yourself: 0 is new, 0.25 first quarter (lit on the right), 0.5 full, 0.75 last quarter (lit on the left). Its light follows its phase: a crescent Moon lights the scene and the sky less than a full one.
 
 ### Sphere (Area)
 Physical area light with finite extent — the most realistic option.

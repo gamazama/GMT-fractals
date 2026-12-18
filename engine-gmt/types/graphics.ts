@@ -106,6 +106,11 @@ export interface LightParams {
     size?: number;
     /** A rectangle's width / height; a ring's thickness as a fraction of its radius. */
     aspect?: number;
-    /** Degrees: turns a rectangle about the light's axis. */
+    /** Degrees: turns a rectangle (or a Moon's face) about the light's axis. */
     roll?: number;
+    /** A Moon: lit from the first Sun light of shape Sun (full with none). Default true. */
+    phaseAuto?: boolean;
+    /** A Moon with phaseAuto off: 0 to 1 across a lunar cycle (0 new, 0.25 first quarter lit on the
+     *  right as seen with Roll 0, 0.5 full, 0.75 last quarter). */
+    phase?: number;
 }

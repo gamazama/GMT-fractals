@@ -127,6 +127,10 @@ export const AboutGmtBody: React.FC = () => {
                     <span className="text-accent-400 hover:underline">GitHub (GPL-3.0)</span>
                 </a>
                 <CatalogueCreditsLine />
+                <div className="flex items-center gap-2 flex-wrap" data-gmt-about-moon-credit="">
+                    <span>Moon map:</span>
+                    <span>NASA's Scientific Visualization Studio; LROC: NASA/GSFC/Arizona State University</span>
+                </div>
             </div>
 
             <div className="pt-2 border-t border-line/10">

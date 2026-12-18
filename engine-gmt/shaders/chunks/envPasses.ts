@@ -253,11 +253,44 @@ export const ENV_BACKDROP_FRAG = `${COMMON}
 ${CAMERA_PROJECTION_GLSL}
 uniform vec4 uBdRect;                  // this pass's rect of the full output, pixels: origin, size
 uniform float uBdScale;                // stored = value / scale (half floats)
+uniform sampler2D uMoonTex;            // the Moon's colour map (sRGB), once loaded
+uniform float uMoonTexOn;
+uniform float uMoonTexNorm;            // 1 / the map's mean luminance (linear)
 
 layout(location = 0) out vec4 o0;
 
+// A Moon as the camera sees it, relative to a full disc of even brightness: its colour map on the
+// near side (the map's centre longitude at the disc's centre, north along its height axis, so Roll
+// turns it), a crisp limb, lit by its phase (uSnMoon: Lommel-Seeliger, so a full Moon is evenly
+// bright to the limb as the real one is) with a slightly soft terminator, and faint earthshine on
+// the dark part (1% of the lit side's brightness).
+// @assumption the terminator's softness and the earthshine are tuned by eye.
+vec3 moonSeen(int k, vec3 v, float aa) {
+    vec3 d = uSnDir[k];
+    float c = dot(v, d);
+    if (c <= 0.0) return vec3(0.0);
+    vec4 sh = uSnShape[k];
+    float R = sh.y;
+    vec3 t = uSnSide[k], b = uSnUp[k];
+    vec2 pl = vec2(dot(v, t), dot(v, b)) / c;
+    float rt = length(pl), ang = atan(rt);
+    float m = sunEdge(ang - R, sh.w * R, aa);
+    if (m <= 0.0) return vec3(0.0);
+    float rho = min(1.0, ang / R), mu = sqrt(1.0 - rho * rho);
+    vec3 nl = vec3(rt > 0.0 ? pl / rt * rho : vec2(0.0), mu);     // x right, y up, z toward the viewer
+    vec4 L = uSnMoon[k];
+    float cosI = L.w > 0.5 ? dot(nl.x * t + nl.y * b - mu * d, L.xyz) : mu;
+    float lit = cosI > 0.0 ? 2.0 * cosI / (cosI + max(mu, 1.0e-3)) * smoothstep(0.0, 0.04, cosI) : 0.0;
+    float earth = 0.01 * (1.0 - smoothstep(0.0, 0.04, cosI));
+    vec2 uv = vec2(0.5 + atan(nl.x, nl.z) / TAU, 0.5 + asin(clamp(nl.y, -1.0, 1.0)) / PI);
+    float lod = log2(max(aa, 1.0e-7) / max(R * PI / 512.0, 1.0e-9));
+    vec3 tex = pow(textureLod(uMoonTex, uv, max(lod, 0.0)).rgb, vec3(2.2)) * uMoonTexNorm;
+    return tex * (m * (lit + earth));
+}
+
 // The Sun lights seen along v (environment frame) at a footprint aa: each one's light x its cloud
-// transmittance over its total, x its shape anti-aliased to the footprint.
+// transmittance over its total, x its shape anti-aliased to the footprint (a Sun flattened near the
+// horizon, info.w; a Moon textured, its flat full disc's radiance 2/3 of its Lambert total's).
 vec3 sunsSeen(vec3 v, float aa) {
     vec3 sum = vec3(0.0);
     for (int k = 0; k < uSnCount; k++) {
@@ -265,7 +298,9 @@ vec3 sunsSeen(vec3 v, float aa) {
         if (dot(v, uSnDir[k]) < cos(min(info.z + 4.0 * aa, PI))) continue;
         vec2 tc = texelFetch(uEnvConst, ivec2(k, 1), 0).xy;
         if (!(tc.x > 0.0)) continue;
-        sum += uSnE[k] * (tc.y / tc.x) * sunShapeAt(k, v, aa, info.w).x;
+        vec3 E = uSnE[k] * (tc.y / tc.x);
+        if (int(uSnShape[k].x + 0.5) == 1 && uMoonTexOn > 0.5) sum += E * moonSeen(k, v, aa) * (2.0 / 3.0);
+        else sum += E * sunShapeAt(k, v, aa, info.w).x;
     }
     return sum;
 }

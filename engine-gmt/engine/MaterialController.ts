@@ -4,7 +4,7 @@ import { ShaderConfig, ShaderFactory } from './ShaderFactory';
 import { createUniforms } from './UniformSchema';
 import { createGGXAlbedoTexture } from '../shaders/ggxAlbedoTable';
 import { cloudSunlight, elevationOf, packSky, starVisibility, sunIrradiance, type V3 } from '../features/sunsky/sunSky';
-import { packSuns, skySuns, sunsPeak, type EnvSun, type SunBake } from '../features/sunsky/sunShapes';
+import { packSuns, refractionSquash, skySuns, sunsPeak, type EnvSun, type SunBake } from '../features/sunsky/sunShapes';
 import { cloudParamsFrom, fieldStatsFrom, packClouds, type CloudParams, type FieldStats } from '../features/sunsky/clouds';
 import { groundPixels, groundFromImage, groundAlbedo, inverseACES, type GroundSpec } from '../features/sunsky/environment';
 import { EnvironmentPasses, ENV_W, ENV_H } from './EnvironmentPasses';
@@ -60,7 +60,7 @@ interface BakedEnv {
     suns: EnvSun[];
     /** Those with the real sun's light (sunShapes.ts skySuns, with the Sky on). */
     physical: Set<EnvSun>;
-    /** Those lighting the atmosphere. */
+    /** Those lighting the atmosphere (a Moon's light by its phase). */
     lit: EnvSun[];
     turbidity: number;
     horizon: number;
@@ -702,9 +702,9 @@ export class MaterialController {
         const sunsInBake = pt && suns.length > 0;
         const overlay = skyOn || sunsInBake;
         // With the Sky on, the Suns skySuns picks (every one) light the atmosphere and the clouds and
-        // have the real sun's light.
+        // have the real sun's light; a Moon's share follows its phase (sunShapes.ts moonLightOf).
         const physical = new Set(skyOn ? skySuns(suns) : []);
-        const lit = [...physical];
+        const lit = [...physical].map((s) => (s.shape === 'Moon' ? { ...s, rgb: [s.rgb[0] * s.phase, s.rgb[1] * s.phase, s.rgb[2] * s.phase] as V3 } : s));
         const turbidity = this.num('uSkyTurbidity', 3);
         const horizon = skyOn ? this.num('uSkyHorizon', 0) : 0;
         const clouds = cloudParamsFrom((k, d) => this.num(k, d));
@@ -742,8 +742,11 @@ export class MaterialController {
         if (clouds.cover > 0 && !this.fieldStats) this.fieldStats = fieldStatsFrom(passes.fieldSamples(renderer));
         passes.setClouds(packClouds(clouds, horizon, turbidity,
             lit.map((s) => ({ dir: s.dir, irradiance: cloudSunlight(s.rgb, s.dir, turbidity, horizon) })), this.fieldStats));
-        // Each Sun's light (a Moon's when full: its lit profile has its phase), before its clouds.
-        const bakes: SunBake[] = suns.map((s) => ({ ...s, irradiance: sunIrradiance(s.rgb, s.dir, physical.has(s), turbidity, horizon), lightDir: s.moonLight }));
+        // Each Sun's light (a Moon's when full: its lit profile has its phase), before its clouds; a
+        // Sun near the Horizon line flattened by refraction in camera.
+        const bakes: SunBake[] = suns.map((s) => ({ ...s, irradiance: sunIrradiance(s.rgb, s.dir, physical.has(s), turbidity, horizon), lightDir: s.moonLight,
+            squash: s.shape === 'Sun' && physical.has(s) ? refractionSquash(elevationOf(s.dir, horizon)) : 1 }));
+        if (suns.some((s) => s.shape === 'Moon')) this.loadMoonMap(passes);
         passes.setSuns(packSuns(bakes, ENV_W, ENV_H));
         // A small sun is very bright (the real one: ~18000 per unit of Power): stored scaled to fit
         // half floats, scaled back by the shader.
@@ -872,6 +875,44 @@ export class MaterialController {
         this.applyCDF(this.overlayCDF);
         this.disposeCDF(old);
         this.onEnvChanged?.();
+    }
+
+    /**
+     * THE MOON'S MAP (public/textures/moon, NASA SVS / LROC; credited in the About panel): its colour
+     * map, an equirect with the near side at its centre, loaded once, lazily, when a Moon first
+     * exists, for the backdrop's Moon (chunks/envPasses.ts moonSeen). Its rows flipped on decode so
+     * v runs south to north; its mean luminance (linear) normalises it, so the Moon keeps its light.
+     */
+    private moonMap: 'none' | 'loading' | 'ready' = 'none';
+    private loadMoonMap(passes: EnvironmentPasses) {
+        if (this.moonMap !== 'none') return;
+        this.moonMap = 'loading';
+        const url = `${import.meta.env.BASE_URL ?? '/'}textures/moon/lroc_color_poles_1k.jpg`;
+        fetch(url)
+            .then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.blob(); })
+            .then((b) => createImageBitmap(b, { imageOrientation: 'flipY', colorSpaceConversion: 'none' }))
+            .then((bmp) => {
+                const c = new OffscreenCanvas(64, 32), ctx = c.getContext('2d');
+                let mean = 0;
+                if (ctx) {
+                    ctx.drawImage(bmp, 0, 0, 64, 32);
+                    const px = ctx.getImageData(0, 0, 64, 32).data;
+                    for (let k = 0; k < px.length; k += 4) mean += 0.2126 * (px[k] / 255) ** 2.2 + 0.7152 * (px[k + 1] / 255) ** 2.2 + 0.0722 * (px[k + 2] / 255) ** 2.2;
+                    mean /= 64 * 32;
+                }
+                const tex = new THREE.Texture(bmp as unknown as HTMLImageElement);   // three types a texture's image as a DOM image; an ImageBitmap is what a worker has
+                tex.flipY = false;
+                tex.wrapS = THREE.RepeatWrapping;
+                tex.minFilter = THREE.LinearMipmapLinearFilter;
+                tex.magFilter = THREE.LinearFilter;
+                tex.generateMipmaps = true;
+                tex.needsUpdate = true;
+                passes.setMoonTexture(tex, mean > 0 ? 1 / mean : 1);
+                this.moonMap = 'ready';
+                this.envVersion++;
+                this.onEnvChanged?.();
+            })
+            .catch((e) => { console.warn('[gmt] moon map not loaded:', e); });
     }
 
     /**

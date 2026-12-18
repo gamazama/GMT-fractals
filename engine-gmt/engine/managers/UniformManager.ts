@@ -8,7 +8,7 @@ import { LightingState } from '../../features/lighting';
 import { MAX_LIGHTS } from '../../../data/constants';
 import { EngineRenderState } from '../FractalEngine';
 import { sunIrradiance } from '../../features/sunsky/sunSky';
-import { sunShapeOf, sunHalfAngle, sunUpAxis, skySuns, moonLightOf, type EnvSun } from '../../features/sunsky/sunShapes';
+import { sunShapeOf, sunHalfAngle, sunUpAxis, skySuns, moonLightOf, MOON_PHASE_DEFAULT, type EnvSun } from '../../features/sunsky/sunShapes';
 import { envBackdropScale } from '../../features/envLevels';
 import type { GeometryState } from '../../features/geometry';
 import type { DerivedRotationSpec } from '../../types/fractal';
@@ -564,14 +564,16 @@ export class UniformManager {
                     else radArr[i] = Math.tan(sunHalfAngle(shape));
                 }
             }
-            // A Moon: lit by the first Sun of shape Sun, sending the share of its full light its phase
-            // gives (Lambert's phase law, as the path tracer's bake shows its lit part).
-            for (const s of this.envSuns) {
-                if (s.shape !== 'Moon') continue;
-                const m = moonLightOf(s.dir, firstSun ? (firstSun as EnvSun).dir : null);
+            // A Moon: lit by the first Sun of shape Sun (Auto) or from its own Phase, sending the share
+            // of its full light that phase gives (Lambert's phase law, as the path tracer's bake shows
+            // its lit part; sunShapes.ts moonLightOf).
+            this.envSuns.forEach((s, k) => {
+                if (s.shape !== 'Moon') return;
+                const l = lighting.lights[this.envSunSlots[k]];
+                const m = moonLightOf(s, l.phaseAuto !== false, l.phase ?? MOON_PHASE_DEFAULT, firstSun ? (firstSun as EnvSun).dir : null);
                 s.moonLight = m.light;
                 s.phase = m.phase;
-            }
+            });
             if (!pathTracing) {
                 const mats = materials as { sunTransmittance?: (k: number) => number } | null;
                 const lit = skyOn ? skySuns(this.envSuns) : [];

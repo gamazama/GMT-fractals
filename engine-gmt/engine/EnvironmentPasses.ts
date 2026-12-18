@@ -159,6 +159,9 @@ export class EnvironmentPasses {
             // BACKDROP
             uBdRect: { value: new THREE.Vector4(0, 0, 1, 1) },
             uBdScale: { value: 1 },
+            uMoonTex: { value: null },
+            uMoonTexOn: { value: 0 },
+            uMoonTexNorm: { value: 1 },
         };
         const mat = (frag: string, uniforms: Record<string, THREE.IUniform>) => new THREE.ShaderMaterial({
             vertexShader: VERTEX_SHADER, fragmentShader: frag, uniforms,
@@ -233,6 +236,13 @@ export class EnvironmentPasses {
     /** The program's own samplers: a draw unbinds whichever reads its own target (WebGL drops a
      *  draw whose program has the target's texture on an active sampler: a feedback loop). */
     private static readonly SAMPLERS = ['uEnvAmbCols', 'uEnvTotals', 'uEnvSunT', 'uEnvConst', 'uEnvBakeOverlay', 'uEnvBakeSuns'];
+
+    /** The Moon's colour map (sRGB) for the backdrop, and 1 / its mean luminance (linear). */
+    setMoonTexture(tex: THREE.Texture | null, norm: number) {
+        this.own.uMoonTex.value = tex;
+        this.own.uMoonTexOn.value = tex ? 1 : 0;
+        this.own.uMoonTexNorm.value = norm;
+    }
 
     private draw(renderer: THREE.WebGLRenderer, mat: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget, pass?: number) {
         if (pass !== undefined) this.own.uEnvPass.value = pass;

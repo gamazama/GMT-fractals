@@ -33,7 +33,8 @@ export interface SunShapeDefaults {
     softness: number;
 }
 
-/** Each shape's defaults, applied when a light becomes that shape. */
+/** Each shape's defaults, applied when a light becomes that shape. A Moon is lit by the first Sun
+ *  (`phaseAuto`); its manual phase starts full. */
 export const SUN_SHAPES: Record<SunShape, SunShapeDefaults> = {
     Sun:     { size: 0.5358, aspect: 1, roll: 0, softness: 0 },          // the real sun
     Moon:    { size: 0.52, aspect: 1, roll: 0, softness: 0 },
@@ -44,7 +45,12 @@ export const SUN_SHAPES: Record<SunShape, SunShapeDefaults> = {
 
 export const SUN_SHAPE_ORDER: SunShape[] = ['Sun', 'Moon', 'Softbox', 'Strip', 'Ring'];
 
-/** A Moon is dim: this share of the Power it had as a Sun, and the colour it takes. */
+/** A Moon with Auto off and no phase set: full. */
+export const MOON_PHASE_DEFAULT = 0.5;
+
+/** A Moon is dim: this share of the Power it had as a Sun, and the colour it takes. The colour
+ *  tints its light and its face (its map, public/textures/moon: NASA's Scientific Visualization
+ *  Studio; LROC: NASA/GSFC/Arizona State University). */
 export const MOON_POWER = 0.05;
 export const MOON_COLOR = '#dde6ff';
 
@@ -155,15 +161,41 @@ export function sunFrame(dir: ArrayLike<number>, up: ArrayLike<number>, roll: nu
 export const lambertPhase = (psi: number) => (Math.sin(psi) + (Math.PI - psi) * Math.cos(psi)) / Math.PI;
 
 /**
- * A Moon's light, from the light the Moon is and what lights it: `light` the unit direction toward
- * what lights it (null = full), `phase` its light relative to full (Lambert's phase law). Lit by
- * `firstSun` (the first Sun of shape Sun: unit direction toward it; null = none, so full).
+ * A Moon's light: `light`, the unit direction toward what lights it (null = full), and `phase`,
+ * the share of its full light it sends (Lambert's phase law: its direct light, its share of the
+ * Sky, the clouds' and the Lit ground's light all follow it). Auto (`phaseAuto`, the default): lit
+ * by `firstSun`, the first Sun light of shape Sun (unit direction toward it; null = none, so full).
+ * Manual: `phase` 0 to 1 across a lunar cycle, 0 new, 0.5 full; the lit side faces right at 0.25
+ * (first quarter) and left at 0.75 (last quarter) as seen with Roll 0, turning with Roll: the light
+ * comes from sin(2 pi p) x the Moon's width axis + cos(2 pi p) x its direction (sunFrame).
  */
-export function moonLightOf(dir: ArrayLike<number>, firstSun: ArrayLike<number> | null): { light: V3 | null; phase: number } {
-    if (!firstSun) return { light: null, phase: 1 };
-    const L: V3 = [firstSun[0], firstSun[1], firstSun[2]];
-    const cosPsi = -(L[0] * dir[0] + L[1] * dir[1] + L[2] * dir[2]);
+export function moonLightOf(moon: { dir: ArrayLike<number>; up: ArrayLike<number>; roll: number },
+    phaseAuto: boolean, phase: number, firstSun: ArrayLike<number> | null): { light: V3 | null; phase: number } {
+    const d = moon.dir;
+    let L: V3;
+    if (phaseAuto) {
+        if (!firstSun) return { light: null, phase: 1 };
+        L = [firstSun[0], firstSun[1], firstSun[2]];
+    } else {
+        const { t } = sunFrame(d, moon.up, moon.roll);
+        const a = 2 * Math.PI * (((phase % 1) + 1) % 1), s = Math.sin(a), c = Math.cos(a);
+        L = [t[0] * s + d[0] * c, t[1] * s + d[1] * c, t[2] * s + d[2] * c];
+    }
+    const cosPsi = -(L[0] * d[0] + L[1] * d[1] + L[2] * d[2]);
     return { light: L, phase: lambertPhase(Math.acos(Math.max(-1, Math.min(1, cosPsi)))) };
+}
+
+/**
+ * How much refraction flattens a Sun's disc at `h` degrees above the Horizon line (in camera only;
+ * its light and the lighting image keep it round): 1 + dR/dh for Bennett's (1982) refraction
+ * R(h) = cot(h + 7.31 / (h + 4.4)) arcminutes, the difference across the disc per its height.
+ * About 0.79 on the line, 0.99 at 10 degrees; clamped at -1 degree.
+ */
+export function refractionSquash(h: number): number {
+    const e = Math.max(-1, Math.min(90, h)), k = e + 4.4;
+    const x = (e + 7.31 / k) * Math.PI / 180;
+    const dRdh = -(Math.PI / 180) * (1 - 7.31 / (k * k)) / (Math.sin(x) ** 2);   // arcmin per degree
+    return Math.min(1, Math.max(0.5, 1 + dRdh / 60));
 }
 
 /** The Sun lights' uniforms (chunks/lighting/sky.ts): per sun its direction, frame, shape, light,
