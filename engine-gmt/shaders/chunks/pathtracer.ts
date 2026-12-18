@@ -608,6 +608,25 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
             else rrSample = qs;
         }
 
+        // ONE environment-light read per bounce: envLight inlines the sky image's bicubic and
+        // the Sky and Sun overlays, and the miss ray and the env-NEE sample both read it. They
+        // never run in the same bounce (a miss ends the path), so each sets the arguments
+        // below and envLight is called once, where the two paths join.
+        // @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
+        vec3  envLDir = currentRd;
+        float envLRough = 0.0, envLScale = 0.0, envLSun = 1.0;
+        bool  envLRead = false;
+        // The env-NEE sample's contribution but for its light, applied after the join.
+        bool  envNEEOpen = false;
+        vec3  envNEEPre = vec3(0.0), envNEEThroughput = vec3(0.0);
+        float envNEENdotL = 0.0, envNEEPdf = 1.0;
+        // Last-bounce skip: bounce-direction selection, the next-bounce trace,
+        // and RR all only matter for the *next* iteration. On the final bounce,
+        // their outputs are written and never read. The fog block is the one
+        // exception — it adds a real radiance contribution along the bounce
+        // ray — so we keep the loop running when fog is enabled.
+        bool lastBounce = bounce + 1 >= maxBounces && uFogDensity < 0.001;
+
         if (!hit) {
 #ifdef PT_AREA_LIGHTS
             // BSDF-side direct light hit: bounce ray landed on a sphere light.
@@ -642,24 +661,387 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
                 break;
             }
 #endif
-            float skyIntensity = (bounce == 0) ? uEnvBackgroundStrength : uEnvStrength;
+            // The miss ray's environment light, read where the paths join (below).
+            envLDir = currentRd;
             // Primary-ray sky gets the camera-blur softening (mip-LOD scaled by
             // DoF aperture, additive on the jittered ray); indirect bounce
             // misses keep a sharp env. Mirrors main.ts — fourth-root curve
             // calibrated to the log aperture slider (supersedes ADR-0072's
             // subtle cap; owner: background blur must be meaningful).
-            float skyBlur = (bounce == 0) ? min(0.85, pow(uDOFStrength, 0.25) * 0.9) : 0.0;
-            // skyIntensity scales the sky only (envLight) — light-sphere overlays
+            envLRough = (bounce == 0) ? min(0.85, pow(uDOFStrength, 0.25) * 0.9) : 0.0;
+            // The intensity scales the sky only (envLight) — light-sphere overlays
             // (sampleMissOver) keep their physical brightness regardless of env strength.
+            envLScale = (bounce == 0) ? uEnvBackgroundStrength : uEnvStrength;
             // Sun lights live in the environment (ADR-0144): a bounce sees them at full
             // strength, whatever Strength is; a camera ray at Visible.
+            envLSun = (bounce == 0) ? uEnvVisible : 1.0;
+            envLRead = true;
+        } else {
+            vec3 p_ray = currentRo + currentRd * d;
+            vec3 p_fractal = p_ray + uCameraPosition + uSceneOffsetLow + uSceneOffsetHigh;
+            vec3 albedo, n, emission;
+            float roughness;
+            getSurfaceMaterial(p_ray, p_fractal, result, d, albedo, n, emission, roughness, bounce == 0);
+
+            // AO removed from PT path: it's a screen-space approximation of multi-
+            // bounce GI, which the bounce loop computes for real. Keeping it would
+            // double-shade corners. Saves ~5 DE_Dist taps per primary pixel.
+            float ao = 1.0;
+
+            if (bounce == 0 && uRim > 0.01) {
+                float NdotV_rim = max(0.0, dot(n, -currentRd));
+                float rimFactor = pow(1.0 - NdotV_rim, uRimExponent) * uRim;
+                emission += uRimColor * rimFactor;
+            }
+
+            roughness = max(roughness, 0.04);  // Minimum roughness — prevents NaN in GGX distribution denominator
+            // Roughness regularization (Kaplanyan & Dachsbacher 2013, Cycles "Filter
+            // Glossy"). Widen the GGX lobe progressively on indirect bounces so
+            // sharp-specular caustic-style paths NEE can never catch don't dominate
+            // variance. Bounce 0 unaffected; bounce N gets +0.1*N floor.
+            roughness = max(roughness, 0.1 * float(bounce));
+            float emissionMult = (bounce == 0) ? 1.0 : uPTEmissionMult;
+            radiance += (emission * ao * emissionMult) * throughput;
+
+            // --- Shared state for NEE and bounce selection ---
+            vec3 viewDir = -currentRd;
+            float NdotV = max(0.001, dot(n, viewDir));
+            vec3 F0 = mix(vec3(0.04) * uSpecular, albedo, uReflection);  // 0.04 = standard dielectric F0 (4% reflectance at normal incidence)
+            vec3 msComp, specAlbedo;
+            ggxLobeEnergy(F0, NdotV, roughness, msComp, specAlbedo);
+            vec3 diffuseLayer = (vec3(1.0) - specAlbedo) * (1.0 - uReflection);   // what the coat leaves the base
+
+            // GGX alpha. The BRDF's masking is exact Smith G2 = G1(V)·G1(L)
+            // (sampleGGXVNDFG1): the same BRDF the bounce sampler's weight assumes.
+            float a_ggx = roughness * roughness;
+
+            // probSpec hoisted above NEE so MIS reads the same mixture density that
+            // the bounce-direction sampler uses below: the two lobes' albedos (the
+            // coat's specAlbedo, and the base's share of what it leaves).
+            vec3 weightSpec = specAlbedo;
+            vec3 weightDiff = diffuseLayer * albedo * uDiffuse;
+            float lumSpec = luminance(weightSpec);
+            float lumDiff = luminance(weightDiff);
+            float probSpec = lumSpec / max(0.0001, lumSpec + lumDiff);
+            float smoothness = 1.0 - roughness;
+            probSpec = mix(probSpec, 1.0, smoothness * 0.4);
+            probSpec = clamp(probSpec, 0.05, 0.95);
+
+            // --- NEXT EVENT ESTIMATION ---
+            // activeCount + activeIndices hoisted to function scope (above this
+            // for-loop). Loop-invariant so we don't rebuild per bounce. PT_VOLUMETRIC
+            // and the next-iter BSDF-MIS branch share the same arrays.
+
+            // Bias epsilon — hoisted so PT_ENV_NEE can reuse it
+            // Use camera-to-point distance for pixel footprint (not bounce travel distance).
+            // Bounce rays that hit nearby geometry have small d, which would collapse the bias
+            // and cause self-intersection on the next bounce. p_ray is in camera-local space,
+            // so length(p_ray) gives the true camera distance for correct pixel footprint scaling.
+            float cameraDist = length(p_ray);
+            float distFromFractalOrigin = length(p_fractal);
+            float floatLimitNEE = max(1.0e-20, distFromFractalOrigin * PRECISION_RATIO_HIGH);
+            // The threshold the primary march resolved this surface at (trace.ts
+            // finalEps; pbr.ts surfEps is its Direct twin). uPixelThreshold is part
+            // of it: without that factor the shadow ray's hit threshold is
+            // 1/uPixelThreshold times coarser than the surface it leaves, and it
+            // self-shadows on that surface's own resolved detail.
+            // uPTShadowTolerance (default 1) is the ratio to that threshold. It
+            // scales the whole epsilon — shadow and env-visibility thresholds and
+            // the shadow / env / bounce origin offsets — as the pre-fix ratio did.
+            // (Migration v8 pinned old path-traced scenes to that ratio until
+            // 2026-12-17; now every scene loads matched, at 1.)
+            bool orthoNEE = uCamType > 0.5 && uCamType < 1.5;
+            float epsPerDistNEE = uPixelSizeBase * (uPixelThreshold / (uDetail / uInternalScale)) * uPTShadowTolerance;
+            float visualLimitNEE = orthoNEE ? epsPerDistNEE : epsPerDistNEE * cameraDist;
+            float biasEps = max(floatLimitNEE, visualLimitNEE);
+
+            // Zoom-aware shadow-march precision (@see shadows.ts + docs/adr/0093):
+            // biasEps doubles as the shadow ray's surface eps; epsRateNEE is the
+            // footprint growth per world unit of camera distance, projected per-ray
+            // via dot(shadowDir, viewDirNEE). d/dt |p + rd·t| at t=0 IS that dot,
+            // so this stays correct for bounce rays too.
+            float epsRateNEE = orthoNEE ? 0.0 : epsPerDistNEE;
+            vec3 viewDirNEE = p_ray / max(cameraDist, 1.0e-12);
+
+            if (activeCount > 0) {
+                int pick = clamp(int(pickSample.x * float(activeCount)), 0, activeCount - 1);
+
+                // PT_NEE_ALL_LIGHTS: evaluate every active light per bounce (a loop).
+                // Default: sample one random light with PDF compensation (unbiased,
+                // faster) — a plain block, so the compiler has no loop to unroll.
+                #ifdef PT_NEE_ALL_LIGHTS
+                for (int nee_i = 0; nee_i < MAX_LIGHTS; nee_i++) {
+                    if (nee_i >= activeCount) break;
+                    int lightIdx = ptActiveLight(nee_i);
+                #else
+                {
+                    int lightIdx = ptActiveLight(pick);
+                #endif
+
+                    bool isDirectional = uLightType[lightIdx] > 0.5 && uLightType[lightIdx] < 1.5;
+                    // Footprint-relative bias (the old additive uShadowBias was
+                    // absolute — kills shadows at high zoom). Same ×500 mapping as pbr.ts.
+                    vec3 shadowRo = p_ray + n * (biasEps * (2.0 + uShadowBias * 500.0));
+
+                    vec3 lVec;
+                    float distToLight;
+                    #ifdef PT_AREA_LIGHTS
+                    // Sphere area light NEE: sample a direction uniformly inside the
+                    // cone the sphere subtends and aim the shadow ray at the point
+                    // where it meets the sphere. pdfSphereDir is the per-direction
+                    // PDF in solid-angle measure, already divided by light-selection
+                    // probability — the MIS pdf_light estimator.
+                    //
+                    // The radiance that makes the unoccluded total equal the light's
+                    // power under its own Falloff / Range is power·att / solidAngle,
+                    // and it cancels against 1/pdf. So the contribution below IS the
+                    // Point-light term, aimed at a point on the sphere: one distance
+                    // law for both light types and both render modes.
+                    //
+                    // Until 2026-10-13 this sampled the sphere's SURFACE and divided
+                    // the power by its area. Only the area cancelled against that pdf;
+                    // its d²/|cos| did not, so a built-in inverse-square was applied
+                    // on top of the light's own falloff — in the path tracer only.
+                    // @see docs/adr/0138-sphere-lights-follow-the-lights-falloff.md
+                    bool isSphere = uLightType[lightIdx] > 1.5 && uLightType[lightIdx] < 2.5;
+                    float pdfSphereDir = 0.0;
+                    float sphereCenterDist = 0.0;
+                    if (isSphere) {
+                        vec2 areaNoise = sphereSample;
+                        // When PT_NEE_ALL_LIGHTS, every light is evaluated so there's
+                        // no selection-probability divisor — pass 1.
+                        int pdfSel;
+                        #ifdef PT_NEE_ALL_LIGHTS
+                            pdfSel = 1;
+                        #else
+                            pdfSel = activeCount;
+                        #endif
+                        vec3 toCenter = uLightPos[lightIdx] - p_ray;
+                        sphereCenterDist = max(1.0e-5, length(toCenter));
+                        float lr = sphereLightApparentRadius(lightIdx, sphereCenterDist);
+                        float coneExtent = sphereLightConeExtent(sphereCenterDist, lr);
+                        // 1 - cos(theta), uniform in [0, coneExtent] = uniform in solid angle.
+                        // sin² from the product form: stable where 1 - cos² is not.
+                        float oneMinusCos = areaNoise.x * coneExtent;
+                        float cosT = 1.0 - oneMinusCos;
+                        float sin2T = oneMinusCos * (2.0 - oneMinusCos);
+                        float sinT = sqrt(max(0.0, sin2T));
+                        float phi = TAU * areaNoise.y;
+                        vec3 coneAxis = toCenter / sphereCenterDist;
+                        vec3 coneT, coneB;
+                        buildTangentBasis(coneAxis, coneT, coneB);
+                        vec3 coneDir = coneT * (cos(phi) * sinT) + coneB * (sin(phi) * sinT) + coneAxis * cosT;
+                        // Where that direction meets the near side of the sphere.
+                        float halfChord = sqrt(max(0.0, lr * lr - sphereCenterDist * sphereCenterDist * sin2T));
+                        distToLight = max(1.0e-5, sphereCenterDist * cosT - halfChord);
+                        lVec = coneDir * distToLight;
+                        pdfSphereDir = 1.0 / (max(1.0e-12, TAU * coneExtent) * float(pdfSel));
+                    } else
+                    #endif
+                    if (isDirectional) {
+                        lVec = uLightDir[lightIdx]; // Already "toward light" from uniform manager
+                        distToLight = DIR_LIGHT_DIST;
+                    } else {
+                        lVec = uLightPos[lightIdx] - p_ray;
+                        distToLight = length(lVec);
+                    }
+
+                    vec3 lDir = isDirectional ? normalize(lVec) : lVec / max(1.0e-5, distToLight);
+
+                    float shadow = 1.0;
+                    if (uShadows > 0.5 && uLightShadows[lightIdx] > 0.5) {
+                        ${shadowLogic}
+                        shadow = mix(1.0, shadow, uShadowIntensity);
+                    }
+
+                    if (shadow > 0.01) {
+                        vec3 h = normalize(lDir + viewDir);
+                        float ndotl = max(0.0, dot(n, lDir));
+                        float hdotv = max(0.0, dot(h, viewDir));
+                        float ndoth = max(0.0, dot(n, h));
+
+                        // Branchless attenuation (see pbr.ts LOOP_OPEN). A sphere falls
+                        // off from its CENTRE, as it does in Direct mode, not from
+                        // whichever surface point this sample landed on.
+                        float attDist = distToLight;
+                        #ifdef PT_AREA_LIGHTS
+                        if (isSphere) attDist = sphereCenterDist;
+                        #endif
+                        float att = 1.0;
+                        if (!isDirectional && (uLightFalloff[lightIdx] + uLightFalloffType[lightIdx]) > 0.001) {
+                            float d2_att = attDist * attDist;
+                            att = 1.0 / (1.0 + uLightFalloff[lightIdx] * d2_att + uLightFalloffType[lightIdx] * attDist);
+                        }
+
+                        vec3 F_nee = fresnelSchlick(hdotv, F0);
+
+                        // GGX Cook-Torrance specular (Schlick-GGX geometry, matches pbr.ts)
+                        float ndotl_s = max(0.001, ndotl);
+                        float a2_nee = a_ggx * a_ggx;
+                        float denom_nee = ndoth * ndoth * (a2_nee - 1.0) + 1.0;
+                        float D_nee = a2_nee / (PI * denom_nee * denom_nee + GGX_EPSILON);
+                        float G1V_nee = sampleGGXVNDFG1(NdotV, a_ggx);
+                        float G1L_nee = sampleGGXVNDFG1(ndotl_s, a_ggx);
+                        float G_nee = G1V_nee * G1L_nee;
+                        vec3 spec = (D_nee * F_nee * G_nee) / max(0.001, 4.0 * NdotV * ndotl_s) * msComp;
+
+                        vec3 kD_nee = diffuseLayer;
+
+                        // Compensation factor = 1 / light-selection PDF: one of N picked
+                        // uniformly → activeCount; PT_NEE_ALL_LIGHTS evaluates every
+                        // light → 1. Sphere lights take the same factor: their
+                        // radiance / pdfSphereDir has already cancelled to the
+                        // Point-light term (see the NEE comment above).
+                        float pdf;
+                        #ifdef PT_NEE_ALL_LIGHTS
+                            pdf = 1.0;
+                        #else
+                            pdf = float(activeCount);
+                        #endif
+
+                        vec3 lightFlux = uLightColor[lightIdx] * uLightIntensity[lightIdx];
+                        vec3 directContrib = (kD_nee * albedo * uDiffuse / PI + spec) * lightFlux * ndotl * shadow * att * ao * pdf;
+
+                        // For delta lights (point/directional), pdf_light is a delta
+                        // and pdf_bsdf is bounded → w_nee = 1, no weighting needed.
+                        // Sphere lights have finite densities on both sides.
+                        float w_nee = 1.0;
+                        #ifdef PT_AREA_LIGHTS
+                        if (isSphere) {
+                            float pdf_bsdf_nee = pdfBSDF(n, viewDir, lDir, roughness, probSpec);
+                            w_nee = misPower2(pdfSphereDir, pdf_bsdf_nee);
+                        }
+                        #endif
+
+                        radiance += clampByLuminance(w_nee * directContrib * throughput);
+                    }
+                }
+            } // End NEE
+
+            // --- ENVIRONMENT NEE WITH MIS ---
+            // Sample env as a direct light using the env PDF (uniform sphere, or
+            // luminance-CDF under PT_ENV_MIS_IS); paired with the BSDF-side env
+            // hit at the next iter's !hit branch via balance heuristic. Glossy /
+            // mirror surfaces get a full BSDF * Le * NdotL / pdf_env contribution
+            // per bounce, not the diffuse-only Lambertian we had before MIS.
+            #ifdef PT_ENV_MIS
+            // Sun lights are in the environment (ADR-0144), so it lights the scene with Environment
+            // Light at 0 too.
+            if (uEnvStrength > 0.001 || uEnvSunsOn > 0.5) {
+                vec2 envSeed = envSample;
+                float pdf_env_nee;
+                vec3 envDir = sampleEnvDirection(envSeed, pdf_env_nee);
+                float envNdotL = max(0.0, dot(n, envDir));
+                if (envNdotL > 0.001 && pdf_env_nee > 1.0e-10) {
+                    vec3 envOrigin = p_ray + n * (biasEps * 2.0);
+                    // Cheap geometry-only visibility (was a full tracePTBounce that
+                    // discarded its color/glow/volumetric work). Env is added only
+                    // when nothing intercepts: no geometry AND no sphere light.
+                    bool envBlocked = !envVisibility(envOrigin, envDir, biasEps, epsRateNEE * dot(envDir, viewDirNEE));
+                    #ifdef PT_AREA_LIGHTS
+                        // A sphere light across the env ray suppresses the env
+                        // contribution — its emission is delivered by the light-NEE
+                        // block / BSDF-side hit, not double-counted here.
+                        if (!envBlocked) {
+                            int envLightIdx;
+                            if (intersectAreaLight(envOrigin, envDir, MAX_DIST, envLightIdx) > 0.0) envBlocked = true;
+                        }
+                    #endif
+                    if (!envBlocked) {
+                        // Full BSDF eval at envDir (matches the bounce-direction
+                        // sampler's mixture: VNDF specular + Lambert diffuse).
+                        vec3 hEnv = normalize(envDir + viewDir);
+                        float ndoth_e = max(0.0, dot(n, hEnv));
+                        float hdotv_e = max(0.0, dot(hEnv, viewDir));
+                        vec3  F_env = fresnelSchlick(hdotv_e, F0);
+
+                        float a2_e = a_ggx * a_ggx;
+                        float denom_e = ndoth_e * ndoth_e * (a2_e - 1.0) + 1.0;
+                        float D_env = a2_e / (PI * denom_e * denom_e + GGX_EPSILON);
+                        float G1V_e = sampleGGXVNDFG1(NdotV, a_ggx);
+                        float G1L_e = sampleGGXVNDFG1(envNdotL, a_ggx);
+                        vec3  spec_env = (D_env * F_env * G1V_e * G1L_e) / max(0.001, 4.0 * NdotV * envNdotL) * msComp;
+
+                        vec3 kD_env = diffuseLayer;
+
+                        vec3 brdf_eval = kD_env * albedo * uDiffuse / PI + spec_env;
+
+                        // MIS power-heuristic: pdf_env vs pdf_bsdf at envDir.
+                        float pdf_bsdf_nee = pdfBSDF(n, viewDir, envDir, roughness, probSpec);
+                        float w_nee = misPower2(pdf_env_nee, pdf_bsdf_nee);
+
+                        // The light: the same sharp sky the BSDF-side !hit branch reads, as
+                        // both MIS halves must estimate one integrand. (Until 2026-12-17 this
+                        // read a CDF-resolution mip, which blurred the sun's shadows to a CDF
+                        // cell and, under the sRGB / inverse-ACES sky profiles, darkened the
+                        // light — the profile is not linear. The CDF cells now hold area
+                        // averages, so the sharp Le cannot outrun the pdf.) It is read where
+                        // the paths join (below), and the contribution added there.
+                        envLDir = envDir; envLRough = 0.0; envLScale = uEnvStrength; envLSun = 1.0;
+                        envLRead = true;
+                        envNEEOpen = true;
+                        envNEEPre = w_nee * brdf_eval;
+                        envNEENdotL = envNdotL;
+                        envNEEPdf = pdf_env_nee;
+                        envNEEThroughput = throughput;
+                    }
+                }
+            }
+            #endif
+
+            // The next bounce's direction: not on the last bounce (lastBounce, above).
+            if (!lastBounce) {
+                // --- BOUNCE DIRECTION SELECTION ---
+                // probSpec, weightSpec, weightDiff hoisted above NEE (see header of this
+                // bounce iteration). Reused here for direction sampling.
+                // Lobe choice must be uniform for the 1/probSpec weights below to hold.
+                // (Until 2026-12 it was fract(x * 1.618): the specular lobe came up 1.24x
+                // as often as its weight assumed, the diffuse one correspondingly less.)
+                float randType = pickSample.y;
+                vec2 dirSeed = dirSample;
+
+                if (randType < probSpec) {
+                    // Bounded VNDF sampling (chunks/vndf.ts). The sample's weight f·cosθl/pdf,
+                    // Fresnel aside, is sampleGGXVNDFWeight: F·G1(L) is the UNBOUNDED cap's
+                    // weight and overstated rough specular by up to ~90% (until 2026-12-17).
+                    vec3 H = sampleGGXVNDF(n, viewDir, roughness, dirSeed);
+                    vec3 newDir = reflect(currentRd, H);
+                    currentRd = newDir;
+                    // Fresnel at the SAMPLED half-vector, as light sampling and the lobe's albedo
+                    // (specAlbedo) take it: then coat + base return exactly what arrives.
+                    throughput *= fresnelSchlick(max(0.0, dot(viewDir, H)), F0) * msComp
+                                * sampleGGXVNDFWeight(n, viewDir, newDir, roughness) / probSpec;
+                    // Below-horizon fallback: rare, but VNDF can still produce L below
+                    // the surface for very rough surfaces + grazing views.
+                    if (dot(currentRd, n) < 0.0) currentRd = cosineSampleHemisphere(n, dirSeed);
+                } else {
+                    currentRd = cosineSampleHemisphere(n, dirSeed);
+                    throughput *= weightDiff / (1.0 - probSpec);
+                }
+
+                throughput *= uPTGIStrength;
+                currentRo = p_ray + n * (biasEps * 2.0);
+
+                // Snapshot for BSDF-side MIS at the next iter's light-hit branch.
+                // Cheap unconditional writes — compiler DCEs when the gate is off.
+                n_prev = n;
+                viewDir_prev = viewDir;
+                roughness_prev = roughness;
+                probSpec_prev = probSpec;
+            }
+        }
+
+        // The paths join: this bounce's ONE environment-light read (envLRead, above).
+        vec3 envL = vec3(0.0);
+        if (envLRead) envL = envLight(envLDir, envLRough, envLScale, envLSun);
+
+        if (!hit) {
             // The miss ray's fog radiance is read ONCE: a light sphere's own fog
             // (sampleMissOver) and the backdrop fog below share it, one fogRadiance
             // inline in the bounce loop instead of two.
             // @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
             vec3 missFog = fogRadiance(currentRd);
-            vec3 env = sampleMissOver(envLight(currentRd, skyBlur, skyIntensity, (bounce == 0) ? uEnvVisible : 1.0),
-                                      currentRo, currentRd, skyBlur, missFog);
+            vec3 env = sampleMissOver(envL, currentRo, currentRd, envLRough, missFog);
             if (bounce == 0 && uFogFar < 1000.0) {
                 float fogFactor = smoothstep(uFogNear, uFogFar, uFogFar * 0.95);
                 env = mix(env, missFog, fogFactor * 0.5);
@@ -686,360 +1068,13 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
             }
             break;
         }
+        // The env-NEE sample's contribution, in the order it was always summed.
+        if (envNEEOpen) radiance += clampByLuminance(envNEEPre * envL * envNEENdotL / envNEEPdf * envNEEThroughput);
 
-        vec3 p_ray = currentRo + currentRd * d;
-        vec3 p_fractal = p_ray + uCameraPosition + uSceneOffsetLow + uSceneOffsetHigh;
-        vec3 albedo, n, emission;
-        float roughness;
-        getSurfaceMaterial(p_ray, p_fractal, result, d, albedo, n, emission, roughness, bounce == 0);
-
-        // AO removed from PT path: it's a screen-space approximation of multi-
-        // bounce GI, which the bounce loop computes for real. Keeping it would
-        // double-shade corners. Saves ~5 DE_Dist taps per primary pixel.
-        float ao = 1.0;
-
-        if (bounce == 0 && uRim > 0.01) {
-            float NdotV_rim = max(0.0, dot(n, -currentRd));
-            float rimFactor = pow(1.0 - NdotV_rim, uRimExponent) * uRim;
-            emission += uRimColor * rimFactor;
-        }
-
-        roughness = max(roughness, 0.04);  // Minimum roughness — prevents NaN in GGX distribution denominator
-        // Roughness regularization (Kaplanyan & Dachsbacher 2013, Cycles "Filter
-        // Glossy"). Widen the GGX lobe progressively on indirect bounces so
-        // sharp-specular caustic-style paths NEE can never catch don't dominate
-        // variance. Bounce 0 unaffected; bounce N gets +0.1*N floor.
-        roughness = max(roughness, 0.1 * float(bounce));
-        float emissionMult = (bounce == 0) ? 1.0 : uPTEmissionMult;
-        radiance += (emission * ao * emissionMult) * throughput;
-
-        // --- Shared state for NEE and bounce selection ---
-        vec3 viewDir = -currentRd;
-        float NdotV = max(0.001, dot(n, viewDir));
-        vec3 F0 = mix(vec3(0.04) * uSpecular, albedo, uReflection);  // 0.04 = standard dielectric F0 (4% reflectance at normal incidence)
-        vec3 msComp, specAlbedo;
-        ggxLobeEnergy(F0, NdotV, roughness, msComp, specAlbedo);
-        vec3 diffuseLayer = (vec3(1.0) - specAlbedo) * (1.0 - uReflection);   // what the coat leaves the base
-
-        // GGX alpha. The BRDF's masking is exact Smith G2 = G1(V)·G1(L)
-        // (sampleGGXVNDFG1): the same BRDF the bounce sampler's weight assumes.
-        float a_ggx = roughness * roughness;
-
-        // probSpec hoisted above NEE so MIS reads the same mixture density that
-        // the bounce-direction sampler uses below: the two lobes' albedos (the
-        // coat's specAlbedo, and the base's share of what it leaves).
-        vec3 weightSpec = specAlbedo;
-        vec3 weightDiff = diffuseLayer * albedo * uDiffuse;
-        float lumSpec = luminance(weightSpec);
-        float lumDiff = luminance(weightDiff);
-        float probSpec = lumSpec / max(0.0001, lumSpec + lumDiff);
-        float smoothness = 1.0 - roughness;
-        probSpec = mix(probSpec, 1.0, smoothness * 0.4);
-        probSpec = clamp(probSpec, 0.05, 0.95);
-
-        // --- NEXT EVENT ESTIMATION ---
-        // activeCount + activeIndices hoisted to function scope (above this
-        // for-loop). Loop-invariant so we don't rebuild per bounce. PT_VOLUMETRIC
-        // and the next-iter BSDF-MIS branch share the same arrays.
-
-        // Bias epsilon — hoisted so PT_ENV_NEE can reuse it
-        // Use camera-to-point distance for pixel footprint (not bounce travel distance).
-        // Bounce rays that hit nearby geometry have small d, which would collapse the bias
-        // and cause self-intersection on the next bounce. p_ray is in camera-local space,
-        // so length(p_ray) gives the true camera distance for correct pixel footprint scaling.
-        float cameraDist = length(p_ray);
-        float distFromFractalOrigin = length(p_fractal);
-        float floatLimitNEE = max(1.0e-20, distFromFractalOrigin * PRECISION_RATIO_HIGH);
-        // The threshold the primary march resolved this surface at (trace.ts
-        // finalEps; pbr.ts surfEps is its Direct twin). uPixelThreshold is part
-        // of it: without that factor the shadow ray's hit threshold is
-        // 1/uPixelThreshold times coarser than the surface it leaves, and it
-        // self-shadows on that surface's own resolved detail.
-        // uPTShadowTolerance (default 1) is the ratio to that threshold. It
-        // scales the whole epsilon — shadow and env-visibility thresholds and
-        // the shadow / env / bounce origin offsets — as the pre-fix ratio did.
-        // (Migration v8 pinned old path-traced scenes to that ratio until
-        // 2026-12-17; now every scene loads matched, at 1.)
-        bool orthoNEE = uCamType > 0.5 && uCamType < 1.5;
-        float epsPerDistNEE = uPixelSizeBase * (uPixelThreshold / (uDetail / uInternalScale)) * uPTShadowTolerance;
-        float visualLimitNEE = orthoNEE ? epsPerDistNEE : epsPerDistNEE * cameraDist;
-        float biasEps = max(floatLimitNEE, visualLimitNEE);
-
-        // Zoom-aware shadow-march precision (@see shadows.ts + docs/adr/0093):
-        // biasEps doubles as the shadow ray's surface eps; epsRateNEE is the
-        // footprint growth per world unit of camera distance, projected per-ray
-        // via dot(shadowDir, viewDirNEE). d/dt |p + rd·t| at t=0 IS that dot,
-        // so this stays correct for bounce rays too.
-        float epsRateNEE = orthoNEE ? 0.0 : epsPerDistNEE;
-        vec3 viewDirNEE = p_ray / max(cameraDist, 1.0e-12);
-
-        if (activeCount > 0) {
-            int pick = clamp(int(pickSample.x * float(activeCount)), 0, activeCount - 1);
-
-            // PT_NEE_ALL_LIGHTS: evaluate every active light per bounce (a loop).
-            // Default: sample one random light with PDF compensation (unbiased,
-            // faster) — a plain block, so the compiler has no loop to unroll.
-            #ifdef PT_NEE_ALL_LIGHTS
-            for (int nee_i = 0; nee_i < MAX_LIGHTS; nee_i++) {
-                if (nee_i >= activeCount) break;
-                int lightIdx = ptActiveLight(nee_i);
-            #else
-            {
-                int lightIdx = ptActiveLight(pick);
-            #endif
-
-                bool isDirectional = uLightType[lightIdx] > 0.5 && uLightType[lightIdx] < 1.5;
-                // Footprint-relative bias (the old additive uShadowBias was
-                // absolute — kills shadows at high zoom). Same ×500 mapping as pbr.ts.
-                vec3 shadowRo = p_ray + n * (biasEps * (2.0 + uShadowBias * 500.0));
-
-                vec3 lVec;
-                float distToLight;
-                #ifdef PT_AREA_LIGHTS
-                // Sphere area light NEE: sample a direction uniformly inside the
-                // cone the sphere subtends and aim the shadow ray at the point
-                // where it meets the sphere. pdfSphereDir is the per-direction
-                // PDF in solid-angle measure, already divided by light-selection
-                // probability — the MIS pdf_light estimator.
-                //
-                // The radiance that makes the unoccluded total equal the light's
-                // power under its own Falloff / Range is power·att / solidAngle,
-                // and it cancels against 1/pdf. So the contribution below IS the
-                // Point-light term, aimed at a point on the sphere: one distance
-                // law for both light types and both render modes.
-                //
-                // Until 2026-10-13 this sampled the sphere's SURFACE and divided
-                // the power by its area. Only the area cancelled against that pdf;
-                // its d²/|cos| did not, so a built-in inverse-square was applied
-                // on top of the light's own falloff — in the path tracer only.
-                // @see docs/adr/0138-sphere-lights-follow-the-lights-falloff.md
-                bool isSphere = uLightType[lightIdx] > 1.5 && uLightType[lightIdx] < 2.5;
-                float pdfSphereDir = 0.0;
-                float sphereCenterDist = 0.0;
-                if (isSphere) {
-                    vec2 areaNoise = sphereSample;
-                    // When PT_NEE_ALL_LIGHTS, every light is evaluated so there's
-                    // no selection-probability divisor — pass 1.
-                    int pdfSel;
-                    #ifdef PT_NEE_ALL_LIGHTS
-                        pdfSel = 1;
-                    #else
-                        pdfSel = activeCount;
-                    #endif
-                    vec3 toCenter = uLightPos[lightIdx] - p_ray;
-                    sphereCenterDist = max(1.0e-5, length(toCenter));
-                    float lr = sphereLightApparentRadius(lightIdx, sphereCenterDist);
-                    float coneExtent = sphereLightConeExtent(sphereCenterDist, lr);
-                    // 1 - cos(theta), uniform in [0, coneExtent] = uniform in solid angle.
-                    // sin² from the product form: stable where 1 - cos² is not.
-                    float oneMinusCos = areaNoise.x * coneExtent;
-                    float cosT = 1.0 - oneMinusCos;
-                    float sin2T = oneMinusCos * (2.0 - oneMinusCos);
-                    float sinT = sqrt(max(0.0, sin2T));
-                    float phi = TAU * areaNoise.y;
-                    vec3 coneAxis = toCenter / sphereCenterDist;
-                    vec3 coneT, coneB;
-                    buildTangentBasis(coneAxis, coneT, coneB);
-                    vec3 coneDir = coneT * (cos(phi) * sinT) + coneB * (sin(phi) * sinT) + coneAxis * cosT;
-                    // Where that direction meets the near side of the sphere.
-                    float halfChord = sqrt(max(0.0, lr * lr - sphereCenterDist * sphereCenterDist * sin2T));
-                    distToLight = max(1.0e-5, sphereCenterDist * cosT - halfChord);
-                    lVec = coneDir * distToLight;
-                    pdfSphereDir = 1.0 / (max(1.0e-12, TAU * coneExtent) * float(pdfSel));
-                } else
-                #endif
-                if (isDirectional) {
-                    lVec = uLightDir[lightIdx]; // Already "toward light" from uniform manager
-                    distToLight = DIR_LIGHT_DIST;
-                } else {
-                    lVec = uLightPos[lightIdx] - p_ray;
-                    distToLight = length(lVec);
-                }
-
-                vec3 lDir = isDirectional ? normalize(lVec) : lVec / max(1.0e-5, distToLight);
-
-                float shadow = 1.0;
-                if (uShadows > 0.5 && uLightShadows[lightIdx] > 0.5) {
-                    ${shadowLogic}
-                    shadow = mix(1.0, shadow, uShadowIntensity);
-                }
-
-                if (shadow > 0.01) {
-                    vec3 h = normalize(lDir + viewDir);
-                    float ndotl = max(0.0, dot(n, lDir));
-                    float hdotv = max(0.0, dot(h, viewDir));
-                    float ndoth = max(0.0, dot(n, h));
-
-                    // Branchless attenuation (see pbr.ts LOOP_OPEN). A sphere falls
-                    // off from its CENTRE, as it does in Direct mode, not from
-                    // whichever surface point this sample landed on.
-                    float attDist = distToLight;
-                    #ifdef PT_AREA_LIGHTS
-                    if (isSphere) attDist = sphereCenterDist;
-                    #endif
-                    float att = 1.0;
-                    if (!isDirectional && (uLightFalloff[lightIdx] + uLightFalloffType[lightIdx]) > 0.001) {
-                        float d2_att = attDist * attDist;
-                        att = 1.0 / (1.0 + uLightFalloff[lightIdx] * d2_att + uLightFalloffType[lightIdx] * attDist);
-                    }
-
-                    vec3 F_nee = fresnelSchlick(hdotv, F0);
-
-                    // GGX Cook-Torrance specular (Schlick-GGX geometry, matches pbr.ts)
-                    float ndotl_s = max(0.001, ndotl);
-                    float a2_nee = a_ggx * a_ggx;
-                    float denom_nee = ndoth * ndoth * (a2_nee - 1.0) + 1.0;
-                    float D_nee = a2_nee / (PI * denom_nee * denom_nee + GGX_EPSILON);
-                    float G1V_nee = sampleGGXVNDFG1(NdotV, a_ggx);
-                    float G1L_nee = sampleGGXVNDFG1(ndotl_s, a_ggx);
-                    float G_nee = G1V_nee * G1L_nee;
-                    vec3 spec = (D_nee * F_nee * G_nee) / max(0.001, 4.0 * NdotV * ndotl_s) * msComp;
-
-                    vec3 kD_nee = diffuseLayer;
-
-                    // Compensation factor = 1 / light-selection PDF: one of N picked
-                    // uniformly → activeCount; PT_NEE_ALL_LIGHTS evaluates every
-                    // light → 1. Sphere lights take the same factor: their
-                    // radiance / pdfSphereDir has already cancelled to the
-                    // Point-light term (see the NEE comment above).
-                    float pdf;
-                    #ifdef PT_NEE_ALL_LIGHTS
-                        pdf = 1.0;
-                    #else
-                        pdf = float(activeCount);
-                    #endif
-
-                    vec3 lightFlux = uLightColor[lightIdx] * uLightIntensity[lightIdx];
-                    vec3 directContrib = (kD_nee * albedo * uDiffuse / PI + spec) * lightFlux * ndotl * shadow * att * ao * pdf;
-
-                    // For delta lights (point/directional), pdf_light is a delta
-                    // and pdf_bsdf is bounded → w_nee = 1, no weighting needed.
-                    // Sphere lights have finite densities on both sides.
-                    float w_nee = 1.0;
-                    #ifdef PT_AREA_LIGHTS
-                    if (isSphere) {
-                        float pdf_bsdf_nee = pdfBSDF(n, viewDir, lDir, roughness, probSpec);
-                        w_nee = misPower2(pdfSphereDir, pdf_bsdf_nee);
-                    }
-                    #endif
-
-                    radiance += clampByLuminance(w_nee * directContrib * throughput);
-                }
-            }
-        } // End NEE
-
-        // --- ENVIRONMENT NEE WITH MIS ---
-        // Sample env as a direct light using the env PDF (uniform sphere, or
-        // luminance-CDF under PT_ENV_MIS_IS); paired with the BSDF-side env
-        // hit at the next iter's !hit branch via balance heuristic. Glossy /
-        // mirror surfaces get a full BSDF * Le * NdotL / pdf_env contribution
-        // per bounce, not the diffuse-only Lambertian we had before MIS.
-        #ifdef PT_ENV_MIS
-        // Sun lights are in the environment (ADR-0144), so it lights the scene with Environment
-        // Light at 0 too.
-        if (uEnvStrength > 0.001 || uEnvSunsOn > 0.5) {
-            vec2 envSeed = envSample;
-            float pdf_env_nee;
-            vec3 envDir = sampleEnvDirection(envSeed, pdf_env_nee);
-            float envNdotL = max(0.0, dot(n, envDir));
-            if (envNdotL > 0.001 && pdf_env_nee > 1.0e-10) {
-                vec3 envOrigin = p_ray + n * (biasEps * 2.0);
-                // Cheap geometry-only visibility (was a full tracePTBounce that
-                // discarded its color/glow/volumetric work). Env is added only
-                // when nothing intercepts: no geometry AND no sphere light.
-                bool envBlocked = !envVisibility(envOrigin, envDir, biasEps, epsRateNEE * dot(envDir, viewDirNEE));
-                #ifdef PT_AREA_LIGHTS
-                    // A sphere light across the env ray suppresses the env
-                    // contribution — its emission is delivered by the light-NEE
-                    // block / BSDF-side hit, not double-counted here.
-                    if (!envBlocked) {
-                        int envLightIdx;
-                        if (intersectAreaLight(envOrigin, envDir, MAX_DIST, envLightIdx) > 0.0) envBlocked = true;
-                    }
-                #endif
-                if (!envBlocked) {
-                    // Full BSDF eval at envDir (matches the bounce-direction
-                    // sampler's mixture: VNDF specular + Lambert diffuse).
-                    vec3 hEnv = normalize(envDir + viewDir);
-                    float ndoth_e = max(0.0, dot(n, hEnv));
-                    float hdotv_e = max(0.0, dot(hEnv, viewDir));
-                    vec3  F_env = fresnelSchlick(hdotv_e, F0);
-
-                    float a2_e = a_ggx * a_ggx;
-                    float denom_e = ndoth_e * ndoth_e * (a2_e - 1.0) + 1.0;
-                    float D_env = a2_e / (PI * denom_e * denom_e + GGX_EPSILON);
-                    float G1V_e = sampleGGXVNDFG1(NdotV, a_ggx);
-                    float G1L_e = sampleGGXVNDFG1(envNdotL, a_ggx);
-                    vec3  spec_env = (D_env * F_env * G1V_e * G1L_e) / max(0.001, 4.0 * NdotV * envNdotL) * msComp;
-
-                    vec3 kD_env = diffuseLayer;
-
-                    // The same sharp sky the BSDF-side !hit branch reads: both MIS
-                    // halves must estimate one integrand. (Until 2026-12-17 this read
-                    // a CDF-resolution mip, which blurred the sun's shadows to a CDF
-                    // cell and, under the sRGB / inverse-ACES sky profiles, darkened
-                    // the light — the profile is not linear. The CDF cells now hold
-                    // area averages, so the sharp Le cannot outrun the pdf.)
-                    vec3 envColor = envLight(envDir, 0.0, uEnvStrength, 1.0);
-                    vec3 brdf_eval = kD_env * albedo * uDiffuse / PI + spec_env;
-
-                    // MIS power-heuristic: pdf_env vs pdf_bsdf at envDir.
-                    float pdf_bsdf_nee = pdfBSDF(n, viewDir, envDir, roughness, probSpec);
-                    float w_nee = misPower2(pdf_env_nee, pdf_bsdf_nee);
-
-                    radiance += clampByLuminance(w_nee * brdf_eval * envColor * envNdotL / pdf_env_nee * throughput);
-                }
-            }
-        }
-        #endif
-
-        // Last-bounce skip: bounce-direction selection, the next-bounce trace,
-        // and RR all only matter for the *next* iteration. On the final bounce,
-        // their outputs are written and never read. The fog block is the one
-        // exception — it adds a real radiance contribution along the bounce
-        // ray — so we keep the loop running when fog is enabled.
-        if (bounce + 1 >= maxBounces && uFogDensity < 0.001) break;
-
-        // --- BOUNCE DIRECTION SELECTION ---
-        // probSpec, weightSpec, weightDiff hoisted above NEE (see header of this
-        // bounce iteration). Reused here for direction sampling.
-        // Lobe choice must be uniform for the 1/probSpec weights below to hold.
-        // (Until 2026-12 it was fract(x * 1.618): the specular lobe came up 1.24x
-        // as often as its weight assumed, the diffuse one correspondingly less.)
-        float randType = pickSample.y;
-        vec2 dirSeed = dirSample;
-
-        if (randType < probSpec) {
-            // Bounded VNDF sampling (chunks/vndf.ts). The sample's weight f·cosθl/pdf,
-            // Fresnel aside, is sampleGGXVNDFWeight: F·G1(L) is the UNBOUNDED cap's
-            // weight and overstated rough specular by up to ~90% (until 2026-12-17).
-            vec3 H = sampleGGXVNDF(n, viewDir, roughness, dirSeed);
-            vec3 newDir = reflect(currentRd, H);
-            currentRd = newDir;
-            // Fresnel at the SAMPLED half-vector, as light sampling and the lobe's albedo
-            // (specAlbedo) take it: then coat + base return exactly what arrives.
-            throughput *= fresnelSchlick(max(0.0, dot(viewDir, H)), F0) * msComp
-                        * sampleGGXVNDFWeight(n, viewDir, newDir, roughness) / probSpec;
-            // Below-horizon fallback: rare, but VNDF can still produce L below
-            // the surface for very rough surfaces + grazing views.
-            if (dot(currentRd, n) < 0.0) currentRd = cosineSampleHemisphere(n, dirSeed);
-        } else {
-            currentRd = cosineSampleHemisphere(n, dirSeed);
-            throughput *= weightDiff / (1.0 - probSpec);
-        }
-
-        throughput *= uPTGIStrength;
-        currentRo = p_ray + n * (biasEps * 2.0);
+        if (lastBounce) break;
         float bounceVol = 0.0;
         vec3 bounceGlow = vec3(0.0);
         vec3 bounceScatter = vec3(0.0);
-
-        // Snapshot for BSDF-side MIS at the next iter's light-hit branch.
-        // Cheap unconditional writes — compiler DCEs when the gate is off.
-        n_prev = n;
-        viewDir_prev = viewDir;
-        roughness_prev = roughness;
-        probSpec_prev = probSpec;
 
         hit = tracePTBounce(currentRo, currentRd, d, result, bounceGlow, seed + float(bounce), bounceVol, bounceScatter, lightHit);
 
