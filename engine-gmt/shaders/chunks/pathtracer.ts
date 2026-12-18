@@ -20,6 +20,9 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochast
     // remaining compile gate (ptStochasticShadows / mobile) for whether the
     // jitter ALU is compiled in at all.
     const jitterCapable = stochasticShadows && !isMobile;
+    // The bounce's QMC loop draws no number for a decision that is not compiled in.
+    const qmcSkipJitter = jitterCapable ? '' : `
+            if (q == 2) continue;   // no shadow jitter compiled in`;
     const shadowLogic = !jitterCapable ? `
         shadow = GetHardShadow(shadowRo, lDir, distToLight, biasEps, epsRateNEE * dot(lDir, viewDirNEE));
     ` : `
@@ -28,7 +31,7 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochast
         if (uAreaLights > 0.5) {
             // Stochastic jitter (runtime): perturb the ray within the light's
             // disc; softness emerges from accumulating jittered samples.
-            vec2 jitter = qmc2(qmcDim + 2);
+            vec2 jitter = jitterSample;
             vec3 sT, sB;
             buildTangentBasis(lDir, sT, sB);
 
@@ -576,10 +579,34 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
     for (int bounce = 0; bounce < 8; bounce++) {
         if (bounce >= ${loopLimit}) break;
 
-        // This bounce's random decisions each draw from their own QMC dimension
-        // (QMC_PT_PER_BOUNCE lists them); .x picks the light, .y the lobe.
+        // This bounce's random numbers: each decision draws from its own QMC dimension,
+        // qmcDim + the offset QMC_PT_PER_BOUNCE lists, through ONE qmc2 call site. In the
+        // bounce loop each qmc2 inline cost the cold compile about half a second, and there
+        // were five. Every compiled-in decision's number is drawn, read or not: skipping the
+        // unread ones at run time cost 0.2 s of compile and no measurable ms/spp.
+        // uOpaqueZero keeps it a loop. @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
         int qmcDim = QMC_PT_FIRST + bounce * QMC_PT_PER_BOUNCE;
-        vec2 pickSample = qmc2(qmcDim);
+        vec2 pickSample = vec2(0.0);    // +0: .x picks the light, .y the lobe
+        vec2 sphereSample = vec2(0.0);  // +1: the point on a sphere light
+        vec2 jitterSample = vec2(0.0);  // +2: the shadow ray's jitter
+        vec2 envSample = vec2(0.0);     // +3: the env-NEE direction
+        vec2 dirSample = vec2(0.0);     // +4: the bounce direction
+        vec2 rrSample = vec2(0.0);      // +5: Russian roulette (.x)
+        for (int q = 0; q < QMC_PT_PER_BOUNCE + uOpaqueZero; q++) {
+#ifndef PT_AREA_LIGHTS
+            if (q == 1) continue;   // no sphere lights compiled in
+#endif${qmcSkipJitter}
+#ifndef PT_ENV_MIS
+            if (q == 3) continue;   // no env NEE compiled in
+#endif
+            vec2 qs = qmc2(qmcDim + q);
+            if (q == 0) pickSample = qs;
+            else if (q == 1) sphereSample = qs;
+            else if (q == 2) jitterSample = qs;
+            else if (q == 3) envSample = qs;
+            else if (q == 4) dirSample = qs;
+            else rrSample = qs;
+        }
 
         if (!hit) {
 #ifdef PT_AREA_LIGHTS
@@ -784,7 +811,7 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
                 float pdfSphereDir = 0.0;
                 float sphereCenterDist = 0.0;
                 if (isSphere) {
-                    vec2 areaNoise = qmc2(qmcDim + 1);
+                    vec2 areaNoise = sphereSample;
                     // When PT_NEE_ALL_LIGHTS, every light is evaluated so there's
                     // no selection-probability divisor — pass 1.
                     int pdfSel;
@@ -905,7 +932,7 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
         // Sun lights are in the environment (ADR-0144), so it lights the scene with Environment
         // Light at 0 too.
         if (uEnvStrength > 0.001 || uEnvSunsOn > 0.5) {
-            vec2 envSeed = qmc2(qmcDim + 3);
+            vec2 envSeed = envSample;
             float pdf_env_nee;
             vec3 envDir = sampleEnvDirection(envSeed, pdf_env_nee);
             float envNdotL = max(0.0, dot(n, envDir));
@@ -974,7 +1001,7 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
         // (Until 2026-12 it was fract(x * 1.618): the specular lobe came up 1.24x
         // as often as its weight assumed, the diffuse one correspondingly less.)
         float randType = pickSample.y;
-        vec2 dirSeed = qmc2(qmcDim + 4);
+        vec2 dirSeed = dirSample;
 
         if (randType < probSpec) {
             // Bounded VNDF sampling (chunks/vndf.ts). The sample's weight f·cosθl/pdf,
@@ -1027,7 +1054,7 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
         if (bounce >= 1) {
             float maxThroughput = max(throughput.r, max(throughput.g, throughput.b));
             float q = clamp(maxThroughput, 0.05, 1.0);  // 5% floor prevents pathological 1/q boost
-            float rrRand = qmc2(qmcDim + 5).x;
+            float rrRand = rrSample.x;
             if (rrRand > q) break;
             throughput /= q;
         }

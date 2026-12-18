@@ -21,10 +21,11 @@
  * replace it with 0, a #define or a const, and do not "simplify" a loop that uses it back into
  * straight-line calls: either brings back one inline per call, seconds of cold compile per site.
  *
- * Runtime: a loop of four costs a counter and a few selects, at the noise floor of PT ms/spp.
+ * Runtime: a loop of four costs a counter and a few selects, and drawing all of a bounce's random
+ * numbers up front draws some it does not read; both at the noise floor of PT ms/spp.
  *
  * Sites (grep uOpaqueZero; each @sees the ADR): the Layer 3 noise value and bump taps
- * (material_eval.ts getSurfaceMaterial).
+ * (material_eval.ts getSurfaceMaterial); a bounce's QMC samples (pathtracer.ts).
  * @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
  */
 import type { UniformDefinition } from '../../../engine/UniformSchema';
