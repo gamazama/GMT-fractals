@@ -28,6 +28,7 @@ import * as THREE from 'three';
 import type { MB3DHeader, MB3DLight } from './parseMB3D';
 import type { MB3DCameraPose } from './mapCamera';
 import type { LightParams, GradientStop } from '../../types/graphics';
+import { LEGACY_DIRECT_ENV_SCALE } from '../../features/envLevels';
 
 export interface MB3DLightingResult {
   /** [] ⇒ inherit DEFAULT_LIGHTS (standalone / degenerate header). */
@@ -142,7 +143,9 @@ function mapMaterial(h: MB3DHeader): Record<string, unknown> {
     ];
     mat.envSource = 1;                                                // procedural gradient
     mat.envGradientStops = stops;
-    mat.envIntensity = clamp(ambMul * 0.5, 0, 1.5);                   // gentle (keep contrast)
+    // Gentle (keep contrast); tuned in Direct when it lit with a third of Strength, so scaled by
+    // that factor to keep the import's look (envLevels.ts LEGACY_DIRECT_ENV_SCALE).
+    mat.envIntensity = clamp(ambMul * 0.5, 0, 1.5) * LEGACY_DIRECT_ENV_SCALE;
   }
   return mat;
 }

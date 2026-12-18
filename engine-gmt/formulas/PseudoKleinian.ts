@@ -84,7 +84,7 @@ export const PseudoKleinian: FractalDefinition = {
             },
             materials: {
                 diffuse: 1.1, reflection: 0.52, specular: 2, roughness: 0.269,
-                rim: 0.586, rimExponent: 5.9, envIntensity: 2.36, envVisible: 0.4110169,
+                rim: 0.586, rimExponent: 5.9, envIntensity: 0.7788, envVisible: 1.245506,
                 envSource: 1, useEnvMap: false, envRotation: 0,
                 emission: 0, emissionMode: 0, emissionColor: "#ffffff",
                 envGradientStops: [

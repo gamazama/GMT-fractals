@@ -164,7 +164,7 @@ export const Claude: FractalDefinition = {
             },
             materials: {
                 diffuse: 1.15, reflection: 0.12, specular: 1.1, roughness: 0.32,
-                rim: 0.18, rimExponent: 4.5, envIntensity: 0.45, envVisible: 0.4888889,
+                rim: 0.18, rimExponent: 4.5, envIntensity: 0.1485, envVisible: 1.481482,
                 envSource: 1, useEnvMap: false, envRotation: 0,
                 emission: 0, emissionMode: 0, emissionColor: "#ffffff",
                 envGradientStops: [

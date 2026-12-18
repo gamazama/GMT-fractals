@@ -305,7 +305,7 @@ export const MandelMap: FractalDefinition = {
       "roughness": 0.5,
       "rim": 0,
       "rimExponent": 4,
-      "envIntensity": 0.75,
+      "envIntensity": 0.2475,
       "envVisible": 0,
       "envSource": 1,
       "envMapData": null,

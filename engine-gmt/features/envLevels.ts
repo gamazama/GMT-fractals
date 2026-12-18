@@ -20,6 +20,10 @@
  * script that rewrote the built-in scenes (debug/rewrite-env-levels.mts) both call
  * `convertLegacyEnvLevels`, so the two cannot disagree. Pure and node-importable: no three, no DOM.
  *
+ * Direct mode lit with a third of Strength until Stage H (`LEGACY_DIRECT_ENV_SCALE`); it now lights
+ * as path tracing does, so a scene authored in Direct converts with that factor folded in, and the
+ * built-in scenes authored in Direct were rescaled by it (debug/rescale-direct-env.mts).
+ *
  * Pitfall: the black Solid of the "everything off" case is `atmosphere.fogColor`, the one colour
  * that is both the Solid ground and the custom fog colour (ADR-0098). It is used only where it
  * changes nothing else on screen (`blackSolidKeepsTheLook`); elsewhere "off" stays Strength 0,
@@ -30,8 +34,25 @@
 export const envBackdropScale = (strength: number, visible: number): number =>
     (strength > 0 ? strength : 1) * visible;
 
-/** Visible's ceiling for a converted scene (its slider runs 0 to 4; typed values may go past). */
+/** Visible's ceiling for a converted path-traced scene (its slider runs 0 to 4; typed values may go
+ *  past). A scene authored in Direct gets this / LEGACY_DIRECT_ENV_SCALE (envLevelsFromLegacy). */
 export const VISIBLE_CONVERTED_MAX = 100;
+
+/**
+ * Direct mode's old environment-light factor: until Stage H (2026-12-18) its lighting read
+ * Strength x 0.33 (materials.ts MAIN_HEADER, a `#define` from the GMT 0.8.4 import with no reason
+ * recorded), while path tracing read Strength itself. Direct now reads Strength as path tracing does
+ * (the owner's call, "match the PT"), so whatever was authored against Direct's old scale keeps its
+ * look by taking this factor: Strength x 0.33 and Visible / 0.33, the backdrop (Strength x Visible)
+ * unchanged. Readers: the v11 conversion below, debug/rescale-direct-env.mts (the built-in scenes),
+ * the Mandelbulb3D importer (utils/mb3d/mapLighting.ts).
+ */
+export const LEGACY_DIRECT_ENV_SCALE = 0.33;
+
+/** A preset was saved path traced (the lighting slice's renderMode 1, or the legacy top-level
+ *  'PathTracing'); absent means Direct, the param's default. Migration v9 reads it the same way. */
+export const presetIsPathTraced = (p: Record<string, any> | null | undefined): boolean =>
+    p?.features?.lighting?.renderMode === 1 || p?.renderMode === 'PathTracing';
 
 const SOLID = 2;
 
@@ -70,6 +91,8 @@ interface LegacyEnvContext {
     hasSunLight: boolean;
     /** A keyframe track, LFO or modulation rule drives E or B. */
     driven: boolean;
+    /** Saved path traced (`presetIsPathTraced`): its lighting read E itself, not E x 0.33. */
+    pathTraced: boolean;
 }
 
 /**
@@ -94,16 +117,26 @@ export interface ConvertedEnvLevels {
     fogColor?: string;
 }
 
+/** The factor a legacy scene's Env. Light converts with: 1 path traced, 0.33 in Direct. */
+const legacyLightScale = (pathTraced: boolean): number => (pathTraced ? 1 : LEGACY_DIRECT_ENV_SCALE);
+
 /**
- * The mapping (exact: the lighting scale and the backdrop scale before and after are equal):
- * - E > 0:          Strength E, Visible B / E  (backdrop E x B/E = B)
+ * The mapping (exact: the lighting scale and the backdrop scale before and after are equal), with
+ * k the old lighting factor, 1 path traced and LEGACY_DIRECT_ENV_SCALE in Direct:
+ * - E > 0:          Strength E k, Visible B / (E k)  (backdrop E k x B/(E k) = B)
  * - E = 0, B > 0:   Strength 0, Visible B      (the Strength-0 rule: backdrop 1 x B)
  * - E = 0, B = 0:   a black Solid, Strength 1, Visible 1 (lights nothing, shows black) where that is
  *                   exact (blackSolidKeepsTheLook), else Strength 0, Visible 0.
+ * The ceiling is on the old ratio B / E, so Visible's is VISIBLE_CONVERTED_MAX / k: a Direct scene's
+ * backdrop stays exact for exactly the files whose path-traced twin's does (B up to 100 x E).
  */
 export function envLevelsFromLegacy(E: number, B: number, ctx: LegacyEnvContext): ConvertedEnvLevels {
     const e = num(E), b = num(B);
-    if (e > 0) return { envIntensity: e, envVisible: Math.min(VISIBLE_CONVERTED_MAX, round7(b / e)) };
+    const k = legacyLightScale(ctx.pathTraced);
+    if (e > 0) {
+        const strength = k === 1 ? e : round7(e * k);
+        return { envIntensity: strength, envVisible: Math.min(VISIBLE_CONVERTED_MAX / k, round7(b / (e * k))) };
+    }
     if (b > 0) return { envIntensity: 0, envVisible: Math.min(VISIBLE_CONVERTED_MAX, b) };
     if (!blackSolidKeepsTheLook(ctx)) return { envIntensity: 0, envVisible: 0 };
     const out: ConvertedEnvLevels = { envSource: SOLID, envIntensity: 1, envVisible: 1 };
@@ -130,7 +163,8 @@ const isDriven = (p: AnyPreset, target: string): boolean => {
 };
 
 /** Move what drives an old level onto its new key, values times `scale` (keyframe values and
- *  their handles' heights, an LFO's base, amplitude and range; a modulation rule is only moved). */
+ *  their handles' heights, an LFO's base, amplitude and range, a modulation rule's gain and offset:
+ *  each is in the param's units, added to or replacing its value). */
 const retarget = (p: AnyPreset, from: string, to: string, scale: number): void => {
     const d = drivers(p, from);
     if (d.track) {
@@ -150,16 +184,22 @@ const retarget = (p: AnyPreset, from: string, to: string, scale: number): void =
         if (scale === 1) continue;
         for (const k of ['baseValue', 'amplitude', 'min', 'max']) if (typeof a[k] === 'number') a[k] *= scale;
     }
-    for (const r of d.rules) r.target = to;
+    for (const r of d.rules) {
+        r.target = to;
+        if (scale === 1) continue;
+        for (const k of ['gain', 'offset']) if (typeof r[k] === 'number') r[k] *= scale;
+    }
 };
 
 /**
  * Convert a preset from the old pair to the new one, in place; true when it did. A preset that
  * names neither old key (new data, or a sparse preset that takes the new defaults) is left alone.
  * One that names a new key is in the new model already: it keeps it, and a stray old key is
- * dropped. Absent old keys read as their old default, 0. Animation on the old keys moves to the
- * new ones: exact while Env. Light itself is not animated (Visible's keys are B's divided by the
- * static E).
+ * dropped. Absent old keys read as their old default, 0. A scene saved in Direct converts with
+ * Direct's old factor (`envLevelsFromLegacy`'s k). Animation on the old keys moves to the new ones,
+ * times k for Env. Light: exact while Env. Light itself is not animated (Visible's keys are B's
+ * divided by the static E k; with E animated they are divided by k alone, so the backdrop is off by
+ * E(t) in both modes).
  */
 export function convertLegacyEnvLevels(p: AnyPreset): boolean {
     const m = p?.features?.materials;
@@ -174,6 +214,8 @@ export function convertLegacyEnvLevels(p: AnyPreset): boolean {
     const a = p.features.atmosphere ?? {};
     const lights = [p.features.lighting?.lights, p.lights].find(Array.isArray) ?? [];
     const lightDriven = isDriven(p, TARGET.light);
+    const pathTraced = presetIsPathTraced(p);
+    const k = legacyLightScale(pathTraced);
     const out = envLevelsFromLegacy(E, B, {
         envSource: typeof m.envSource === 'number' ? m.envSource : 1,
         skyEnabled: !!m.skyEnabled,
@@ -182,6 +224,7 @@ export function convertLegacyEnvLevels(p: AnyPreset): boolean {
         fogTint: num(a.fogTint),
         hasSunLight: lights.some((l: any) => l?.type === 'Sun'),
         driven: lightDriven || isDriven(p, TARGET.backdrop),
+        pathTraced,
     });
     m.envIntensity = out.envIntensity;
     m.envVisible = out.envVisible;
@@ -190,7 +233,7 @@ export function convertLegacyEnvLevels(p: AnyPreset): boolean {
         if (!p.features.atmosphere || typeof p.features.atmosphere !== 'object') p.features.atmosphere = {};
         p.features.atmosphere.fogColor = out.fogColor;
     }
-    retarget(p, TARGET.light, NEW_TARGET.light, 1);
-    retarget(p, TARGET.backdrop, NEW_TARGET.backdrop, !lightDriven && E > 0 ? 1 / E : 1);
+    retarget(p, TARGET.light, NEW_TARGET.light, k);
+    retarget(p, TARGET.backdrop, NEW_TARGET.backdrop, !(E > 0) ? 1 : lightDriven ? 1 / k : 1 / (E * k));
     return true;
 }

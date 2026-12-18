@@ -59,13 +59,10 @@ const MATERIAL_LOGIC = `
     emission = emitSource * uEmission;
 `;
 
+// The environment's lighting scale, Strength, in both render modes. Direct read a third of it
+// until Stage H (envLevels.ts LEGACY_DIRECT_ENV_SCALE: old scenes convert, so they keep their look).
 const MAIN_HEADER = `
-    // EnvStrength scaling for Direct Render Mode
-    #ifdef RENDER_MODE_PATHTRACING
-        #define uEnvStrength uEnvStrengthSlider
-    #else
-        #define uEnvStrength (uEnvStrengthSlider * 0.33)
-    #endif
+    #define uEnvStrength uEnvStrengthSlider
 `;
 
 export const MaterialFeature: FeatureDefinition = {
@@ -214,7 +211,7 @@ export const MaterialFeature: FeatureDefinition = {
             // Read as-is only by the Sun lights a camera ray sees (chunks/envPasses.ts backdrop).
             uniform: 'uEnvVisible',
             // The slider's range; a typed value may go past it (DDFS max is soft). Converted
-            // scenes stop at VISIBLE_CONVERTED_MAX (features/envLevels.ts).
+            // scenes stop at VISIBLE_CONVERTED_MAX, / 0.33 for one made in Direct (features/envLevels.ts).
             min: 0.0, max: 4.0, step: 0.01,
             group: 'env',
             description: 'How much of the environment you see behind the fractal, as a share of Strength: 1 shows what lights it, 0 a black background with the lighting unchanged. At Strength 0 it sets the background\'s brightness alone.',

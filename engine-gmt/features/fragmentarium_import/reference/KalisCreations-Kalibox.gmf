@@ -157,7 +157,7 @@
         "roughness": 0.75,
         "rim": 0,
         "rimExponent": 3,
-        "envIntensity": 1.43,
+        "envIntensity": 0.4719,
         "envVisible": 0,
         "envSource": 1,
         "envMapData": null,

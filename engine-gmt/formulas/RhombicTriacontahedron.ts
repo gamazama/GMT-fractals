@@ -111,7 +111,7 @@ export const RhombicTriacontahedron: FractalDefinition = {
             reflections: { enabled: true, reflectionMode: 1, steps: 64, mixStrength: 1, roughnessThreshold: 0.62 },
             materials: {
                 diffuse: 2, reflection: 0.25, specular: 0.76, roughness: 0.226,
-                rim: 0, rimExponent: 4, envIntensity: 0.55, envVisible: 0.3636364,
+                rim: 0, rimExponent: 4, envIntensity: 0.1815, envVisible: 1.101928,
                 envSource: 1, useEnvMap: false, envRotation: 0,
                 emission: 0, emissionMode: 0, emissionColor: "#ffffff",
                 envGradientStops: { stops: [

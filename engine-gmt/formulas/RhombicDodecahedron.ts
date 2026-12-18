@@ -114,7 +114,7 @@ export const RhombicDodecahedron: FractalDefinition = {
             reflections: { enabled: true, reflectionMode: 1, steps: 64, mixStrength: 1, roughnessThreshold: 0.62 },
             materials: {
                 diffuse: 1.8, reflection: 0.1, specular: 1.2, roughness: 0.4,
-                rim: 0.307, rimExponent: 1.6, envIntensity: 2.09, envVisible: 0.07177033,
+                rim: 0.307, rimExponent: 1.6, envIntensity: 0.6897, envVisible: 0.2174858,
                 envSource: 1, useEnvMap: false, envRotation: 0,
                 emission: 0, emissionMode: 0, emissionColor: "#ffffff",
                 envGradientStops: { stops: [

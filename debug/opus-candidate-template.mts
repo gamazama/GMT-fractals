@@ -90,7 +90,7 @@ export const ${name}: FractalDefinition = {
             quality: { detail: 2, fudgeFactor: 0.6, pixelThreshold: 0.3, maxSteps: 400, distanceMetric: 0.0, estimator: ${cand.estimator ?? 1}.0 },
             coloring: { mode: 0.0, scale: 5.0, offset: 0.0, repeats: 2.0, phase: 0.0, bias: 1.0, escape: 8.0,
                 gradient: ${WARM_GRADIENT} },
-            materials: { diffuse: 1.05, reflection: 0.08, specular: 1.3, roughness: 0.38, rim: 0.25, rimExponent: 2.0, emission: 0.0, envIntensity: 0.2, envVisible: 0 },
+            materials: { diffuse: 1.05, reflection: 0.08, specular: 1.3, roughness: 0.38, rim: 0.25, rimExponent: 2.0, emission: 0.0, envIntensity: 0.066, envVisible: 0 },
             ao: { aoIntensity: 0.4, aoSpread: 0.4, aoSamples: 8, aoEnabled: true, aoMode: false },
             atmosphere: { fogNear: 1.0, fogFar: 14.0, fogColor: '#140a05', fogDensity: 0.0, glowIntensity: 0.006, glowSharpness: 2.0, glowColor: '#e07a4f', glowMode: false },
             lighting: { shadows: true, shadowSoftness: 16.0, shadowIntensity: 1.0, shadowBias: 0.0025 },

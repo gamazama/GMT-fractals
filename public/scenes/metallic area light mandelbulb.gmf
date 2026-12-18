@@ -199,7 +199,7 @@
         "specular": 1,
         "roughness": 0.75,
         "diffuse": 1,
-        "envIntensity": 0.3,
+        "envIntensity": 0.099,
         "envVisible": 0,
         "rim": 0,
         "rimExponent": 3,

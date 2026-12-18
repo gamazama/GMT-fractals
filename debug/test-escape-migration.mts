@@ -31,7 +31,7 @@ import '../app-gmt/migrations'; // registers v1 escape migration as a side effec
 import { loadGMFScene } from '../engine-gmt/utils/FormulaFormat';
 import { registry } from '../engine-gmt/engine/FractalRegistry';
 import { SCALABILITY_PRESETS, SUBSYSTEM_LIGHTING } from '../engine-gmt/types/viewport';
-import { envBackdropScale } from '../engine-gmt/features/envLevels';
+import { envBackdropScale, LEGACY_DIRECT_ENV_SCALE } from '../engine-gmt/features/envLevels';
 
 registerFeatures();
 
@@ -371,32 +371,88 @@ console.log('\n[10] v10 — a preset that sets up its look but names no specular
 
 // --- Test 11: v11 Env. Light / Sky Visibility -> Strength / Visible ---------------
 // The mapping and the black-Solid rule: engine-gmt/features/envLevels.ts.
-console.log('\n[11] v11 — the environment levels convert exactly, by key');
+console.log('\n[11] v11 — the environment levels convert exactly, by key, in the mode the scene was saved in');
 {
-  const m11 = (materials: any, extra: any = {}) =>
-    applyMigrations({ formula: 'Mandelbulb', features: { lighting: { specularModel: 1 }, materials, ...extra } }).features;
+  // No renderMode is Direct (the param's default); { renderMode: 1 } is path traced.
+  const PT = { renderMode: 1 };
+  const K = LEGACY_DIRECT_ENV_SCALE;
+  const m11 = (materials: any, extra: any = {}, lighting: any = {}) =>
+    applyMigrations({ formula: 'Mandelbulb', features: { lighting: { specularModel: 1, ...lighting }, materials, ...extra } }).features;
   const scales = (m: any) => [m.envIntensity, envBackdropScale(m.envIntensity, m.envVisible)];
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
 
+  // Path traced lit with Env. Light itself; Direct with Env. Light x 0.33 (until Stage H).
+  const litPT = m11({ envStrength: 0.77, envBackgroundStrength: 0.5, envSource: 1 }, {}, PT);
+  const [l1, b1] = scales(litPT.materials);
+  assert(K === 0.33, 'Direct\'s old factor is 0.33');
+  assert(l1 === 0.77 && near(b1, 0.5) && !('envStrength' in litPT.materials) && !('envBackgroundStrength' in litPT.materials),
+    'path traced, E > 0: Strength E, Visible B / E (same lighting and backdrop), old keys gone');
   const lit = m11({ envStrength: 0.77, envBackgroundStrength: 0.5, envSource: 1 });
-  const [l1, b1] = scales(lit.materials);
-  assert(l1 === 0.77 && Math.abs(b1 - 0.5) < 1e-6 && !('envStrength' in lit.materials) && !('envBackgroundStrength' in lit.materials),
-    'E > 0: Strength E, Visible B / E (same lighting and backdrop), old keys gone');
-  const bgOnly = m11({ envStrength: 0, envBackgroundStrength: 0.4, envSource: 1 }).materials;
-  assert(bgOnly.envIntensity === 0 && bgOnly.envVisible === 0.4 && scales(bgOnly)[1] === 0.4 && bgOnly.envSource === 1,
-    'E = 0, B > 0: Strength 0, Visible B, backdrop B (Strength 0 reads as 1: a background that lights nothing)');
-  const off = m11({ envStrength: 0, envSource: 1 }).materials;
-  assert(off.envSource === 2 && off.envIntensity === 1 && off.envVisible === 1, 'E = 0, B = 0 (B absent): a black Solid at Strength 1, Visible 1');
+  const [l2, b2] = scales(lit.materials);
+  assert(near(l2, 0.77 * K) && near(b2, 0.5) && near(lit.materials.envVisible, 0.5 / (0.77 * K)),
+    `Direct, E > 0: Strength E x 0.33 (its old lighting), Visible B / (E x 0.33), the same backdrop (${l2}, ${lit.materials.envVisible})`);
+  const legacyPT = applyMigrations({ formula: 'Mandelbulb', renderMode: 'PathTracing', features: { materials: { envStrength: 0.77, envBackgroundStrength: 0.5 } } }).features.materials;
+  assert(legacyPT.envIntensity === 0.77, 'the legacy top-level renderMode \'PathTracing\' reads as path traced (as v9 reads it)');
+
+  // The cap is on the old ratio B / E (Visible 100 path traced, 100 / 0.33 in Direct).
+  const steepD = m11({ envStrength: 0.01, envBackgroundStrength: 0.9 }).materials;
+  const steepPT = m11({ envStrength: 0.01, envBackgroundStrength: 0.9 }, {}, PT).materials;
+  assert(near(scales(steepD)[1], 0.9) && steepD.envVisible > 100 && near(scales(steepPT)[1], 0.9),
+    `B = 90 E keeps its backdrop in both modes (Visible ${steepD.envVisible} in Direct, ${steepPT.envVisible} path traced)`);
+  const capped = m11({ envStrength: 0.001, envBackgroundStrength: 1 }).materials;
+  assert(near(capped.envVisible, 100 / K), 'past it, Visible stops at 100 / 0.33 in Direct');
+
+  // E = 0: nothing was lit, so the mode does not matter.
+  for (const [mode, lighting] of [['Direct', {}], ['path traced', PT]] as const) {
+    const bgOnly = m11({ envStrength: 0, envBackgroundStrength: 0.4, envSource: 1 }, {}, lighting).materials;
+    assert(bgOnly.envIntensity === 0 && bgOnly.envVisible === 0.4 && scales(bgOnly)[1] === 0.4 && bgOnly.envSource === 1,
+      `${mode}, E = 0, B > 0: Strength 0, Visible B, backdrop B (Strength 0 reads as 1: a background that lights nothing)`);
+    const off = m11({ envStrength: 0, envSource: 1 }, {}, lighting).materials;
+    assert(off.envSource === 2 && off.envIntensity === 1 && off.envVisible === 1, `${mode}, E = 0, B = 0 (B absent): a black Solid at Strength 1, Visible 1`);
+  }
   const foggy = m11({ envStrength: 0, envBackgroundStrength: 0, envSource: 1 }, { atmosphere: { fogIntensity: 0.5, fogEnvTint: 1 } }).materials;   // v6: fog follows the sky
   assert(foggy.envSource === 1 && foggy.envIntensity === 0 && foggy.envVisible === 0,
     'E = 0, B = 0 with fog that follows the Gradient: the ground stays, Strength 0, Visible 0');
+
+  // What drives the old levels carries the factor: Strength's values x 0.33 in Direct, Visible's
+  // / (E x 0.33) while E is static, / 0.33 while it is animated.
+  const tracked = applyMigrations({
+    formula: 'Mandelbulb',
+    features: { lighting: { specularModel: 1 }, materials: { envStrength: 0.5, envBackgroundStrength: 0.25 },
+      modulation: { rules: [{ id: 'r1', target: 'materials.envBackgroundStrength', gain: 0.2, offset: 0.1 }] } },
+    sequence: { tracks: { 'materials.envBackgroundStrength': { id: 'materials.envBackgroundStrength', keyframes: [
+      { frame: 0, value: 0.25, leftTangent: { x: -1, y: 0.1 }, rightTangent: { x: 1, y: 0.2 } }, { frame: 10, value: 1 }] } } },
+    animations: [{ target: 'materials.envBackgroundStrength', baseValue: 0.5, amplitude: 0.1, min: 0, max: 1 }],
+  } as any) as any;
+  const sv = 1 / (0.5 * K);
+  const vt = tracked.sequence.tracks['materials.envVisible'];
+  assert(!!vt && vt.id === 'materials.envVisible' && !tracked.sequence.tracks['materials.envBackgroundStrength']
+    && near(vt.keyframes[0].value, 0.25 * sv) && near(vt.keyframes[1].value, sv) && near(vt.keyframes[0].rightTangent.y, 0.2 * sv),
+    'Direct, B keyed under a static E: Visible\'s keys (and their handles) are B\'s / (E x 0.33)');
+  const lfo = tracked.animations[0], rule = tracked.features.modulation.rules[0];
+  assert(lfo.target === 'materials.envVisible' && near(lfo.baseValue, 0.5 * sv) && near(lfo.amplitude, 0.1 * sv) && near(lfo.max, sv)
+    && rule.target === 'materials.envVisible' && near(rule.gain, 0.2 * sv) && near(rule.offset, 0.1 * sv),
+    'its LFO (base, amplitude, range) and modulation rule (gain, offset) scale the same');
+  const lightLfo = applyMigrations({ formula: 'Mandelbulb', features: { lighting: { specularModel: 1 }, materials: { envStrength: 0.5, envBackgroundStrength: 0.25 },
+    modulation: { rules: [{ id: 'r2', target: 'materials.envStrength', gain: 0.3, offset: 0.2 }] } },
+    animations: [{ target: 'materials.envStrength', baseValue: 0.5, amplitude: 0.2, min: 0, max: 1 }] } as any) as any;
+  const ll = lightLfo.animations[0], lr = lightLfo.features.modulation.rules[0];
+  assert(ll.target === 'materials.envIntensity' && near(ll.baseValue, 0.5 * K) && near(ll.amplitude, 0.2 * K) && near(ll.max, K)
+    && lr.target === 'materials.envIntensity' && near(lr.gain, 0.3 * K) && near(lr.offset, 0.2 * K),
+    'Direct, E animated: Strength\'s LFO and rule x 0.33');
+  const ptTracked = applyMigrations({ formula: 'Mandelbulb', features: { lighting: { specularModel: 1, renderMode: 1 }, materials: { envStrength: 0.5 } },
+    animations: [{ target: 'materials.envStrength', baseValue: 0.5, amplitude: 0.2, min: 0, max: 1 }] } as any) as any;
+  assert(ptTracked.animations[0].baseValue === 0.5 && ptTracked.animations[0].amplitude === 0.2, 'path traced, E animated: Strength\'s LFO as it was');
 
   // Told apart by key: the version tag is not persisted.
   const fresh = m11({ envIntensity: 1, envVisible: 1, envSource: 1 }, { atmosphere: { fogColor: '#336699' } }).materials;
   assert(fresh.envSource === 1 && fresh.envIntensity === 1 && !('envBackgroundStrength' in fresh),
     'a scene in the new keys is left alone (v5 does not read its absent old keys as 0)');
   assert(!('envIntensity' in m11({ specular: 1 }).materials), 'a preset naming neither key takes the new defaults');
-  const again = applyMigrations({ ...JSON.parse(JSON.stringify({ formula: 'Mandelbulb', features: lit })) });
-  assert(JSON.stringify(again.features.materials) === JSON.stringify(lit.materials), 'a second pass changes nothing');
+  for (const [mode, done] of [['Direct', lit], ['path traced', litPT]] as const) {
+    const again = applyMigrations({ ...JSON.parse(JSON.stringify({ formula: 'Mandelbulb', features: done })) });
+    assert(JSON.stringify(again.features.materials) === JSON.stringify(done.materials), `${mode}: a second pass changes nothing`);
+  }
 
   // Old share links carry the old keys under their old aliases.
   const md = (featureRegistry.getDictionary() as any).features.children.materials.children;

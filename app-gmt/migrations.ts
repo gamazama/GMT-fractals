@@ -29,7 +29,7 @@
  */
 
 import { registerMigration, renameSlice, flagMigrationNotice } from '../engine/migrations';
-import { convertLegacyEnvLevels } from '../engine-gmt/features/envLevels';
+import { convertLegacyEnvLevels, presetIsPathTraced } from '../engine-gmt/features/envLevels';
 import { migrateLegacyWeavePreset } from '../engine-gmt/utils/weaveMigration';
 
 registerMigration({
@@ -385,7 +385,7 @@ registerMigration({
     version: 9,
     id: 'app-gmt.sphere-light-unified-falloff',
     apply: (p: any) => {
-        const pathTraced = p?.features?.lighting?.renderMode === 1 || p?.renderMode === 'PathTracing';
+        const pathTraced = presetIsPathTraced(p);
         const driven = pathTraced ? drivenTargets(p) : null;
         // `p.lights` is the legacy top-level home (gmtPresetFields.ts reads it after migrations).
         for (const lights of [p?.features?.lighting?.lights, p?.lights]) {
@@ -456,7 +456,13 @@ registerMigration({
 // defaulting to 1. Backdrop = Strength x Visible, with Strength 0 read as 1 (the
 // owner's rule, so a background that lights nothing stays possible). The mapping
 // is exact: the lighting scale and the backdrop scale are the same before and after.
-//  - E > 0:         Strength E, Visible B / E (7 significant digits, at most 100).
+// k is the old lighting factor of the mode the scene was saved in: Direct lit with
+// Env. Light x 0.33 until Stage H (LEGACY_DIRECT_ENV_SCALE) and now lights with
+// Strength as path tracing does, so a Direct scene (renderMode read as v9 reads it,
+// presetIsPathTraced; absent is Direct) has k = 0.33 and a path-traced one k = 1.
+//  - E > 0:         Strength E k, Visible B / (E k) (7 significant digits, at most
+//                   100 / k: the cap is on the old ratio B / E, so a Direct scene's
+//                   backdrop is exact for the same files as a path-traced one's).
 //  - E = 0, B > 0:  Strength 0, Visible B.
 //  - E = 0, B = 0:  "off" is a black Solid (owner's call): envSource Solid with its
 //                   colour black, Strength 1, Visible 1 — where that changes nothing
@@ -466,10 +472,12 @@ registerMigration({
 //                   follows a Gradient or Image ground, the Sky, a Sun light or
 //                   animated levels keeps its ground at Strength 0, Visible 0.
 //  - Keyframe tracks, LFOs and modulation rules on the old keys move to the new
-//    ones; Visible's keys are B's divided by E while E itself is static.
+//    ones: Strength's values x k, Visible's / (E k) while E itself is static (/ k
+//    while it is animated).
 // The rule lives in engine-gmt/features/envLevels.ts (convertLegacyEnvLevels),
 // shared with debug/rewrite-env-levels.mts, which rewrote the built-in scenes into
-// the new keys so they never come through here.
+// the new keys so they never come through here (debug/rescale-direct-env.mts then
+// folded k into the ones authored in Direct).
 //
 // Telling old from new. The version tag is not persisted (see v9), and built-in
 // presets carry none, so the signal is the keys. Every save path writes whole
