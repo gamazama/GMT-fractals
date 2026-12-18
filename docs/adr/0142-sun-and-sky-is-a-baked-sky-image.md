@@ -1,5 +1,10 @@
 # ADR-0142: Sun & Sky is a Hosek-Wilkie sky baked into the sky image
 
+> **Update 2026-12-18 (ADR-0144 supersedes the source model; the bake stands):** Sun & Sky is no
+> longer a Source. The sky is a layer (`skyEnabled`) over the ground, the sun is a Sun light, and the
+> Direct-mode light and the sun sliders described below are gone. The Hosek-Wilkie data, the
+> area-weighted disc and the spline-aware importance map are as decided here.
+
 > **Update 2026-12-17 (later; owner's yes to OWNER-CALLS 3, the decision unchanged):** Direct mode
 > now lights the sun as a directional light after the scene's own (`UniformManager`, grep `SUN & SKY`;
 > `sunSky.ts` `sunLight`: the disc's irradiance, so Sun Size does not change it, scaled by Environment

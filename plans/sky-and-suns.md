@@ -72,9 +72,14 @@ no migrations; `materials.envRotation` has shipped and needs one.
 
 ## Stages (each its own commit; lab `sunsky-ball` vs Mitsuba after every sky change)
 
-- A. Rotation (vec3, + Align) replacing the spin; mat3 lookup; low-res bake while interacting;
+- A. DONE (87d9a48e, e01e13e5). Rotation (vec3, + Align) replacing the spin; mat3 lookup; low-res bake while interacting;
   no importance map in Direct.
 - B. Layers: Ground / Sky toggle; the Sun light type with shapes; the atmosphere follows sun 1.
+  DONE 2026-12-18 by a builder: a248d482 .. df799c6a, ADR-0144. Lab: sunsky-ball -0.05%,
+  sunlight-ball +0.11%, furnace exact. Departures: only a Sun of shape Sun lights the atmosphere;
+  units = the sun overhead gives irradiance 1 (sky ~1/3 of stage A's); in PT a Sun gives no
+  volumetric scatter and ignores Cast Shadows; the full bake is ~350 ms in PT (a short stall 200 ms
+  after a change). Open for the owner: the type menu still reads "Directional (Sun)" beside "Sun".
 - C. The square Environment slot and its popup; Background & Sky leaves the Scene tab; the "+"
   dropdown.
 - D. Clouds. E. Stars, twilight and night. Colours ride along where they belong.
