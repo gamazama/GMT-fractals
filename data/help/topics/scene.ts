@@ -35,6 +35,8 @@ Pick its **Source**:
 - **Gradient**: A **Sky Gradient**, from below (its left end) to overhead (its right end), that you can edit like any other gradient.
 - **Sky Image**: An HDR environment map. The **Skies** button opens the Sky Library — bundled sample skies load with one click, and skies you upload are kept on your device.
 
+**Lit** makes the Ground a lit surface: its colour becomes the colour of the ground itself, lit by your Sun lights and the Sky, so it is bright and warm at midday, orange at sunset, dark blue at night and soft grey under cloud. Only the Sun lights and the Sky light it: with the Sky off and no Sun light, a Lit ground is black.
+
 **Rotation** turns the environment any way round, since a fractal has no down, and **Align** turns its up to the view's up.
 
 ## Sky
@@ -42,7 +44,7 @@ The **Sky** switch lays a physical daylight sky over the upper half, with the Gr
 
 **Horizon** raises or lowers the sky's edge, in degrees: the sky ends there and the Ground shows below it. Sunset happens at that line, so a sun sitting on it sets, and below it is night.
 
-**Twilight and night.** A sun that sets keeps lighting the sky for a while: the sky overhead deepens to the blue of the blue hour, a warm glow lingers low where the sun went down and turns from orange to red, and opposite it a dark blue band (the Earth's shadow) rises with a pink one above it. Clouds stay lit pink just after sunset. When the last sun is far enough below the horizon, it is night: a very dark blue sky (raise the **Exposure** to see it) with stars. A Moon above the horizon gives a dim blue moonlit sky.
+**Twilight and night.** A sun that sets keeps lighting the sky for a while: the sky overhead deepens to the blue of the blue hour, a warm glow lingers low where the sun went down and turns from orange to red, and opposite it a dark blue band (the Earth's shadow) rises with a pink one above it. Clouds stay lit pink just after sunset. As the twilight fades, night comes in: a dark blue sky full of stars. A Moon above the horizon adds a soft blue moonlit glow. The night sky lights the scene through **Env. Light**, as any sky does.
 
 **Stars** sets how bright the stars are, from none at 0 to bright at 2. They come out as the sky darkens, a Moon above the horizon washes the faint ones out, clouds hide them, and the Ground below the horizon covers them. They are sharp points at any render size, seen in the background only.
 
