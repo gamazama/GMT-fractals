@@ -483,6 +483,9 @@ export class WorkerExporter {
         this.engine.pipeline.resize(sess.renderWidth, sess.renderHeight);
 
         this.engine.syncFrame(this.camera, { clock: { elapsedTime: time } });
+        // The sky of THIS frame's inputs, at full size, before its samples: the environment's timed
+        // bakes are worker tasks and cannot run inside the synchronous frame below.
+        this.engine.materials.flushEnvironment();
     }
 
     /**

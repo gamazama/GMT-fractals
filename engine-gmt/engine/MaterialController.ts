@@ -476,6 +476,20 @@ export class MaterialController {
         }, 200);
     }
 
+    /**
+     * Bake the environment NOW, at full size (and its importance map in path tracing), for the
+     * inputs as they stand: no small bake, no 200 ms settle. For a frame rendered synchronously
+     * after its state is applied (WorkerExporter renderFrame, GmtBucketHost beginRender): the
+     * timed bakes are worker tasks that cannot run inside it, so without this an exported frame
+     * showed the previous frame's sky from the small bake (measured 2026-12-18 with Drift
+     * keyframed). A no-op when the full bake is already current.
+     */
+    public flushEnvironment() {
+        if (this.envTimer) { clearTimeout(this.envTimer); this.envTimer = null; }
+        if (this.envSettle) { clearTimeout(this.envSettle); this.envSettle = null; }
+        this.updateEnvironment(true);
+    }
+
     private num(key: string, fallback: number): number {
         const v = this.mainUniforms[key]?.value;
         return typeof v === 'number' ? v : typeof v === 'boolean' ? (v ? 1 : 0) : fallback;
