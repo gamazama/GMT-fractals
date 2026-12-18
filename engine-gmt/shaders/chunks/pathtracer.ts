@@ -649,14 +649,20 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
             // calibrated to the log aperture slider (supersedes ADR-0072's
             // subtle cap; owner: background blur must be meaningful).
             float skyBlur = (bounce == 0) ? min(0.85, pow(uDOFStrength, 0.25) * 0.9) : 0.0;
-            // skyIntensity scales the sky only (inside sampleMiss) — light-sphere
-            // overlays keep their physical brightness regardless of env strength.
+            // skyIntensity scales the sky only (envLight) — light-sphere overlays
+            // (sampleMissOver) keep their physical brightness regardless of env strength.
             // Sun lights live in the environment (ADR-0144): a bounce sees them at full
             // strength, whatever Strength is; a camera ray at Visible.
-            vec3 env = sampleMiss(currentRo, currentRd, skyBlur, skyIntensity, (bounce == 0) ? uEnvVisible : 1.0);
+            // The miss ray's fog radiance is read ONCE: a light sphere's own fog
+            // (sampleMissOver) and the backdrop fog below share it, one fogRadiance
+            // inline in the bounce loop instead of two.
+            // @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
+            vec3 missFog = fogRadiance(currentRd);
+            vec3 env = sampleMissOver(envLight(currentRd, skyBlur, skyIntensity, (bounce == 0) ? uEnvVisible : 1.0),
+                                      currentRo, currentRd, skyBlur, missFog);
             if (bounce == 0 && uFogFar < 1000.0) {
                 float fogFactor = smoothstep(uFogNear, uFogFar, uFogFar * 0.95);
-                env = mix(env, fogRadiance(currentRd), fogFactor * 0.5);
+                env = mix(env, missFog, fogFactor * 0.5);
             }
 
             // BSDF-side MIS weight when the bounce ray escaped to env. Pairs

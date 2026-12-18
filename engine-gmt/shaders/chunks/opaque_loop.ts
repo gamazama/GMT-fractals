@@ -13,7 +13,8 @@
  * count fxc cannot fold, `for (int k = 0; k < 4 + uOpaqueZero; k++)`, picking each call's
  * arguments by k. fxc compiles the body once. A literal bound (`k < 4`) does NOT do it: fxc folds
  * the count and unrolls the loop back into four inlines. Each call keeps the arguments and the
- * order it had, so the output is unchanged.
+ * order it had, so the output is unchanged. Two reads of the same value on different branches
+ * (a miss ray's fog radiance) need no loop: read it once where the branches start and share it.
  *
  * uOpaqueZero is an int uniform that is ALWAYS 0. Its backing is created at 0 (OPAQUE_ZERO_UNIFORM,
  * in the lighting feature's extraUniforms) and nothing ever writes it; path-tracing programs declare
@@ -25,7 +26,8 @@
  * numbers up front draws some it does not read; both at the noise floor of PT ms/spp.
  *
  * Sites (grep uOpaqueZero; each @sees the ADR): the Layer 3 noise value and bump taps
- * (material_eval.ts getSurfaceMaterial); a bounce's QMC samples (pathtracer.ts).
+ * (material_eval.ts getSurfaceMaterial); a bounce's QMC samples (pathtracer.ts); a miss ray's
+ * fog radiance (pathtracer.ts, read once for ShaderBuilder.buildMissHandler's sampleMissOver).
  * @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
  */
 import type { UniformDefinition } from '../../../engine/UniformSchema';

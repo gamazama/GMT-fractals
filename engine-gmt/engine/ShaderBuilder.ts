@@ -363,8 +363,31 @@ export class ShaderBuilder {
     // Generates sampleMiss() — called by integrators when a ray misses geometry.
     // Features inject code via addMissLogic() to override env before it's returned.
     // Injected code has access to: ro, rd, roughness, env (modifiable).
-    private buildMissHandler(): string {
+    //
+    // The path tracer gets sampleMissOver() instead (its only caller is pathtracer.ts):
+    // the same injections over an environment light and a fog radiance its miss branch
+    // has already read, so each is inlined once in the bounce loop. Inside it an
+    // injection's fogRadiance(rd) IS that missFog (a scoped macro).
+    // @assumption a miss injection fogs along rd only (today: light spheres,
+    //   shared.ts LIGHT_SPHERE_MISS_GLSL); fogRadiance(otherDir) there would read missFog.
+    // @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
+    private buildMissHandler(isPathTracing: boolean): string {
         const injectedCode = this.missLogic.join('\n');
+        if (isPathTracing) return `
+float g_missSelfFogCover = 0.0;   // see the Direct form (ShaderBuilder.buildMissHandler)
+
+// A miss ray's composite in the path tracer: env is the environment light along rd and
+// missFog the fog radiance along it, both read once by the caller's miss branch
+// (pathtracer.ts). The injections run over env as in sampleMiss.
+#define fogRadiance(dir) missFog
+vec3 sampleMissOver(vec3 env, vec3 ro, vec3 rd, float roughness, vec3 missFog) {
+    // --- FEATURE INJECTION: MISS RAY OVERRIDE ---
+    ${injectedCode}
+
+    return env;
+}
+#undef fogRadiance
+`;
         return `
 // Coverage [0..1] of the last sampleMiss() ray by an overlay that already fogged
 // ITSELF by its own distance (light spheres). The flat far-plane env fog that
@@ -669,8 +692,8 @@ void main() {
 
         // --- VARIANT: MAIN (Full Render) ---
         const materialEval = generateMaterialEval(this.materialLogic.join('\n'));
-        const missHandler = this.buildMissHandler();
         const isPathTracing = this.renderMode === 'PathTracing';
+        const missHandler = this.buildMissHandler(isPathTracing);
 
         const traceGLSL = getTraceGLSL({
             isMobile: this.isLite, enableGlow: true, precisionMode: this.precisionMode,
