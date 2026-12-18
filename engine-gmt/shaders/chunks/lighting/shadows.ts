@@ -8,7 +8,13 @@
 // (same pattern as the jitter toggle — see pbr.ts). Lite/HQ compile identically,
 // so bundling them is ~free. The dedicated binary "Hard" march is no longer a
 // Direct path (Direct always uses this soft march; hardness = uShadowSoftness/k);
-// GetHardShadow remains for the path-tracer's binary visibility.
+// GetHardShadow remains the binary visibility march (volumetric scatter's light
+// shadows); the path tracer's NEE marches with its exact math in neeVisibility
+// (pathtracer.ts), two rays in one loop.
+/** The shadow marches' constant loop bound (the run-time limit is uShadowSteps). The path
+ *  tracer's NEE visibility march (pathtracer.ts neeVisibility) shares it. */
+export const MAX_SHADOW_STEPS = 512;
+
 export const getShadowsGLSL = (enabled: boolean) => {
 
     // ZERO-COST ABSTRACTION: if disabled, replace the functions with constants.
@@ -18,8 +24,6 @@ export const getShadowsGLSL = (enabled: boolean) => {
         float GetHardShadow(vec3 ro, vec3 rd, float lightDist, float surfEps, float epsRate) { return 1.0; }
         `;
     }
-
-    const MAX_SHADOW_STEPS = 512;
 
     return `
 // ------------------------------------------------------------------

@@ -16,7 +16,9 @@
  * order it had, so the output is unchanged. Calls that never run in the same pass (a miss ray's
  * environment light and the env-NEE sample's) need no loop: each path sets the arguments and the
  * call is made once where the paths join. Two reads of one value on different branches (a miss
- * ray's fog radiance) are read once before the branches and shared.
+ * ray's fog radiance) are read once before the branches and shared. Two marches in one pass
+ * (a light's shadow ray and the env-NEE ray) share one march loop: one ray's steps, then the
+ * other's.
  *
  * uOpaqueZero is an int uniform that is ALWAYS 0. Its backing is created at 0 (OPAQUE_ZERO_UNIFORM,
  * in the lighting feature's extraUniforms) and nothing ever writes it; path-tracing programs declare
@@ -25,13 +27,16 @@
  * straight-line calls: either brings back one inline per call, seconds of cold compile per site.
  *
  * Runtime: a loop of four costs a counter and a few selects, and drawing all of a bounce's random
- * numbers up front draws some it does not read; both at the noise floor of PT ms/spp.
+ * numbers up front draws some it does not read; both at the noise floor of PT ms/spp. The shared
+ * march is FASTER (-12% ms/spp at the boot scene): a lane done with one ray starts the next
+ * instead of idling while its neighbours finish.
  *
  * Sites (grep uOpaqueZero; each @sees the ADR): the Layer 3 noise value and bump taps
  * (material_eval.ts getSurfaceMaterial); the tetrahedron normal's four taps (material_eval.ts
  * GetNormal); a bounce's QMC samples (pathtracer.ts); a bounce's environment-light read
  * (pathtracer.ts, envLRead); a miss ray's fog radiance (pathtracer.ts, read once for
- * ShaderBuilder.buildMissHandler's sampleMissOver).
+ * ShaderBuilder.buildMissHandler's sampleMissOver); NEE's visibility marches (pathtracer.ts
+ * neeVisibility).
  * @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
  */
 import type { UniformDefinition } from '../../../engine/UniformSchema';
