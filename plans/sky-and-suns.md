@@ -117,6 +117,17 @@ no migrations; `materials.envRotation` has shipped and needs one.
     deployment (a branch push) still needs his word.
   - Supersedes ADR-0098's independent Sky Visibility: a new ADR when it lands.
   - The popups are flush (0 px) like the dock (84bd9823).
+- G. The sky on the GPU in shaders of its own (lighting bake + a camera backdrop pass the main
+  shader samples; the main shader must not grow), the importance map off the render thread,
+  crisp clouds / Sun / Moon in camera, the Sun flattened near the line, the Moon textured
+  (NASA CGI Moon Kit, public/textures/moon) with a Phase option (Auto from the Sun, or manual).
+  Owner's calls 2026-12-18. Building.
+- H. Direct mode matched to the path tracer for the environment (owner, 2026-12-18): measure
+  Direct vs PT on lab scenes, sky only / sun only / both, then fix. First suspect, read in
+  shading.ts: Direct's ambient is `GetEnvMap(n, 1.0)`, a near-global average, not the
+  cosine-weighted irradiance around the normal, so a sphere's top and underside get the same
+  sky light; the fix would be irradiance from the bake (e.g. 9 spherical-harmonic coefficients).
+  After G (same files).
 - Later: **fold Directional into Sun** as Shape "None" (invisible, sizeless, may follow the
   camera), old scenes loading as that, once a Sun has volumetric scatter and the Cast Shadows
   switch in path tracing. Until then Directional stays: it follows the camera, moves for free
