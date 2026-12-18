@@ -263,6 +263,7 @@ export const ENV_IRR_GRID = [64, 32] as const;
 // filtered to the texel (g_envConeAngle), the Sky from the overlay where it is on. Each direction is
 // taken to the world frame (the rotation matrix is world -> environment), so the main shader reads
 // the result with the world normal and the environment's Rotation costs it nothing.
+// @see docs/adr/0148-direct-lights-with-the-environment-as-the-path-tracer-does.md
 export const ENV_IRRADIANCE_FRAG = `${GROUND_COMMON}
 uniform ivec2 uEnvIrrGrid;             // ENV_IRR_GRID: loop bounds as uniforms (fxc unrolls constant ones)
 layout(location = 0) out vec4 o0;

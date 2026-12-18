@@ -38,7 +38,7 @@ vec3 applyEnvFog(vec3 env, vec3 dir) {
 // radiance, as the GetEnvMap(n, 1.0) it replaced (a uniform environment of radiance L gives L), but
 // directional: an underside takes the Ground's light, a top the Sky's, as path tracing has them
 // (within 1% on the Stage H balls). Nine texel reads, about 30 ALU. Clamped at 0: a band-limited sum
-// can ring below 0 opposite a small bright patch.
+// can ring below 0 opposite a small bright patch. @see docs/adr/0148
 vec3 envIrradiance(vec3 n) {
     vec3 e = texelFetch(uEnvIrradiance, ivec2(0, 0), 0).rgb
            + texelFetch(uEnvIrradiance, ivec2(1, 0), 0).rgb * n.y
@@ -144,7 +144,7 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     // 8. Compose. AO is the environment's visibility, so it shades the environment's light only:
     // the ambient and the untraced environment reflection. The lights (their own shadows), the
     // traced reflection, the rim and emission are left as they are; path tracing has no AO at all.
-    // AO Tint: black = classic darkening. Custom color = tinted occlusion.
+    // AO Tint: black = classic darkening. Custom color = tinted occlusion. @see docs/adr/0148
     vec3 aoTerm = mix(uAOColor, vec3(1.0), ao);
     return directLighting + reflectionLighting + rimColor + emission + (ambient + envReflection) * aoTerm;
 }

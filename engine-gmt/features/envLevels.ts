@@ -46,6 +46,7 @@ export const VISIBLE_CONVERTED_MAX = 100;
  * look by taking this factor: Strength x 0.33 and Visible / 0.33, the backdrop (Strength x Visible)
  * unchanged. Readers: the v11 conversion below, debug/rescale-direct-env.mts (the built-in scenes),
  * the Mandelbulb3D importer (utils/mb3d/mapLighting.ts).
+ * @see docs/adr/0148-direct-lights-with-the-environment-as-the-path-tracer-does.md
  */
 export const LEGACY_DIRECT_ENV_SCALE = 0.33;
 
