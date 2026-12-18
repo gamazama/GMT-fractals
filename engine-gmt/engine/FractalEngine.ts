@@ -636,6 +636,9 @@ export class FractalEngine {
 
     /** Helper: call pipeline.render with engine's uniforms/scene/camera */
     public pipelineRender(renderer: THREE.WebGLRenderer) {
+        // The backdrop the main shader looks up (MaterialController renderBackdrop): re-rendered only
+        // when something it shows changed, so a still frame costs a key compare.
+        this.materials.renderBackdrop(renderer);
         this.pipeline.render(renderer, this.mainUniforms, this.mainScene, this.mainCamera);
     }
 

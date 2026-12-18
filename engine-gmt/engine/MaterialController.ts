@@ -436,7 +436,11 @@ export class MaterialController {
     // ground light and the rough-reflection average are set and, in path tracing, the composite is
     // rendered and read back for the importance map. `flushEnvironment` does all of it at once.
     // NIGHT (Stage E): the bake also sets how visible the stars are (uEnvNight, sunSky.ts
-    // starVisibility); the clouds' opacity per texel is the suns texture's alpha (uEnvCloudAlpha).
+    // starVisibility), for the backdrop pass, which draws them.
+    // THE BACKDROP (Stage G): what the camera sees behind the fractal is drawn by the environment's
+    // backdrop pass, per output pixel at full detail, for the frame (or the bucket) plus a margin,
+    // whenever anything it shows changes (renderBackdrop); the main shader looks it up (main.ts
+    // backdropAt).
     // GROUND LIGHT: a Lit ground (materials.groundLit) is a reflectance lit by the suns and the Sky
     // on a level surface: uGroundLight = E / pi, (1, 1, 1) while Lit is off; the shader (env.ts)
     // and the composite both multiply the ground by it.
@@ -466,6 +470,13 @@ export class MaterialController {
     private cdfBusy = false;
     private cdfGen = 0;
     private pollTimer: ReturnType<typeof setTimeout> | null = null;
+    /** Bumps whenever the environment's own uniforms change (the backdrop re-renders). */
+    private envVersion = 0;
+    /** The baked suns' brightest radiance (the half-float scales). */
+    private sunPeak = 0;
+    private backdropKey = '';
+    /** A bucket render's current bucket, full-output pixels (x, y, w, h); null = the whole frame. */
+    private backdropRegion: [number, number, number, number] | null = null;
     /** Uniforms whose CHANGE can change the overlay (config syncs re-send every value). */
     private static readonly ENV_UNIFORMS = new Set(['uEnvSource', 'uUseEnvMap', 'uEnvMapColorSpace', 'uSkyEnabled', 'uSkyTurbidity', 'uEnvStrengthSlider', 'uFogColor', 'uEnvGradient',
         'uSkyHorizon', 'uCloudCover', 'uCloudSize', 'uCloudDensity', 'uCloudDrift', 'uGroundLit']);
@@ -550,6 +561,68 @@ export class MaterialController {
             changed = true;
         }
         return changed;
+    }
+
+    /** A bucket render's bucket (full-output pixels), or null for the whole frame (GmtBucketHost). */
+    public setBackdropRegion(region: [number, number, number, number] | null) {
+        this.backdropRegion = region;
+    }
+
+    /**
+     * THE BACKDROP for the frame about to render (FractalEngine.pipelineRender; WorkerExporter after
+     * its flush): the backdrop pass over the frame, or the current bucket, plus a margin wide enough
+     * for the lens (the main shader clamps a ray past it to the edge), re-rendered only when
+     * something it shows changed: the camera, the output, the environment, the levels.
+     */
+    public renderBackdrop(renderer: THREE.WebGLRenderer) {
+        const passes = this.ensurePasses();
+        if (!passes.ready(renderer, 'backdrop', this.syncBackdrop)) return;
+        const u = this.mainUniforms;
+        const full = u[Uniforms.FullOutputResolution].value as THREE.Vector2;
+        const m = this.backdropMargin();
+        const r = this.backdropRegion;
+        const rect: [number, number, number, number] = r
+            ? [r[0] - m, r[1] - m, r[2] + 2 * m, r[3] + 2 * m]
+            : [-m, -m, Math.round(full.x) + 2 * m, Math.round(full.y) + 2 * m];
+        const vec = (k: string) => { const v = u[k]?.value; return v && typeof v === 'object' && 'toArray' in v ? (v as { toArray(): number[] }).toArray().join(',') : String(v); };
+        const tex = (k: string) => (u[k]?.value as THREE.Texture | null)?.uuid ?? '-';
+        const key = [rect.join(','), full.x, full.y, this.envVersion,
+            vec('uCamForward'), vec('uCamBasisX'), vec('uCamBasisY'), vec('uCamType'), vec('uDOFStrength'),
+            vec('uEnvRotationMatrix'), vec('uEnvSource'), vec('uFogColorLinear'), tex('uEnvGradient'), vec('uUseEnvMap'), tex('uEnvMapTexture'),
+            vec('uEnvMapColorSpace'), vec('uEnvAvgColor'), vec('uEnvMaxMip'), vec('uGroundLight'),
+            vec('uEnvBackgroundStrength'), vec('uEnvVisible'), vec('uSkyStars')].join('|');
+        if (key === this.backdropKey) return;
+        this.backdropKey = key;
+        const scale = Math.max(1, this.sunPeak * this.num('uEnvVisible', 1) / 30000);
+        const out = passes.backdrop(renderer, rect, scale);
+        this.assignTexture('uBackdrop', out.texture);
+        (u.uBackdropRect.value as THREE.Vector4).set(rect[0], rect[1], rect[2], rect[3]);
+        (u.uBackdropTexel.value as THREE.Vector2).set(1 / out.size[0], 1 / out.size[1]);
+        u.uBackdropScale.value = scale;
+    }
+
+    /** Compile the backdrop synchronously (an export frame cannot wait for the background compile). */
+    private syncBackdrop = false;
+
+    /** Render the backdrop now, its program compiled at once if it is not yet (a synchronous frame). */
+    public renderBackdropNow(renderer: THREE.WebGLRenderer) {
+        this.syncBackdrop = true;
+        try { this.renderBackdrop(renderer); } finally { this.syncBackdrop = false; }
+    }
+
+    /**
+     * The backdrop's margin, output pixels: the lens's widest swing (main.ts depth of field: up to
+     * 1.3 x 1.16 x Camera Blur over the focus distance) in pixels, plus 2; at most 256 (past it the
+     * main shader reads the edge).
+     */
+    private backdropMargin(): number {
+        const dof = this.num('uDOFStrength', 0), type = this.num('uCamType', 0);
+        if (!(dof > 1e-6) || (type > 0.5 && type < 1.5)) return 2;
+        const H = (this.mainUniforms[Uniforms.FullOutputResolution].value as THREE.Vector2).y;
+        const basisY = this.mainUniforms[Uniforms.CamBasisY].value as THREE.Vector3;
+        const pix = type > 1.5 ? Math.PI / H : 2 * basisY.length() / H;
+        const lens = 1.3 * 1.16 * dof / Math.max(this.num('uDOFFocus', 1), 1e-6);
+        return Math.min(256, Math.ceil(lens / Math.max(pix, 1e-9)) + 2);
     }
 
     /**
@@ -643,17 +716,19 @@ export class MaterialController {
         if (key === this.envKey) return false;
         // The environment's programs compile in the background at their first use; the change waits
         // for them (a synchronous frame compiles them now).
-        if ((overlay || suns.length) && !this.ensurePasses().ready(renderer, clouds.cover > 0, sync)) {
+        if ((overlay || suns.length) && !this.ensurePasses().ready(renderer, clouds.cover > 0 ? 'bake+clouds' : 'bake', sync)) {
             this.envDirty = true;
             return false;
         }
         this.envKey = key;
         const gen = ++this.bakeGen;
+        this.envVersion++;
 
         if (!overlay && !suns.length) {
             // No Sky and no Sun light: a Lit ground has no light at all.
             this.baked = null;
             this.sunT = [];
+            this.sunPeak = 0;
             this.passes?.clear();
             this.setGroundLight(groundLit ? [0, 0, 0] : null);
             this.setOverlayOff();
@@ -672,14 +747,13 @@ export class MaterialController {
         passes.setSuns(packSuns(bakes, ENV_W, ENV_H));
         // A small sun is very bright (the real one: ~18000 per unit of Power): stored scaled to fit
         // half floats, scaled back by the shader.
-        if (sunsInBake) { const peak = sunsPeak(bakes); this.setUniform('uEnvSunsScale', peak > 30000 ? peak / 30000 : 1); }
+        this.sunPeak = sunsPeak(bakes);
+        if (sunsInBake) this.setUniform('uEnvSunsScale', this.sunPeak > 30000 ? this.sunPeak / 30000 : 1);
         this.baked = { gen, pt, skyOn, groundLit, suns: suns.slice(), physical, lit, turbidity, horizon, clouds, envStrength };
         const stats = passes.bake(renderer, { sky: skyOn, suns: suns.length > 0, overlay, sunsInBake, gen, sync });
-        this.setUniform('uEnvNight', night);
         if (overlay) {
             this.assignTexture('uEnvOverlay', passes.overlayTexture);
             this.assignTexture('uEnvSuns', passes.sunsTexture);
-            this.assignTexture('uEnvCloudAlpha', passes.sunsTexture);
             this.setUniform('uEnvOverlayMaxMip', Math.log2(ENV_W));
             this.setUniform('uEnvSunsOn', sunsInBake ? 1 : 0);
             this.setUniform('uEnvOverlayOn', 1);
@@ -702,7 +776,6 @@ export class MaterialController {
         this.overlayOn = false;
         this.setUniform('uEnvOverlayOn', 0);
         this.setUniform('uEnvSunsOn', 0);
-        this.setUniform('uEnvNight', 0);
         this.dropOverlayCDF();
     }
 
@@ -735,6 +808,7 @@ export class MaterialController {
         this.setGroundLight(light);
         const gl = light ?? [1, 1, 1];
         this.setUniform('uEnvOverlayAvg', new THREE.Vector3((gl[0] * ground[0] + sky[0]) / w, (gl[1] * ground[1] + sky[1]) / w, (gl[2] * ground[2] + sky[2]) / w));
+        this.envVersion++;
         if (baked.pt) this.compositeWanted = true;
         this.onEnvChanged?.();
     }

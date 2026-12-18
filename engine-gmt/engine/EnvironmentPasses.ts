@@ -1,7 +1,8 @@
 /**
  * EnvironmentPasses — the environment's GPU work (Stage G): the BAKE program (the 1024 x 512
- * lighting image of the Sky, its clouds and the Sun lights, and the small passes around it). Its
- * GLSL is chunks/envPasses.ts; this class owns its render targets, its uniforms and its readbacks.
+ * lighting image of the Sky, its clouds and the Sun lights, and the small passes around it) and the
+ * BACKDROP program (the environment along each output pixel's ray, at full detail). Their GLSL is
+ * chunks/envPasses.ts; this class owns their render targets, their uniforms and their readbacks.
  * MaterialController (grep ENV OVERLAY) decides WHEN they run and packs WHAT they draw (the CPU
  * models' `pack*` functions in features/sunsky/).
  *
@@ -12,6 +13,9 @@
  *   down, as env.ts reads them.
  * - `composite()` renders what the main shader returns as light (env.ts envLight) at the texel
  *   centres, for the path tracer's importance map; its readback is asynchronous.
+ * - `backdrop()` renders the camera's view of the environment for a rectangle of the full output
+ *   (the whole frame plus a margin, or one bucket plus a margin); the main shader samples it
+ *   (main.ts backdropAt).
  * - `fieldSamples()` reads the cloud field's samples once (the clouds' threshold, clouds.ts).
  * - `ready()` compiles the programs in the background at their first use; until then the caller
  *   keeps its change pending.
@@ -19,15 +23,15 @@
  * Pitfalls:
  * - Every pass draws with the renderer's state saved and restored around it (render target,
  *   scissor): it runs inside the frame, between the pipeline's own draws.
- * - The material shares the main uniforms BY REFERENCE (the ground, Strength), so it always sees
- *   this frame's values; its Lit-ground light is its own (1 in STATS, whose ground share the CPU
- *   lights itself).
+ * - The materials share the main uniforms BY REFERENCE (the ground, the camera, Strength,
+ *   Visible), so they always see this frame's values; the bake's Lit-ground light is its own (1 in
+ *   STATS, whose ground share the CPU lights itself).
  * - A readback's result belongs to the bake that started it: callers compare generations.
  * @see docs/adr/0145-every-sun-lights-the-sky.md
  */
 import * as THREE from 'three';
 import { VERTEX_SHADER } from '../shaders/chunks/vertex';
-import { ENV_BAKE_FRAG, ENV_CLOUD_FRAG, ENV_AMB_COLS, ENV_AMB_ROWS, ENV_TOTAL_COLS } from '../shaders/chunks/envPasses';
+import { ENV_BAKE_FRAG, ENV_BACKDROP_FRAG, ENV_CLOUD_FRAG, ENV_AMB_COLS, ENV_AMB_ROWS, ENV_TOTAL_COLS } from '../shaders/chunks/envPasses';
 import type { SkyPack } from '../features/sunsky/sunSky';
 import type { CloudPack } from '../features/sunsky/clouds';
 import type { SunPack } from '../features/sunsky/sunShapes';
@@ -100,6 +104,7 @@ export class EnvironmentPasses {
     private own: Record<string, THREE.IUniform>;
     private bakeMat: THREE.ShaderMaterial;
     private cloudMat: THREE.ShaderMaterial;
+    private backdropMat: THREE.ShaderMaterial;
     private scene = new THREE.Scene();
     private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     private quad: THREE.Mesh;
@@ -113,6 +118,7 @@ export class EnvironmentPasses {
     private stats = floatTarget(16, 4);
     private composited: THREE.WebGLRenderTarget | null = null;
     private overlay: THREE.WebGLRenderTarget;
+    private backdropTarget: THREE.WebGLRenderTarget | null = null;
 
     readonly statsRead = new Readback();
     readonly compositeRead = new Readback();
@@ -150,6 +156,9 @@ export class EnvironmentPasses {
             uSnCount: { value: 0 },
             uSnDir: f32(MAX_SUNS * 3), uSnUp: f32(MAX_SUNS * 3), uSnSide: f32(MAX_SUNS * 3),
             uSnShape: f32(MAX_SUNS * 4), uSnE: f32(MAX_SUNS * 3), uSnMoon: f32(MAX_SUNS * 4), uSnInfo: f32(MAX_SUNS * 4),
+            // BACKDROP
+            uBdRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+            uBdScale: { value: 1 },
         };
         const mat = (frag: string, uniforms: Record<string, THREE.IUniform>) => new THREE.ShaderMaterial({
             vertexShader: VERTEX_SHADER, fragmentShader: frag, uniforms,
@@ -158,6 +167,7 @@ export class EnvironmentPasses {
         // The bake lights its own ground (STATS reads it unlit; COMPOSITE copies the main value in).
         this.bakeMat = mat(ENV_BAKE_FRAG, { ...shared, ...this.own, uGroundLight: { value: new THREE.Vector3(1, 1, 1) } });
         this.cloudMat = mat(ENV_CLOUD_FRAG, { ...shared, ...this.own });
+        this.backdropMat = mat(ENV_BACKDROP_FRAG, { ...shared, ...this.own });
         this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bakeMat);
         this.quad.frustumCulled = false;
         this.scene.add(this.quad);
@@ -251,19 +261,20 @@ export class EnvironmentPasses {
     }
 
     /**
-     * Whether the bake program (and with `clouds` the cloud program) is compiled. The first ask
-     * starts compiling it in the background (KHR_parallel_shader_compile, renderer.compileAsync), so
-     * the frame never waits on it; `onReady` fires when it is in. With `sync` it compiles now (a
-     * synchronous frame: the export flush). Each compiles once and never again: every input is a
-     * uniform. Its cost goes to the app's own [Compile] log.
+     * Whether the programs a job needs are compiled: the bake's (with `clouds` the cloud program's
+     * too), or the backdrop's. The first ask starts compiling them in the background
+     * (KHR_parallel_shader_compile, renderer.compileAsync), so the frame never waits on them;
+     * `onReady` fires when one is in. With `sync` they compile now (a synchronous frame: the export
+     * flush). Each compiles once and never again: every input is a uniform. Its cost goes to the
+     * app's own [Compile] log.
      */
-    ready(renderer: THREE.WebGLRenderer, clouds: boolean, sync = false): boolean {
-        const want = clouds ? [this.bakeMat, this.cloudMat] : [this.bakeMat];
+    ready(renderer: THREE.WebGLRenderer, job: 'bake' | 'bake+clouds' | 'backdrop', sync = false): boolean {
+        const want = job === 'backdrop' ? [this.backdropMat] : job === 'bake+clouds' ? [this.bakeMat, this.cloudMat] : [this.bakeMat];
         let ok = true;
         for (const mat of want) {
             const state = this.programs.get(mat);
             if (state === 'done') continue;
-            const name = mat === this.bakeMat ? 'bake' : 'clouds';
+            const name = mat === this.bakeMat ? 'bake' : mat === this.cloudMat ? 'clouds' : 'backdrop';
             if (sync) {
                 const t0 = performance.now();
                 this.quad.material = mat;
@@ -355,10 +366,37 @@ export class EnvironmentPasses {
         return out;
     }
 
+    /**
+     * The backdrop for `rect` (full-output pixels: x, y, w, h; it may reach past the frame), stored /
+     * `scale`. Returns its texture and that texture's size (it is reallocated only when it must grow,
+     * or shrink a lot; the pass draws into its corner).
+     */
+    backdrop(renderer: THREE.WebGLRenderer, rect: readonly [number, number, number, number], scale: number): { texture: THREE.Texture; size: [number, number] } {
+        const w = rect[2], h = rect[3];
+        let t = this.backdropTarget;
+        if (!t || t.width < w || t.height < h || t.width * t.height > 4 * w * h) {
+            t?.dispose();
+            t = new THREE.WebGLRenderTarget(w, h, {
+                type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+                depthBuffer: false, stencilBuffer: false, generateMipmaps: false,
+            });
+            this.backdropTarget = t;
+        }
+        const target = t;
+        this.within(renderer, () => {
+            (this.own.uBdRect.value as THREE.Vector4).set(rect[0], rect[1], rect[2], rect[3]);
+            this.own.uBdScale.value = scale;
+            target.viewport.set(0, 0, w, h);
+            this.draw(renderer, this.backdropMat, target);
+        });
+        return { texture: target.texture, size: [target.width, target.height] };
+    }
+
     dispose() {
-        for (const t of [this.amb, this.totals, this.consts, this.sunT, this.scratch, this.stats, this.overlay, this.composited]) t?.dispose();
+        for (const t of [this.amb, this.totals, this.consts, this.sunT, this.scratch, this.stats, this.overlay, this.composited, this.backdropTarget]) t?.dispose();
         this.bakeMat.dispose();
         this.cloudMat.dispose();
+        this.backdropMat.dispose();
         this.quad.geometry.dispose();
     }
 }

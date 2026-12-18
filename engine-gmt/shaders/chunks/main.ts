@@ -11,10 +11,6 @@ export const getFragmentMainGLSL = (enablePathTracing: boolean, maxLights: numbe
             ${shadingCall}
         } else {
             if (d < 0.001) d = MISS_DIST;
-            // The stars (env.ts envStars), on the backdrop only, in both render modes (the path
-            // tracer's camera ray starts on a hit, so its misses are here too): at the backdrop's
-            // scale and through the fog, as the sky behind them is.
-            col += envStars(rd) * (uEnvBackgroundStrength * (1.0 - clamp(uFogIntensity, 0.0, 1.0)));
         }
 
         // --- FEATURE INJECTION: POST-INTEGRATOR COMPOSITING ---
@@ -39,6 +35,21 @@ vec3 sanitizeColor(vec3 col) {
     return min(max(col, vec3(0.0)), vec3(65000.0));
 }
 
+// THE BACKDROP (Stage G): what a camera ray sees behind the fractal, rendered for this frame by the
+// environment's own backdrop pass at the full output's pixel centres, at full detail (the Ground,
+// the Sky and its clouds, the Sun lights' shapes, the stars; Strength x Visible; the camera blur's
+// softening: EnvironmentPasses, chunks/envPasses.ts) and looked up here where this ray points, so
+// sub-pixel jitter and the lens land on the right texels. The texture covers uBackdropRect
+// (full-output pixels: origin, size; the frame or a bucket, plus a margin for the lens); a ray
+// beyond it reads its edge (clamped). An orthographic view has one direction: its own pixel.
+vec3 backdropAt(vec3 rd, vec2 uvCoord) {
+    vec2 uvFull = (uCamType > 0.5 && uCamType < 1.5)
+        ? uImageTileOrigin + uvCoord * uImageTileSize
+        : cameraNdcOf(rd) * 0.5 + 0.5;
+    vec2 px = uvFull * uFullOutputResolution - uBackdropRect.xy;
+    return textureLod(uBackdrop, clamp(px, vec2(0.5), uBackdropRect.zw - 0.5) * uBackdropTexel, 0.0).rgb * uBackdropScale;
+}
+
 vec3 renderPixel(vec2 uvCoord, float seedOffset, out float outDepth) {
     vec3 ro = vec3(0.0);
     vec3 rd = vec3(0.0, 0.0, 1.0);
@@ -47,26 +58,15 @@ vec3 renderPixel(vec2 uvCoord, float seedOffset, out float outDepth) {
 
     getCameraRay(uvCoord, ro, rd, stochasticSeed, roClean, rdClean);
 
-    // Background = THE SKY (Solid / Gradient / Image via GetEnvMap) scaled by the
-    // backdrop scale, uEnvBackgroundStrength = Strength x Visible (Strength 0 reads
-    // as 1), derived on the CPU (features/envLevels.ts envBackdropScale); 0 → black
-    // backdrop (ADR-0098). A flat-colour backdrop is the Solid sky source.
-    //
-    // Camera-blur softening of the sky: a mip-LOD blur scaled by the DoF
-    // aperture, ADDED on top of the aperture-jittered ray direction (rd, not
-    // rdClean) so the sky keeps the same grain as the fractal's DoF. Sky is at
-    // infinity → max defocus. Fourth-root curve calibrated to the LOG aperture
-    // slider's practical range (0.001–0.1): 0.005 → lod ≈ 2.4 (visible),
-    // 0.05 → ≈ 4.3 (strong), 1.0 → ≈ 8.5 (washed). Supersedes ADR-0072's
-    // "capped to stay subtle" 0.4·sqrt curve — owner: camera blur must blur
-    // the background MEANINGFULLY. uDOFStrength == 0 → skyBlur 0 → unchanged.
-    float skyBlur = min(0.85, pow(uDOFStrength, 0.25) * 0.9);
+    // Background = THE SKY (the backdrop pass: the Ground, the Sky, the Sun lights at Visible, the
+    // stars) at the backdrop scale, uEnvBackgroundStrength = Strength x Visible (Strength 0 reads
+    // as 1, features/envLevels.ts envBackdropScale); 0 → black backdrop (ADR-0098). The camera
+    // blur's softening of the sky (main.ts until Stage G: a mip-LOD blur by the DoF aperture on top
+    // of the lens-jittered ray) is in the pass; the lens jitter is this ray's own (backdropAt).
     // Per-direction fog in-scatter (fogRadiance, ADR-0097): with Sky Tint up,
     // the fogged sky keeps its directional gradient instead of flattening.
-    // envLight: in path tracing the Sun lights are part of the sky (ADR-0144). Strength does not
-    // scale them (they have their own Power), so the camera sees them at Visible alone.
     vec3 bgCol = mix(
-        envLight(rd, skyBlur, uEnvBackgroundStrength, uEnvVisible),
+        backdropAt(rd, uvCoord),
         fogRadiance(rd),
         clamp(uFogIntensity, 0.0, 1.0));
 

@@ -46,6 +46,8 @@ export class GmtBucketHost implements BucketRenderHost {
     private savedPixelSizeBase_: number = 0;
 
     private currentTileSize = new THREE.Vector2();
+    /** The current image tile's origin in the full output, pixels (the backdrop's bucket region). */
+    private tileOrigin = new THREE.Vector2();
 
     public init(engineRef: BucketEngineRef): void {
         this.engine = engineRef;
@@ -124,6 +126,7 @@ export class GmtBucketHost implements BucketRenderHost {
         originUV?.set(tile.pixelX / fullOutput.w, tile.pixelY / fullOutput.h);
         sizeUV?.set(tile.pixelW / fullOutput.w, tile.pixelH / fullOutput.h);
         pixelOrigin?.set(tile.pixelX, tile.pixelY);
+        this.tileOrigin.set(tile.pixelX, tile.pixelY);
     }
 
     /**
@@ -150,6 +153,10 @@ export class GmtBucketHost implements BucketRenderHost {
             w: pixelRect.pixelW,
             h: pixelRect.pixelH,
         });
+
+        // The backdrop (MaterialController renderBackdrop) for this bucket only, plus its margin:
+        // never one the size of a large output.
+        this.engine.materials.setBackdropRegion([this.tileOrigin.x + pixelRect.pixelX, this.tileOrigin.y + pixelRect.pixelY, pixelRect.pixelW, pixelRect.pixelH]);
     }
 
     public resetAccumulation(): void {
@@ -243,6 +250,7 @@ export class GmtBucketHost implements BucketRenderHost {
 
         this.engine.pipeline.setBucketRendering(false);
         this.engine.pipeline.setBucketScissor(null);
+        this.engine.materials.setBackdropRegion(null);
 
         // Reset region uniforms to full screen.
         this.engine.materials.setUniform(Uniforms.RegionMin, new THREE.Vector2(0, 0));

@@ -1,5 +1,5 @@
 /**
- * SKY_GLSL: the Sky layer, the clouds and the Sun lights' shapes, per direction on the
+ * SKY_GLSL: the Sky layer, the clouds, the Sun lights' shapes and the stars, per direction on the
  * GPU (Stage G). Compiled ONLY into the environment's own two programs (engine-gmt/engine/
  * EnvironmentPasses.ts, chunks/envPasses.ts), never into the main fractal shader: the bake pass
  * evaluates it per texel of the 1024 x 512 lighting image, the backdrop pass per output pixel at the
@@ -43,6 +43,7 @@ uniform vec4 uSkTw0[ENV_SUNS];           // twilight (sunSky.ts twilightOf): (on
 uniform vec4 uSkTw1[ENV_SUNS];           // (ozone r, ozone g, antisolar, shadowTop)
 uniform vec3 uSkTw2[ENV_SUNS];           // the afterglow's tint
 uniform vec3 uSkNight;                   // NIGHT_SKY x nightWeight
+uniform float uEnvNight;                 // the stars' visibility (sunSky.ts starVisibility)
 
 // The clouds (clouds.ts): (threshold, 1 / span, optical depth at density 1, 1 / Size km),
 // (one octave's sigma, Drift, visibility km, on), and each lighting sun's shade path.
@@ -357,5 +358,67 @@ vec2 sunShapeAt(int k, vec3 v, float aa, float squash) {
         return vec2(m * max(0.0, dot(n, L.xyz)), m * mu);
     }
     return vec2(m * (shape == 0 ? 1.0 - SUN_LIMB_U * (1.0 - mu) : 1.0));
+}
+
+// ---- the stars (moved from lighting/env.ts with Stage G; ADR-0145) ----
+// A starfield drawn per pixel on the backdrop only, never in reflections or lighting: their light is
+// negligible, and a baked texel (0.35 deg) would make them blobs. In the environment's frame, so
+// Rotation turns them. The sphere is an equi-angular cube grid, STAR_CELLS cells along each face's
+// edge (~1 deg); a cell holds at most one star, jittered inside it away from its edges, its
+// brightness from a realistic count (N(<m) ~ 10^(0.5 m): many faint, few bright), its colour a
+// blackbody between 3000 K and 12000 K (more white-blue than red). Each is a gaussian about one
+// OUTPUT pixel wide (the pixel's angle from the FOV and the full output's height), so stars stay
+// points at any render size, and the accumulation's sub-pixel jitter averages to a smooth point. Past
+// STAR_SIGMA_MAX (a coarse pixel) the gaussian stops growing and keeps its energy, so it never
+// reaches past its cell.
+// Seen as far as the sky is dark (uEnvNight), the Sky covers the direction and the clouds let it
+// through (seen). Stars (materials.skyStars) scales them. Zero work while either is 0 (all of
+// daytime); none in an orthographic view (one direction).
+// @assumption the field's density, brightness and colours are tuned by eye (at Stars 1 and default
+//   exposure, a 1280 x 720 view 15 deg up shows well over 100 stars on the navy night sky).
+const float STAR_CELLS = 90.0;
+const float STAR_FILL = 0.75;          // the share of cells with a star
+const float STAR_FAINT = 2.5e-3;       // the faintest star's flux, the brightest's = 1 (6.5 magnitudes)
+const float STAR_PEAK = 3.0;           // the brightest star's peak radiance at Stars 1
+const float STAR_SIGMA_MAX = 0.05 * 1.5707963 / STAR_CELLS;   // 3 sigma inside the jitter's margin
+
+uvec3 starHash(uvec3 v) {    // pcg3d (Jarzynski & Olano 2020)
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    v ^= v >> 16u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    return v;
+}
+
+vec3 envStars(vec3 rdWorld, float seen) {
+    if (uSkyStars * uEnvNight * seen <= 0.0 || (uCamType > 0.5 && uCamType < 1.5)) return vec3(0.0);
+    vec3 d = uEnvRotationMatrix * rdWorld;
+    // The cube face and the direction on it (major axis = 1); the cell, equi-angular.
+    vec3 a = abs(d);
+    vec2 fc; uint face;
+    if (a.x >= a.y && a.x >= a.z) { fc = d.yz / a.x; face = d.x > 0.0 ? 0u : 1u; }
+    else if (a.y >= a.z)          { fc = d.xz / a.y; face = d.y > 0.0 ? 2u : 3u; }
+    else                          { fc = d.xy / a.z; face = d.z > 0.0 ? 4u : 5u; }
+    vec2 cell = floor((atan(fc) * (2.0 / PI) + 0.5) * STAR_CELLS);
+    vec3 h = vec3(starHash(uvec3(uvec2(cell), face))) * (1.0 / 4294967296.0);
+    if (h.z > STAR_FILL) return vec3(0.0);
+    // The star, in the same face frame; the angle to it (a chord: the angles are small).
+    vec2 fs = tan(((cell + 0.15 + 0.7 * h.xy) / STAR_CELLS - 0.5) * (0.5 * PI));
+    vec3 dv = normalize(vec3(fc, 1.0)) - normalize(vec3(fs, 1.0));
+    float pix = uCamType > 1.5 ? PI / uFullOutputResolution.y : 2.0 * length(uCamBasisY) / uFullOutputResolution.y;
+    float sigma = 0.45 * pix, keep = 1.0;
+    if (sigma > STAR_SIGMA_MAX) { keep = (sigma * sigma) / (STAR_SIGMA_MAX * STAR_SIGMA_MAX); sigma = STAR_SIGMA_MAX; }
+    float g = exp(-0.5 * dot(dv, dv) / (sigma * sigma));
+    if (g < 1.0e-3) return vec3(0.0);
+    vec3 h2 = vec3(starHash(uvec3(uvec2(cell), face + 6u))) * (1.0 / 4294967296.0);
+    float flux = min(1.0, STAR_FAINT * pow(max(h2.x, 1.0e-7), -0.8));
+    // Blackbody colour: Planck at 610 / 550 / 465 nm, white-balanced to 6500 K.
+    float T = mix(3000.0, 12000.0, sqrt(h2.y));
+    vec3 lam = vec3(0.610, 0.550, 0.465);    // micrometres
+    vec3 planck = 1.0 / (pow(lam, vec3(5.0)) * (exp(14388.0 / (lam * T)) - 1.0));
+    vec3 white = 1.0 / (pow(lam, vec3(5.0)) * (exp(14388.0 / (lam * 6500.0)) - 1.0));
+    vec3 col = planck / white;
+    col /= dot(col, vec3(0.2126, 0.7152, 0.0722));
+    return col * (flux * g * keep * STAR_PEAK * uSkyStars * uEnvNight * seen);
 }
 `;

@@ -211,7 +211,7 @@ export const MaterialFeature: FeatureDefinition = {
             default: 1.0,
             label: 'Visible',
             shortId: 'ew',
-            // Read as-is only by the Sun discs a camera ray sees (main.ts envLight sunScale).
+            // Read as-is only by the Sun lights a camera ray sees (chunks/envPasses.ts backdrop).
             uniform: 'uEnvVisible',
             // The slider's range; a typed value may go past it (DDFS max is soft). Converted
             // scenes stop at VISIBLE_CONVERTED_MAX (features/envLevels.ts).
@@ -389,7 +389,7 @@ export const MaterialFeature: FeatureDefinition = {
             description: 'Slides the clouds across the sky, about one cloud Size per unit; any value works. Keyframe it to make the clouds move.',
             helpId: 'scene.background',
         },
-        // Stars (chunks/lighting/env.ts envStars): drawn per pixel on the backdrop, at night only
+        // Stars (chunks/lighting/sky.ts envStars): drawn per pixel by the backdrop pass, at night only
         // (uEnvNight, set by the bake). A runtime uniform: no recompile.
         skyStars: {
             type: 'float', default: 1, label: 'Stars', shortId: 'st', uniform: 'uSkyStars',
@@ -473,7 +473,7 @@ export const MaterialFeature: FeatureDefinition = {
     extraUniforms: [
         // The BACKDROP's scale, Strength x Visible with Strength 0 read as 1: derived every frame
         // by UniformManager.syncFrame through envBackdropScale (features/envLevels.ts), the one
-        // place that rule is written. Read by the camera ray's sky (main.ts) and the stars.
+        // place that rule is written. Read by the backdrop pass (chunks/envPasses.ts).
         { name: 'uEnvBackgroundStrength', type: 'float', default: 1 },
         { name: 'uEnvOverlay', type: 'sampler2D', default: null },
         { name: 'uEnvOverlayOn', type: 'float', default: 0 },
@@ -483,10 +483,14 @@ export const MaterialFeature: FeatureDefinition = {
         { name: 'uEnvSuns', type: 'sampler2D', default: null },
         { name: 'uEnvSunsOn', type: 'float', default: 0 },
         { name: 'uEnvSunsScale', type: 'float', default: 1 },
-        // NIGHT (Stage E): how visible the stars are (0 by day) and the clouds' opacity per texel
-        // (R, the overlay's size and frame), both from the bake.
-        { name: 'uEnvNight', type: 'float', default: 0 },
-        { name: 'uEnvCloudAlpha', type: 'sampler2D', default: null },
+        // THE BACKDROP (Stage G): what a camera ray sees behind the fractal, rendered each frame by
+        // the environment's backdrop pass (EnvironmentPasses) over a rect of the full output
+        // (pixels: origin, size; the frame or a bucket, plus a margin), stored / uBackdropScale to
+        // fit half floats; uBackdropTexel = 1 / the texture's size. main.ts backdropAt reads it.
+        { name: 'uBackdrop', type: 'sampler2D', default: null },
+        { name: 'uBackdropRect', type: 'vec4', default: new THREE.Vector4(0, 0, 1, 1) },
+        { name: 'uBackdropTexel', type: 'vec2', default: new THREE.Vector2(1, 1) },
+        { name: 'uBackdropScale', type: 'float', default: 1 },
         // A Lit ground's light (E / pi), (1, 1, 1) while Lit is off: MaterialController, GROUND LIGHT.
         { name: 'uGroundLight', type: 'vec3', default: new THREE.Vector3(1, 1, 1) },
     ],

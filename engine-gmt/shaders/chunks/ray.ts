@@ -1,5 +1,54 @@
 
 
+/**
+ * The camera's projection, ONE source for every program that needs a camera ray: the main shader's
+ * getCameraRay (below) and the environment's backdrop pass (chunks/envPasses.ts), which renders the
+ * sky the main shader then looks up along the same rays (main.ts backdropAt). `cameraRayDir` maps a
+ * point of the full output (ndc, -1..1; before jitter and lens) to its ray; `cameraNdcOf` is its
+ * inverse for perspective and the 360 equirect (an orthographic view has one direction).
+ */
+export const CAMERA_PROJECTION_GLSL = `
+vec3 cameraRayDir(vec2 uv, out vec3 ro) {
+    vec3 forward = uCamForward;
+    vec3 right = uCamBasisX;
+    vec3 up = uCamBasisY;
+    ro = vec3(0.0);
+    if (uCamType > 1.5) {
+        // EQUIRECTANGULAR (360 SKYBOX)
+        float lambda = uv.x * PI;
+        float phi = uv.y * 1.5707963268;
+        float cPhi = cos(phi);
+        vec3 localRd = vec3(
+            sin(lambda) * cPhi,
+            sin(phi),
+            -cos(lambda) * cPhi
+        );
+        vec3 r = normalize(right);
+        vec3 u = normalize(up);
+        vec3 f = normalize(forward);
+        return r * localRd.x + u * localRd.y + f * -localRd.z;
+    }
+    if (uCamType > 0.5) {
+        // ORTHOGRAPHIC
+        ro = uv.x * right + uv.y * up;
+        return normalize(forward);
+    }
+    // PERSPECTIVE
+    return normalize(forward + uv.x * right + uv.y * up);
+}
+
+// The full output's ndc a ray direction comes from (perspective, equirect; not orthographic).
+vec2 cameraNdcOf(vec3 rd) {
+    vec3 f = uCamForward, r = uCamBasisX, u = uCamBasisY;
+    if (uCamType > 1.5) {
+        float lx = dot(rd, normalize(r)), ly = dot(rd, normalize(u)), lf = dot(rd, normalize(f));
+        return vec2(atan(lx, lf) / PI, asin(clamp(ly, -1.0, 1.0)) / 1.5707963268);
+    }
+    float k = max(dot(rd, f) / dot(f, f), 1.0e-6);
+    return vec2(dot(rd, r) / (dot(r, r) * k), dot(rd, u) / (dot(u, u) * k));
+}
+`;
+
 export const getRayGLSL = (renderMode: 'Direct' | 'PathTracing') => {
     
      // Both render modes now always seed the per-pixel stochasticSeed. Direct used
@@ -17,6 +66,7 @@ export const getRayGLSL = (renderMode: 'Direct' | 'PathTracing') => {
 // STAGE 1: RAY GENERATION
 // Handles Camera Basis and Depth of Field
 // ------------------------------------------------------------------
+${CAMERA_PROJECTION_GLSL}
 void getCameraRay(vec2 uvCoord, out vec3 ro, out vec3 rd, out float stochasticSeed, out vec3 roClean, out vec3 rdClean) {
     // IMAGE-TILE UV REMAP: map the fullscreen quad's UV (0..1 across this render surface)
     // into the full-output image's UV space. Default uImageTileOrigin=(0,0), uImageTileSize=(1,1)
@@ -63,37 +113,11 @@ void getCameraRay(vec2 uvCoord, out vec3 ro, out vec3 rd, out float stochasticSe
                                  : getBlueNoise4(noisePixel).r;
     }
     
-    vec3 forward = uCamForward;
     vec3 right = uCamBasisX;
     vec3 up = uCamBasisY;
-    
-    // --- PROJECTION SWITCH ---
-    if (uCamType > 1.5) {
-        // EQUIRECTANGULAR (360 SKYBOX)
-        float lambda = uv.x * PI;
-        float phi = uv.y * 1.5707963268;
-        float cPhi = cos(phi);
-        vec3 localRd = vec3(
-            sin(lambda) * cPhi,
-            sin(phi),
-            -cos(lambda) * cPhi
-        );
-        vec3 r = normalize(right);
-        vec3 u = normalize(up);
-        vec3 f = normalize(forward);
-        mat3 rot = mat3(r, u, -f);
-        rd = r * localRd.x + u * localRd.y + f * -localRd.z;
-        ro = vec3(0.0);
-        // Fallthrough to DOF logic allowed
-    } else if (uCamType > 0.5) {
-        // ORTHOGRAPHIC
-        rd = normalize(forward);
-        ro = uv.x * right + uv.y * up;
-    } else {
-        // PERSPECTIVE
-        rd = normalize(forward + uv.x * right + uv.y * up);
-        ro = vec3(0.0);
-    }
+
+    // --- PROJECTION (perspective, orthographic, the 360 equirect): CAMERA_PROJECTION_GLSL ---
+    rd = cameraRayDir(uv, ro);
 
     // Save clean ray before DoF jitter — used for stable depth readback
     roClean = ro;

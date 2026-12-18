@@ -487,6 +487,9 @@ export class WorkerExporter {
         // the environment's asynchronous work cannot run inside the synchronous frame below. What it
         // changed for the lights (Direct mode's cloud dimming) is synced again.
         if (this.engine.materials.flushEnvironment(this.renderer)) this.engine.syncFrame(this.camera, { clock: { elapsedTime: time } });
+        // The frame's backdrop (the samples below are drawn straight to the scene, not through the
+        // pipeline, which renders it).
+        this.engine.materials.renderBackdropNow(this.renderer);
     }
 
     /**

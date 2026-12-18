@@ -1,12 +1,13 @@
 /**
- * The environment's own program (Stage G): the BAKE (the lighting image and the small passes
- * around it). Driven by
+ * The environment's own programs (Stage G): the BAKE (the lighting image and the small passes
+ * around it) and the BACKDROP (what each output pixel sees behind the fractal). Driven by
  * engine-gmt/engine/EnvironmentPasses.ts; never part of the main fractal shader, so the sky adds
  * nothing to its compile time, and neither recompiles on any slider (every input is a uniform).
  *
- * It is assembled from the same chunks as the main shader where they share a piece: the uniform
- * schema (so it can read the ground's uniforms by reference), the Ground's lookup (lighting/env.ts
- * envSampleCore with ENV_GROUND_ONLY: the overlay is what it makes) and the sky (lighting/sky.ts).
+ * They are assembled from the same chunks as the main shader where they share a piece: the uniform
+ * schema (so they read the ground's and the camera's uniforms by reference), the Ground's lookup
+ * (lighting/env.ts envSampleCore with ENV_GROUND_ONLY: the Sky is what they draw), the camera's ray
+ * (ray.ts CAMERA_PROJECTION_GLSL, the main shader's own) and the sky (lighting/sky.ts).
  *
  * BAKE passes (uniform uEnvPass; one program, one draw each, EnvironmentPasses PASS_*):
  *   0 AMB       128 x 2: the clear sky over the line, per column, weighted as a level cloud deck sees
@@ -17,7 +18,7 @@
  *               uEnvConst.
  *   3 OVERLAY   W x H: the Sky with its clouds (premultiplied, alpha = cover); a second target holds
  *               the Sun lights in path tracing, supersampled and energy-exact (/ uEnvSunsScale for
- *               half floats), and in its alpha the clouds' opacity (the stars read it).
+ *               half floats).
  *   4 STATS     16 x 4, read back by the CPU: per Sun (transmittance, total); per band of the overlay's
  *               64 x 32 mip, the Sky's light on a level surface, the ground's uncovered share and the
  *               Sky, both solid-angle weighted (the Lit ground's light, the rough-reflection average).
@@ -34,6 +35,7 @@ import { UNIFORMS } from './uniforms';
 import { GLSL_MATH_CONSTANTS, TEXTURE_PROFILE_GLSL } from './math';
 import { LIGHTING_ENV } from './lighting/env';
 import { SKY_GLSL } from './lighting/sky';
+import { CAMERA_PROJECTION_GLSL } from './ray';
 
 const COMMON = `${UNIFORMS}
 ${GLSL_MATH_CONSTANTS}
@@ -173,7 +175,7 @@ void passOverlay(ivec2 p, out vec4 sky, out vec4 suns) {
             sky = vec4(rgb, sp.x);
         }
     }
-    suns = vec4(uEnvBakeSunsOn > 0.5 ? sunsBaked(envDirAt(float(p.x) + 0.5, float(j) + 0.5, uEnvSize), p.x, j) / uEnvSunsScale : vec3(0.0), opacity);
+    suns = vec4(uEnvBakeSunsOn > 0.5 ? sunsBaked(envDirAt(float(p.x) + 0.5, float(j) + 0.5, uEnvSize), p.x, j) / uEnvSunsScale : vec3(0.0), 0.0);
 }
 
 // STATS and COMPOSITE share one Ground lookup (one call site; fxc inlines each): STATS walks
@@ -238,5 +240,69 @@ void main() {
     float fv = clField(q, ones, CL_OCT, CL_NONE, rem);
     o0 = uEnvCloudPass == 0 ? vec4(fv, clNoise(q.x * 0.71 + 0.3, q.y * 0.71 + 0.9, 7), 0.0, 0.0)
         : vec4(through ? 1.0 : exp(-clDensity(fv, 0.0) * uClK.z), 0.0, 0.0, 0.0);
+}
+`;
+
+// BACKDROP: one output pixel's ray (the main shader's camera, unjittered: CAMERA_PROJECTION_GLSL),
+// the environment along it at the pixel's footprint: the Ground (its image filtered to the pixel),
+// the Sky and its clouds over the pixel's span of elevation, the Sun lights anti-aliased to it
+// (Edge Softness and the footprint widen an edge together), and the stars. The camera blur widens
+// the footprint by its sky softening (main.ts until Stage G: a mip of the 1024-wide sky, 2^(skyBlur
+// 10) texels of 2 pi / 1024); the lens's own jitter is the main shader's lookup (main.ts backdropAt).
+export const ENV_BACKDROP_FRAG = `${COMMON}
+${CAMERA_PROJECTION_GLSL}
+uniform vec4 uBdRect;                  // this pass's rect of the full output, pixels: origin, size
+uniform float uBdScale;                // stored = value / scale (half floats)
+
+layout(location = 0) out vec4 o0;
+
+// The Sun lights seen along v (environment frame) at a footprint aa: each one's light x its cloud
+// transmittance over its total, x its shape anti-aliased to the footprint.
+vec3 sunsSeen(vec3 v, float aa) {
+    vec3 sum = vec3(0.0);
+    for (int k = 0; k < uSnCount; k++) {
+        vec4 info = uSnInfo[k];
+        if (dot(v, uSnDir[k]) < cos(min(info.z + 4.0 * aa, PI))) continue;
+        vec2 tc = texelFetch(uEnvConst, ivec2(k, 1), 0).xy;
+        if (!(tc.x > 0.0)) continue;
+        sum += uSnE[k] * (tc.y / tc.x) * sunShapeAt(k, v, aa, info.w).x;
+    }
+    return sum;
+}
+
+void main() {
+    vec2 ndc = (uBdRect.xy + gl_FragCoord.xy) / uFullOutputResolution * 2.0 - 1.0;
+    vec2 dn = 2.0 / uFullOutputResolution;
+    vec3 ro;
+    vec3 rd = cameraRayDir(ndc, ro);
+    float pix = max(length(cameraRayDir(ndc + vec2(dn.x, 0.0), ro) - rd), length(cameraRayDir(ndc + vec2(0.0, dn.y), ro) - rd));
+    pix = max(pix, 1.0e-5);
+    float skyBlur = min(0.85, pow(uDOFStrength, 0.25) * 0.9);
+    float blurA = skyBlur > 0.0 ? exp2(skyBlur * 10.0) * (TAU / 1024.0) : 0.0;
+    float fp = sqrt(pix * pix + blurA * blurA);
+
+    g_envConeAngle = pix;
+    vec3 ground = envSampleCore(rd, skyBlur, true);
+    g_envConeAngle = 0.0;
+
+    vec3 d = uEnvRotationMatrix * rd;
+    float e = asin(clamp(d.y, -1.0, 1.0)) / SKY_RAD, fpd = fp / SKY_RAD;
+    float hl = length(d.xz);
+    vec2 h = hl > 1.0e-9 ? d.xz / hl : vec2(1.0, 0.0);
+    vec4 sky = vec4(0.0);
+    float opacity = 0.0;
+    if (uSkOn > 0.5) {
+        float top = e + 0.5 * fpd, bottom = e - 0.5 * fpd;
+        vec2 sp = skySpan(top, bottom);
+        if (sp.x > 0.0) {
+            vec3 ds = skyDirAt(sp.y, h);
+            float az = fp / max(cos(max(0.0, skyAbove(sp.y)) * SKY_RAD), 1.0e-3);
+            sky = vec4(cloudsOver(skyClear(ds, sp.y, h) * sp.x, ds, sp.y, h, sp.x, top, max(bottom, uSkLine), az, opacity), sp.x);
+        }
+    }
+    vec3 col = (ground * (1.0 - sky.a) + sky.rgb) * uEnvBackgroundStrength;
+    col += sunsSeen(d, fp) * uEnvVisible;
+    col += envStars(rd, sky.a * (1.0 - opacity)) * uEnvBackgroundStrength;
+    o0 = vec4(col / uBdScale, 1.0);
 }
 `;
