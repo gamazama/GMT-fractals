@@ -130,7 +130,12 @@ no migrations; `materials.envRotation` has shipped and needs one.
   shading.ts: Direct's ambient is `GetEnvMap(n, 1.0)`, a near-global average, not the
   cosine-weighted irradiance around the normal, so a sphere's top and underside get the same
   sky light; the fix would be irradiance from the bake (e.g. 9 spherical-harmonic coefficients).
-  After G (same files).
+  After G (same files). DONE 2026-12-18: measured (debug/scratch/stage-h/), then built
+  (25eb2a7d .. 664464a8), ADR-0148. The real gap was a hidden x0.33 on Direct's environment light;
+  old files keep the brightness of the mode they were made in (v11's k), Direct presets rescaled;
+  AO physical, no option (owner); Stochastic AO bias fixed; SH9 ambient. Both: grey 0.52 -> 0.95,
+  Mandelbulb 0.31 -> 0.71. Open: kD on the matte base, the specular LOD (~2 mips too sharp) and an
+  unblurred Gradient, a Softbox lit as a point, fractal interreflection.
 - Later: **fold Directional into Sun** as Shape "None" (invisible, sizeless, may follow the
   camera), old scenes loading as that, once a Sun has volumetric scatter and the Cast Shadows
   switch in path tracing. Until then Directional stays: it follows the camera, moves for free

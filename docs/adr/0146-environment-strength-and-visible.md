@@ -1,5 +1,11 @@
 # ADR-0146: The environment has a Strength and a Visible
 
+> **Update 2026-12-18, later (amended by ADR-0148):** Direct now lights with Strength as the path
+> tracer does; its hidden ×0.33 is gone. Decision 6's mapping gains a factor k: 0.33 for a file
+> saved in Direct, 1 for one saved path traced. Strength becomes E·k, Visible becomes B / (E·k), and
+> Visible's cap becomes 100 / k. Modulation rules scale their gain and offset by the same factor.
+> The built-in scenes made in Direct were rescaled once by k. The rest stands.
+
 **Status:** Accepted, 2026-12-18. The owner's design. Supersedes ADR-0098's independent Sky
 Visibility; the rest of ADR-0098 stands: the backdrop is the sky, and Solid is a Source.
 

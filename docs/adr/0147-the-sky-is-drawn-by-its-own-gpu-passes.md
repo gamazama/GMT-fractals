@@ -1,5 +1,9 @@
 # ADR-0147: The sky is drawn by its own GPU passes, outside the main shader
 
+> **Update 2026-12-18, later (ADR-0148; decision unchanged):** a fourth program,
+> `ENV_IRRADIANCE_FRAG`, projects the environment onto SH9 coefficients for Direct's ambient. It is
+> built the same way: compiled once in the background, about 0.9 s, and never on a slider.
+
 Status: Accepted (2026-12-18)
 
 ## Context
