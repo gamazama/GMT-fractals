@@ -43,7 +43,7 @@
       "engine-gmt/engine/CompileScheduler.ts": 1,
       "engine-gmt/engine/ConfigDefaults.ts": 2,
       "engine-gmt/engine/FractalEngine.ts": 18,
-      "engine-gmt/engine/MaterialController.ts": 8,
+      "engine-gmt/engine/MaterialController.ts": 7,
       "engine-gmt/engine/managers/ConfigManager.ts": 9,
       "engine-gmt/engine/managers/UniformManager.ts": 1,
       "engine-gmt/engine/weave/nativeResolver.ts": 4,
