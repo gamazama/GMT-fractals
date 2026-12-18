@@ -114,9 +114,9 @@ export const MarbleMarcher: FractalDefinition = {
             },
             texturing: { active: false, scaleX: 4, scaleY: 24, offset: {x:-0.02,y:-0.08}, mapU: 6, mapV: 8, layer1Data: null },
             materials: {
-                reflection: -0.44, specular: 0, roughness: 0.5, diffuse: 0.92, envStrength: 0,
+                reflection: -0.44, specular: 0, roughness: 0.5, diffuse: 0.92, envIntensity: 0, envVisible: 1,
                 rim: 0, rimExponent: 4, emission: 0.085, emissionColor: "#ffffff", emissionMode: 1,
-                envMapVisible: false, envSource: 1, useEnvMap: true, envRotation: 0,
+                envMapVisible: false, envSource: 2, useEnvMap: true, envRotation: 0,
                 envGradientStops: [{ id: "0", position: 0.03, color: "#130606" }, { id: "1", position: 0.14, color: "#463434" }, { id: "2", position: 0.41, color: "#824040" }, { id: "3", position: 0.68, color: "#BCBCBC" }, { id: "4", position: 1, color: "#875656" }]
             },
             atmosphere: {

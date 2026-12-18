@@ -138,7 +138,7 @@ export const PseudoKleinianMod4: FractalDefinition = {
             reflections: { enabled: true, reflectionMode: 1, steps: 64, mixStrength: 1, roughnessThreshold: 0.62 },
             materials: {
                 diffuse: 1.5, reflection: 0.04, specular: 1.07, roughness: 0.19,
-                rim: 0.256, rimExponent: 10, envStrength: 0, envBackgroundStrength: 0.2,
+                rim: 0.256, rimExponent: 10, envIntensity: 0, envVisible: 0.2,
                 envSource: 1, useEnvMap: false, envRotation: 0,
                 emission: 0, emissionMode: 0, emissionColor: "#ffffff",
                 envGradientStops: [

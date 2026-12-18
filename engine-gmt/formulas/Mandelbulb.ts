@@ -103,7 +103,7 @@ export const Mandelbulb: FractalDefinition = {
                 aoEnabled: true, aoSamples: 5, aoStochasticCp: true
             },
             materials: {
-                reflection: 0.2, specular: 0.6, roughness: 0.75, diffuse: 1, envStrength: 0.3,
+                reflection: 0.2, specular: 0.6, roughness: 0.75, diffuse: 1, envIntensity: 0.3, envVisible: 0,
                 rim: 0, rimExponent: 3, emission: 0, emissionMode: 0, emissionColor: "#ffffff",
                 envMapVisible: false, useEnvMap: true, envSource: 1,
                 envGradientStops: [

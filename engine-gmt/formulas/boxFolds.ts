@@ -208,6 +208,8 @@ if (${P}hasRot) {
             features: {
                 coreMath,
                 quality: { estimator: 1.0, fudgeFactor: 0.45, distanceMetric: 0.0 },
+                lighting: { specularModel: 1 },
+                materials: { envSource: 2, envIntensity: 1, envVisible: 1 },
             },
             cameraPos: { x: 0, y: 0, z: 6 },
             cameraRot: { x: 0, y: 0, z: 0, w: 1 },

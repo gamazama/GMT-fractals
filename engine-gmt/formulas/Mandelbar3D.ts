@@ -78,7 +78,7 @@ export const Mandelbar3D: FractalDefinition = {
                 aoIntensity: 0.37, aoSpread: 0.1
             },
             materials: {
-                reflection: 0.35, specular: 0, roughness: 0.38, diffuse: 0, envStrength: 0,
+                reflection: 0.35, specular: 0, roughness: 0.38, diffuse: 0, envIntensity: 1, envVisible: 1, envSource: 2,
                 rim: 0, rimExponent: 2,
                 emission: 2.59, emissionColor: "#ffffff", emissionMode: 0
             },

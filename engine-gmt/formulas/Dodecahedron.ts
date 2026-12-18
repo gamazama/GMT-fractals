@@ -111,7 +111,7 @@ export const Dodecahedron: FractalDefinition = {
             texturing: { active: false, offset: {x:-0.02,y:-0.08}, mapU: 6, mapV: 8, layer1Data: null },
             materials: {
                 diffuse: 2, reflection: 0, specular: 1.02, roughness: 0.468,
-                rim: 0, rimExponent: 4.5, envStrength: 0.11, envBackgroundStrength: 0.18,
+                rim: 0, rimExponent: 4.5, envIntensity: 0.11, envVisible: 1.636364,
                 envSource: 1, useEnvMap: false, envRotation: 0,
                 emission: 0, emissionMode: 0, emissionColor: "#ffffff",
                 envGradientStops: [

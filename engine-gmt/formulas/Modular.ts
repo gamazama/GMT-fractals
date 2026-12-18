@@ -30,6 +30,7 @@ export const Modular: FractalDefinition = {
         formula: 'Modular',
         features: {
             coreMath: { iterations: 16, paramA: 8, paramB: 0, paramC: 0, paramD: 0, paramE: 0, paramF: 0 },
+            materials: { envSource: 2, envIntensity: 1, envVisible: 1 },
             lighting: { specularModel: 1, shadows: true, shadowSoftness: 16, shadowIntensity: 1, shadowBias: 0.002 }
         },
         pipeline: JULIA_REPEATER_PIPELINE,

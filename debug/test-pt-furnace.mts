@@ -86,7 +86,7 @@ await page.evaluate(`(async () => {
     ptBounces: 8, ptGIStrength: 1, ptMaxLuminance: 200,
   });
   st.setAtmosphere({ fogColor: '#ffffff', fogIntensity: 0, fogDensity: 0, glowIntensity: 0 });
-  st.setMaterials({ envSource: 2, envStrength: ${SKY}, envBackgroundStrength: ${SKY}, diffuse: 1, emission: 0, rim: 0 });
+  st.setMaterials({ envSource: 2, envIntensity: ${SKY}, envVisible: 1, diffuse: 1, emission: 0, rim: 0 });
   st.setColoring({ gradient: { stops: [
       { id: 'w0', position: 0, color: '#ffffff', bias: 0.5, interpolation: 'linear' },
       { id: 'w1', position: 1, color: '#ffffff', bias: 0.5, interpolation: 'linear' } ], colorSpace: 'linear' },

@@ -114,7 +114,7 @@ export const KaliBox: FractalDefinition = {
             },
             materials: {
                 diffuse: 1, reflection: 0, specular: 1, roughness: 0.3,
-                rim: 0, rimExponent: 3, envStrength: 0.35, envBackgroundStrength: 0.15,
+                rim: 0, rimExponent: 3, envIntensity: 0.35, envVisible: 0.4285714,
                 envSource: 1, useEnvMap: false, envRotation: 0,
                 emission: 0, emissionMode: 0, emissionColor: "#ffffff",
                 envGradientStops: [

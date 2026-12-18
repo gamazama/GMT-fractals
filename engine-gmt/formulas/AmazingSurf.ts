@@ -68,9 +68,9 @@ export const AmazingSurf: FractalDefinition = {
             },
             texturing: { active: false, scaleX: 1, scaleY: 1, offset: {x:0,y:0}, mapU: 6, mapV: 1, layer1Data: null },
             materials: {
-                reflection: 0.44, specular: 2, roughness: 0.51, diffuse: 1.01, envStrength: 0,
+                reflection: 0.44, specular: 2, roughness: 0.51, diffuse: 1.01, envIntensity: 0, envVisible: 1,
                 rim: 0, rimExponent: 4, emission: 0.00, emissionColor: "#ffffff", emissionMode: 0,
-                envMapVisible: false, useEnvMap: true, envSource: 1, envRotation: 0,
+                envMapVisible: false, useEnvMap: true, envSource: 2, envRotation: 0,
                 envGradientStops: [ { id: "1767120246151", position: 0, color: "#88ccff", bias: 0.5, interpolation: "linear" }, { id: "hor", position: 0.5, color: "#223344", bias: 0.5, interpolation: "smooth" }, { id: "zen", position: 0.9454191033138402, color: "#88ccff", bias: 0.5, interpolation: "smooth" } ]
             },
             atmosphere: {

@@ -182,6 +182,7 @@ void kk_invert(inout vec3 z, inout float dr, vec3 cen, float R2) {
         formula: 'Julia3D',
         features: {
             lighting: { specularModel: 1 },
+            materials: { envSource: 2, envIntensity: 1, envVisible: 1 },
             coreMath: {
                 iterations: 16,
                 paramA: 1.7320508,

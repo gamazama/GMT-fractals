@@ -134,6 +134,7 @@ export const Julia3DZorich: FractalDefinition = {
         formula: 'Julia3DZorich',
         features: {
             lighting: { specularModel: 1 },
+            materials: { envSource: 2, envIntensity: 1, envVisible: 1 },
             coreMath: {
                 iterations: 30,
                 paramA: 2,

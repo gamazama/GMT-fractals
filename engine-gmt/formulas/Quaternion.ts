@@ -132,7 +132,7 @@ export const Quaternion: FractalDefinition = {
                 aoIntensity: 0, aoSpread: 2
             },
             materials: {
-                reflection: 0.32, specular: 0.47, roughness: 0.5, diffuse: 2, envStrength: 0,
+                reflection: 0.32, specular: 0.47, roughness: 0.5, diffuse: 2, envIntensity: 1, envVisible: 1, envSource: 2,
                 rim: 0, rimExponent: 3.6, emission: 0.0001, emissionColor: "#ffffff", emissionMode: 0
             },
             geometry: {

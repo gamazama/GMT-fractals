@@ -115,7 +115,7 @@ export const PseudoKleinian06: FractalDefinition = {
                 ], colorSpace: 'linear' },
             },
             materials: {
-                reflection: 0.1, specular: 1.5, roughness: 0.4, diffuse: 1.5, envStrength: 0.3,
+                reflection: 0.1, specular: 1.5, roughness: 0.4, diffuse: 1.5, envIntensity: 0.3, envVisible: 0,
                 rim: 0, rimExponent: 1, emission: 0, emissionColor: '#ffffff', emissionMode: 0,
                 envMapVisible: false, envSource: 1, useEnvMap: true, envRotation: 0,
                 envGradientStops: [

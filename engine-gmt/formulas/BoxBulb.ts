@@ -91,7 +91,7 @@ export const BoxBulb: FractalDefinition = {
                 aoIntensity: 0, aoSpread: 0.1
             },
             materials: {
-                reflection: 0.4, specular: 1.05, roughness: 0.25, diffuse: 0.21, envStrength: 0,
+                reflection: 0.4, specular: 1.05, roughness: 0.25, diffuse: 0.21, envIntensity: 0, envVisible: 1, envSource: 2,
                 rim: 0, rimExponent: 4, emission: 0.01, emissionColor: "#ffffff", emissionMode: 0
             },
             geometry: { juliaMode: false, juliaX: 0.19, juliaY: -0.93, juliaZ: -0.41, hybridMode: false, hybridIter: 2, hybridScale: 2, hybridMinR: 0.5, hybridFixedR: 1, hybridFoldLimit: 1 },

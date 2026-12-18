@@ -144,7 +144,7 @@ export const MixPinski: FractalDefinition = {
             },
             materials: {
                 diffuse: 1.2, reflection: 0, specular: 0.58, roughness: 0.333,
-                rim: 0.1, rimExponent: 15, envStrength: 0.3, envBackgroundStrength: 0.54,
+                rim: 0.1, rimExponent: 15, envIntensity: 0.3, envVisible: 1.8,
                 envSource: 1, useEnvMap: false, envRotation: 0,
                 emission: 0, emissionMode: 0, emissionColor: "#ffffff",
                 envGradientStops: [

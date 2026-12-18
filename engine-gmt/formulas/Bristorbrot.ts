@@ -93,7 +93,7 @@ export const Bristorbrot: FractalDefinition = {
                 aoIntensity: 0, aoSpread: 0.22
             },
             materials: {
-                reflection: 0.35, specular: 0, roughness: 0.42, diffuse: 1.02, envStrength: 0,
+                reflection: 0.35, specular: 0, roughness: 0.42, diffuse: 1.02, envIntensity: 1, envVisible: 1, envSource: 2,
                 rim: 0.02, rimExponent: 2.6, emission: 0.004, emissionColor: "#ffffff", emissionMode: 0
             },
             geometry: {

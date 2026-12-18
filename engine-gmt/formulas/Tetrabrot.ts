@@ -77,7 +77,7 @@ export const Tetrabrot: FractalDefinition = {
                 aoIntensity: 0.4, aoSpread: 0.16
             },
             materials: {
-                reflection: 0.35, specular: 1.98, roughness: 0.11, diffuse: 2, envStrength: 0,
+                reflection: 0.35, specular: 1.98, roughness: 0.11, diffuse: 2, envIntensity: 1, envVisible: 1, envSource: 2,
                 rim: 0, rimExponent: 2, emission: 0.008, emissionColor: "#ffffff", emissionMode: 0
             },
             geometry: { juliaMode: false, juliaX: 0, juliaY: 0, juliaZ: 0, hybridMode: false, hybridIter: 2, hybridScale: 2, hybridMinR: 0.5, hybridFixedR: 1, hybridFoldLimit: 1 },

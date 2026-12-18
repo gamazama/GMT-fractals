@@ -183,6 +183,7 @@ export const Julia3DLattes: FractalDefinition = {
         formula: 'Julia3DLattes',
         features: {
             lighting: { specularModel: 1 },
+            materials: { envSource: 2, envIntensity: 1, envVisible: 1 },
             coreMath: {
                 iterations: 28,
                 paramA: 1,

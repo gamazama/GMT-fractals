@@ -122,7 +122,7 @@ export const Coxeter: FractalDefinition = {
             reflections: { enabled: true, reflectionMode: 1, steps: 64, mixStrength: 1, roughnessThreshold: 0.62 },
             materials: {
                 diffuse: 1.8, reflection: 0.15, specular: 0.67, roughness: 0.232,
-                rim: 0.3, rimExponent: 5, envStrength: 0.3, envBackgroundStrength: 0.18,
+                rim: 0.3, rimExponent: 5, envIntensity: 0.3, envVisible: 0.6,
                 envSource: 1, useEnvMap: false, envRotation: 0,
                 emission: 0, emissionMode: 0, emissionColor: "#ffffff",
                 envGradientStops: { stops: [

@@ -74,7 +74,7 @@ export const MakinBrot: FractalDefinition = {
                 aoIntensity: 0, aoSpread: 0.1
             },
             materials: {
-                reflection: 0.35, specular: 0, roughness: 0.42, diffuse: 1.41, envStrength: 0,
+                reflection: 0.35, specular: 0, roughness: 0.42, diffuse: 1.41, envIntensity: 1, envVisible: 1, envSource: 2,
                 rim: 0.09, rimExponent: 2, emission: 0.016, emissionColor: "#ffffff", emissionMode: 0
             },
             geometry: { juliaMode: false, juliaX: -0.99, juliaY: 0.54, juliaZ: -0.72, hybridMode: false, hybridIter: 2, hybridScale: 2.13, hybridMinR: 0.72, hybridFixedR: 1, hybridFoldLimit: 0.97 },

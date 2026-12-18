@@ -83,7 +83,7 @@ export const Buffalo: FractalDefinition = {
             },
             materials: {
                 diffuse: 1.5, reflection: 0, specular: 0.27, roughness: 0.342,
-                rim: 0, rimExponent: 4, envStrength: 0.65, envBackgroundStrength: 0.21,
+                rim: 0, rimExponent: 4, envIntensity: 0.65, envVisible: 0.3230769,
                 envSource: 1, useEnvMap: false, envRotation: 0,
                 emission: 0.1, emissionMode: 0, emissionColor: "#ffffff",
                 envGradientStops: [

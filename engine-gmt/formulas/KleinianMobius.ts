@@ -236,7 +236,7 @@ void formula_KleinianMobius(inout vec4 z, inout float dr, inout float trap, vec4
             materials: {
                 diffuse: 1.2, reflection: 0.05, specular: 0.8, roughness: 0.282,
                 rim: 0.0255, rimExponent: 8.9, rimColor: '#2bd6ff',
-                envStrength: 0.21, envBackgroundStrength: 3,
+                envIntensity: 0.21, envVisible: 14.28571,
                 envSource: 1, useEnvMap: false, envRotation: 0,
                 emission: 0, emissionMode: 0, emissionColor: '#ffffff',
                 envGradientStops: [

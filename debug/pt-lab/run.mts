@@ -119,16 +119,19 @@ function labPreset(s: LabScene) {
         rotation: aimAt(dir), intensity: power, visible: true });
     if (s.sunLight) lights[0] = sunLight(s.sunLight.dir, s.sunLight.irradiance, s.sunLight.size);
     let fogColor = '#000000';
-    const sky = !s.sky ? { envSource: 2, useEnvMap: false, envStrength: 0, envBackgroundStrength: 0, skyEnabled: false }
+    // The environment's levels (engine-gmt/features/envLevels.ts): a sky at `strength` is Strength
+    // strength, Visible 1 (you see what lights you); no sky is Strength 0, Visible 0 (lights nothing,
+    // shows black, and hides a Sun light's disc, as the old Sky Visibility 0 did).
+    const sky = !s.sky ? { envSource: 2, useEnvMap: false, envIntensity: 0, envVisible: 0, skyEnabled: false }
         : 'sunsky' in s.sky
         ? (() => {
             const p = s.sky.sunsky;
             lights[0] = sunLight(sunSkyDir(p), p.sunPower, p.sunSize);
             fogColor = solidGround(p.ground).hex;
             return { envSource: 2, useEnvMap: false, envRotation: 0, envRotationX: 0, envRotationZ: 0, skyEnabled: true, skyTurbidity: p.turbidity,
-                envStrength: s.sky.strength, envBackgroundStrength: s.sky.strength };
+                envIntensity: s.sky.strength, envVisible: 1 };
         })()
-        : { envSource: 0, useEnvMap: true, envMapColorSpace: 1, envRotation: 0, envStrength: s.sky.strength, envBackgroundStrength: s.sky.strength, skyEnabled: false };
+        : { envSource: 0, useEnvMap: true, envMapColorSpace: 1, envRotation: 0, envIntensity: s.sky.strength, envVisible: 1, skyEnabled: false };
     const oven = s.shape === 'oven', chart = s.shape === 'chart';
     // The chart's colours are its own: CHART_SRGB as 24 step stops, physical (linear) by default.
     const gradient = chart
@@ -403,7 +406,7 @@ if (mitsubaScenes.length) {
         return name;
     };
     const specs = mitsubaScenes.map((s) => {
-        if (s.sky && 'sunsky' in s.sky && s.sky.strength !== 1) throw new Error(`lab: ${s.id}: GMT's own sky needs strength 1 (Sky Visibility scales its suns, Environment Light does not)`);
+        if (s.sky && 'sunsky' in s.sky && s.sky.strength !== 1) throw new Error(`lab: ${s.id}: GMT's own sky needs strength 1 (Strength scales the sky but not its suns)`);
         return { ...s, material: { ...s.material, albedoEff: prepared.get(s.id)!.albedoEff },
             ...(s.sky && 'sunsky' in s.sky ? { sky: { file: sunskyFile(s.sky.sunsky), strength: s.sky.strength } } : {}),
             // A Sun light's reference: the directional emitter of the same irradiance (a 0.54° disc

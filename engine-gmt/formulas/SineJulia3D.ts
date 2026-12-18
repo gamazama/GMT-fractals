@@ -130,6 +130,7 @@ export const SineJulia3D: FractalDefinition = {
         formula: 'SineJulia3D',
         features: {
             lighting: { specularModel: 1 },
+            materials: { envSource: 2, envIntensity: 1, envVisible: 1 },
             coreMath: {
                 iterations: 12,
                 paramA: 1.0,

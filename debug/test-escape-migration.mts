@@ -31,6 +31,7 @@ import '../app-gmt/migrations'; // registers v1 escape migration as a side effec
 import { loadGMFScene } from '../engine-gmt/utils/FormulaFormat';
 import { registry } from '../engine-gmt/engine/FractalRegistry';
 import { SCALABILITY_PRESETS, SUBSYSTEM_LIGHTING } from '../engine-gmt/types/viewport';
+import { envBackdropScale } from '../engine-gmt/features/envLevels';
 
 registerFeatures();
 
@@ -337,7 +338,7 @@ console.log('\n[10] v10 — a preset that sets up its look but names no specular
 
   // Every built-in default scene is lit for Cook-Torrance. One that sets up lights or
   // materials must say so, or the rule above pins it to Blinn-Phong and it renders too
-  // bright; a sparse one (the Box Folds) names nothing and takes the default. The two
+  // bright; one with nothing else to say may name nothing and take the default. The two
   // named holdouts are scenes the light rescale could not carry across — their look IS the
   // Blinn-Phong highlight — and they keep that model until they are retuned by eye.
   const HOLDOUTS = ['BoxBulb', 'Tetrabrot'];
@@ -360,6 +361,46 @@ console.log('\n[10] v10 — a preset that sets up its look but names no specular
   assert(SCALABILITY_PRESETS.every(p => tierModel(p.id) !== 0.0), 'no preset selects the legacy Blinn-Phong');
   const others = SCALABILITY_PRESETS.filter(p => p.id !== 'fastest' && p.id !== 'preview').map(p => p.id);
   assert(others.length >= 3 && others.every(id => tierModel(id) === 1.0), `every other lit preset selects Cook-Torrance (${others.join(', ')})`);
+}
+
+// --- Test 11: v11 Env. Light / Sky Visibility -> Strength / Visible ---------------
+// The mapping and the black-Solid rule: engine-gmt/features/envLevels.ts.
+console.log('\n[11] v11 — the environment levels convert exactly, by key');
+{
+  const m11 = (materials: any, extra: any = {}) =>
+    applyMigrations({ formula: 'Mandelbulb', features: { lighting: { specularModel: 1 }, materials, ...extra } }).features;
+  const scales = (m: any) => [m.envIntensity, envBackdropScale(m.envIntensity, m.envVisible)];
+
+  const lit = m11({ envStrength: 0.77, envBackgroundStrength: 0.5, envSource: 1 });
+  const [l1, b1] = scales(lit.materials);
+  assert(l1 === 0.77 && Math.abs(b1 - 0.5) < 1e-6 && !('envStrength' in lit.materials) && !('envBackgroundStrength' in lit.materials),
+    'E > 0: Strength E, Visible B / E (same lighting and backdrop), old keys gone');
+  const bgOnly = m11({ envStrength: 0, envBackgroundStrength: 0.4, envSource: 1 }).materials;
+  assert(bgOnly.envIntensity === 0 && bgOnly.envVisible === 0.4 && scales(bgOnly)[1] === 0.4 && bgOnly.envSource === 1,
+    'E = 0, B > 0: Strength 0, Visible B, backdrop B (Strength 0 reads as 1: a background that lights nothing)');
+  const off = m11({ envStrength: 0, envSource: 1 }).materials;
+  assert(off.envSource === 2 && off.envIntensity === 1 && off.envVisible === 1, 'E = 0, B = 0 (B absent): a black Solid at Strength 1, Visible 1');
+  const foggy = m11({ envStrength: 0, envBackgroundStrength: 0, envSource: 1 }, { atmosphere: { fogIntensity: 0.5, fogEnvTint: 1 } }).materials;   // v6: fog follows the sky
+  assert(foggy.envSource === 1 && foggy.envIntensity === 0 && foggy.envVisible === 0,
+    'E = 0, B = 0 with fog that follows the Gradient: the ground stays, Strength 0, Visible 0');
+
+  // Told apart by key: the version tag is not persisted.
+  const fresh = m11({ envIntensity: 1, envVisible: 1, envSource: 1 }, { atmosphere: { fogColor: '#336699' } }).materials;
+  assert(fresh.envSource === 1 && fresh.envIntensity === 1 && !('envBackgroundStrength' in fresh),
+    'a scene in the new keys is left alone (v5 does not read its absent old keys as 0)');
+  assert(!('envIntensity' in m11({ specular: 1 }).materials), 'a preset naming neither key takes the new defaults');
+  const again = applyMigrations({ ...JSON.parse(JSON.stringify({ formula: 'Mandelbulb', features: lit })) });
+  assert(JSON.stringify(again.features.materials) === JSON.stringify(lit.materials), 'a second pass changes nothing');
+
+  // Old share links carry the old keys under their old aliases.
+  const md = (featureRegistry.getDictionary() as any).features.children.materials.children;
+  assert(md.envStrength === 'es' && md.envBackgroundStrength === 'eb' && md.envIntensity !== 'es' && md.envVisible !== 'eb',
+    'old share links decode es / eb to the old keys; the new keys have their own aliases');
+
+  // Built-in data is in the new keys and never needs the conversion.
+  const withOld = (registry.getAll() as any[]).filter((d) => d?.defaultPreset?.features?.materials
+    && ('envStrength' in d.defaultPreset.features.materials || 'envBackgroundStrength' in d.defaultPreset.features.materials)).map((d) => d.id);
+  assert(withOld.length === 0, `no built-in default scene names an old key (${withOld.join(', ') || 'none'})`);
 }
 
 console.log(`\n${failures === 0 ? '✓ all assertions passed' : `✗ ${failures} assertion(s) failed`}`);

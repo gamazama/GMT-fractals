@@ -221,7 +221,7 @@ void formula_KleinianJos(inout vec4 z, inout float dr, inout float trap, vec4 c)
             geometry: { juliaMode: true },
             materials: {
                 diffuse: 1.2, reflection: 0.05, specular: 0.8, roughness: 0.55,
-                rim: 0.1, rimExponent: 3, envStrength: 0, envBackgroundStrength: 1,
+                rim: 0.1, rimExponent: 3, envIntensity: 0, envVisible: 1,
                 envSource: 1, useEnvMap: false, envRotation: 0,
                 emission: 0, emissionMode: 0, emissionColor: '#ffffff',
                 envGradientStops: [

@@ -111,7 +111,7 @@ export const MengerSponge: FractalDefinition = {
             },
             materials: {
                 diffuse: 1, reflection: 0, specular: 0.2, roughness: 0.8,
-                rim: 0, rimExponent: 4, envStrength: 0, envBackgroundStrength: 1,
+                rim: 0, rimExponent: 4, envIntensity: 0, envVisible: 1,
                 envSource: 1, useEnvMap: false, envRotation: 0,
                 emission: 0, emissionMode: 0, emissionColor: "#ffffff",
                 envGradientStops: []

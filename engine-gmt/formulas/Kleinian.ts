@@ -60,9 +60,9 @@ export const Kleinian: FractalDefinition = {
             },
             texturing: { active: false, scaleX: 1, scaleY: 1, offset: {x:0,y:0}, mapU: 6, mapV: 1, layer1Data: null },
             materials: {
-                reflection: 0, specular: 0, roughness: 0.79, diffuse: 2, envStrength: 0,
+                reflection: 0, specular: 0, roughness: 0.79, diffuse: 2, envIntensity: 0, envVisible: 1,
                 rim: 0, rimExponent: 1, emission: 0.148, emissionColor: "#ffffff", emissionMode: 0,
-                envMapVisible: false, envSource: 1, useEnvMap: true, envRotation: 0,
+                envMapVisible: false, envSource: 2, useEnvMap: true, envRotation: 0,
                 envGradientStops: [ { id: "1767120246151", position: 0, color: "#88ccff", bias: 0.5, interpolation: "linear" }, { id: "hor", position: 0.5, color: "#223344", bias: 0.5, interpolation: "smooth" }, { id: "zen", position: 0.9454191033138402, color: "#88ccff", bias: 0.5, interpolation: "smooth" } ]
             },
             atmosphere: {

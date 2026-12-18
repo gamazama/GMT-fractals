@@ -139,7 +139,7 @@ gmt_precalcRodrigues(uVec3B);`,
             reflections: { enabled: true, reflectionMode: 1, steps: 64, mixStrength: 1, roughnessThreshold: 0.62 },
             materials: {
                 diffuse: 2, reflection: 0, specular: 0.58, roughness: 0.132,
-                rim: 0, rimExponent: 5, envStrength: 0, envBackgroundStrength: 0.15,
+                rim: 0, rimExponent: 5, envIntensity: 0, envVisible: 0.15,
                 envSource: 1, useEnvMap: false, envRotation: 0,
                 emission: 0.185, emissionMode: 1, emissionColor: "#ffffff",
                 envGradientStops: { stops: [

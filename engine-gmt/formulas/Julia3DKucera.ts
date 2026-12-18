@@ -123,6 +123,7 @@ export const Julia3DKucera: FractalDefinition = {
         formula: 'Julia3DKucera',
         features: {
             lighting: { specularModel: 1 },
+            materials: { envSource: 2, envIntensity: 1, envVisible: 1 },
             coreMath: {
                 iterations: 30,
                 paramA: 0,

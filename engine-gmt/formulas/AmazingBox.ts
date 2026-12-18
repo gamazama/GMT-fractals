@@ -83,7 +83,9 @@ export const AmazingBox: FractalDefinition = {
                 rim: 0,
                 rimExponent: 1,
                 emission: 0.0001,
-                envStrength: 0,
+                envIntensity: 0,
+                envVisible: 1,
+                envSource: 2,
                 envMapVisible: false
             },
             coloring: {

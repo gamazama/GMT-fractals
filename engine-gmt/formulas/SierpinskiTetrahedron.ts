@@ -105,7 +105,7 @@ export const SierpinskiTetrahedron: FractalDefinition = {
                 aoIntensity: 0.2, aoSpread: 0.4
             },
             materials: {
-                reflection: 0.0, specular: 0, roughness: 0.5, diffuse: 1.5, envStrength: 0,
+                reflection: 0.0, specular: 0, roughness: 0.5, diffuse: 1.5, envIntensity: 1, envVisible: 1, envSource: 2,
                 rim: 0, rimExponent: 4, emission: 0.3, emissionColor: "#ffffff", emissionMode: 0
             },
             geometry: {
