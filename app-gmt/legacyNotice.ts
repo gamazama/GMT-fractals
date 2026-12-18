@@ -1,0 +1,50 @@
+/**
+ * The old-version notice. When the v11 migration (app-gmt/migrations.ts, ENV_LEVELS_NOTICE)
+ * converts a scene the user opened — a file, a PNG scene, a share link, the gallery — a one-line
+ * toast says so, ending in a link to the last GMT before the change. The conversion is exact, so
+ * this is mostly reassurance: subtle (the 'info' tone), dismissed by a click, shown once per load.
+ *
+ * Raised through engine/migrations.ts `onMigrationNotice`: the load paths that open what the user
+ * chose call `migrateUserScene`, the rest (a formula switch, a bundled scene) never raise it.
+ * A share link opens the same scene in the legacy app (its state string rides the link); anything
+ * else opens the app itself.
+ */
+import { onMigrationNotice, type UserSceneOrigin } from '../engine/migrations';
+import { showToast } from '../engine/store/toastStore';
+import { getProxy } from '../engine-gmt/engine/worker/WorkerProxy';
+import { ENV_LEVELS_NOTICE } from './migrations';
+
+/**
+ * GMT 0.9.8, as it was before the environment controls changed.
+ * NOT LIVE YET — the owner still has to:
+ * - publish that deployment (a frozen branch of the live 0.9.8);
+ * - add this custom domain to it in Cloudflare Pages;
+ * - add the host to the CORS allow-list in the sibling backend repo
+ *   (backend/supabase/functions/_shared/cors.ts) so feedback works from there.
+ */
+export const LEGACY_APP_URL = 'https://v098.gmt-fractals.com/';
+
+/** Where the notice's link goes for a scene from `origin`. */
+export const legacyAppLink = (origin: UserSceneOrigin): string => {
+    if (origin.shareString) return `${LEGACY_APP_URL}#s=${origin.shareString}`;
+    if (origin.shareId) return `${LEGACY_APP_URL}?s=${encodeURIComponent(origin.shareId)}`;
+    return LEGACY_APP_URL;
+};
+
+const MESSAGE = 'Made with an earlier GMT. The environment controls have changed, so it may look a little different.';
+/** Long enough to read and reach the link; a click dismisses it sooner. */
+const NOTICE_MS = 12000;
+
+export function installLegacyNotice(): () => void {
+    return onMigrationNotice(ENV_LEVELS_NOTICE, (origin) => {
+        const link = { label: 'Open in GMT 0.9.8', href: legacyAppLink(origin) };
+        // A boot load (a share link) runs before the app mounts: a toast's timer starts when it is
+        // pushed, so it would expire behind the loading screen. Wait for the engine, as main.tsx's
+        // other boot toasts do.
+        const show = (): void => {
+            if (getProxy().isBooted) showToast(MESSAGE, 'info', NOTICE_MS, link);
+            else window.setTimeout(show, 250);
+        };
+        show();
+    });
+}

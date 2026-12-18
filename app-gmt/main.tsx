@@ -31,6 +31,10 @@ import '../index.css';
 // Registered before any preset load; order vs registerFeatures is irrelevant
 // (migrations run in engineStore.loadPreset, well after boot).
 import './migrations';
+// A scene the user opens that a migration changed visibly gets a one-line notice (./legacyNotice).
+import { installLegacyNotice } from './legacyNotice';
+import { migrateUserScene } from '../engine/migrations';
+installLegacyNotice();
 
 // Plugin preset fields (cameraRot, etc.) register into presetFieldRegistry.
 import '../engine/plugins/camera/presetField';
@@ -645,7 +649,10 @@ async function resolveBootPreset(): Promise<BootChoice> {
     if (hash.startsWith('#s=')) {
         try {
             const p = parseShareString(hash.slice(3));
-            if (p) { console.info('[app-gmt] Loaded scene from share URL'); return { preset: p }; }
+            if (p) {
+                console.info('[app-gmt] Loaded scene from share URL');
+                return { preset: migrateUserScene(p, { kind: 'share-link', shareString: hash.slice(3) }) };
+            }
         } catch (err) {
             console.error('[app-gmt] Share URL parse failed:', err);
         }
@@ -668,7 +675,7 @@ async function resolveBootPreset(): Promise<BootChoice> {
                     gmtRegistry.register(def);
                     FractalEvents.emit(FRACTAL_EVENTS.REGISTER_FORMULA, { id: def.id, shader: def.shader });
                 }
-                return { preset };
+                return { preset: migrateUserScene(preset, { kind: 'shared-scene', shareId }) };
             }
             showToast('That share link is invalid or has been removed.', 'warning', 5000);
         } catch (err) {

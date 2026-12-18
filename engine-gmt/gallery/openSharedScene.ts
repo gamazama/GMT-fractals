@@ -12,6 +12,7 @@ import { registry } from '../engine/FractalRegistry';
 import { FractalEvents, FRACTAL_EVENTS } from '../engine/FractalEvents';
 import { useEngineStore } from '../../store/engineStore';
 import { getSharedSceneById } from './sharedScene';
+import { migrateUserScene } from '../../engine/migrations';
 
 /**
  * Fetch a shared scene by id and load it. Returns true on success, false when no
@@ -26,7 +27,7 @@ export async function openSharedSceneById(id: string): Promise<boolean> {
         registry.register(def);
         FractalEvents.emit(FRACTAL_EVENTS.REGISTER_FORMULA, { id: def.id, shader: def.shader });
     }
-    useEngineStore.getState().loadScene({ preset });
+    useEngineStore.getState().loadScene({ preset: migrateUserScene(preset, { kind: 'shared-scene', shareId: id }) });
     return true;
 }
 

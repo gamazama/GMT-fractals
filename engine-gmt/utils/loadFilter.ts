@@ -23,6 +23,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { useEngineStore } from '../../store/engineStore';
+import { migrateUserScene } from '../../engine/migrations';
 import { safeLocalGet, safeLocalSet } from '../../store/safeLocalStorage';
 import { loadSceneFile } from '../../engine/plugins/SceneIO';
 import { claimSceneFiles } from '../../engine/plugins/SceneFileClaims';
@@ -315,6 +316,9 @@ export function loadSceneWithFilter(useFilter: boolean): void {
             console.warn('[loadFilter] could not parse scene from', file.name);
             return;
         }
+        // Migrated here, before any branch: the look-only branch applies slices without
+        // loadPreset, so it would otherwise read an old file's keys unconverted.
+        filePreset = migrateUserScene(filePreset, { kind: 'file' });
         const store = useEngineStore.getState() as any;
         const filter = getLoadFilter();
 

@@ -12,6 +12,7 @@
 import { extractMetadata } from '../../utils/pngMetadata';
 import { loadGMFScene } from '../utils/FormulaFormat';
 import { useEngineStore } from '../../store/engineStore';
+import { migrateUserScene } from '../../engine/migrations';
 import { FractalEvents, FRACTAL_EVENTS } from '../../engine/FractalEvents';
 import { registry as gmtRegistry } from '../engine/FractalRegistry';
 import { getGalleryItem, getSharedScene, getMySubmissionData, GalleryItem } from './GalleryClient';
@@ -76,5 +77,5 @@ export async function loadGalleryScene(item: GalleryItem): Promise<void> {
     });
   }
 
-  (useEngineStore.getState() as any).loadScene({ preset });
+  (useEngineStore.getState() as any).loadScene({ preset: migrateUserScene(preset, { kind: 'gallery' }) });
 }
