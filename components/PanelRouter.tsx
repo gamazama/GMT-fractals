@@ -19,6 +19,11 @@
  * PanelRouter does NOT decide tab visibility; Dock applies the
  * manifest's panel-level `showIf` before picking an active tab. Item-
  * level `showIf` is evaluated here.
+ *
+ * `PanelItems` renders a bare `PanelItem[]` through the same `renderItem`,
+ * for a surface that is not a dock tab (a top-bar popup, a torn-off card):
+ * an item means the same thing wherever it is placed. GMT's Environment
+ * popup is the first (engine-gmt/panels.ts, grep ENVIRONMENT_ITEMS).
  */
 
 import React, { memo } from 'react';
@@ -71,6 +76,25 @@ const hasRenderedContentAfter = (node: Element, root: Element): boolean => {
         cur = cur.parentElement;
     }
     return false;
+};
+
+/** The opening lip baked into each SectionDivider must not appear when no
+ *  section renders below it to open. A CSS `:last-child` rule can't capture
+ *  this — it depends on runtime visibility and arbitrary nesting (group
+ *  stacks, collapsibles, accordions), and "last lip" isn't even the right
+ *  target: a non-capping section (Chromatic Aberration at 0, Droste off)
+ *  still renders content below an earlier lip, which must stay visible. Only
+ *  the final lip can be trailing, so reset all lips then hide the last one
+ *  iff nothing renders after it. Resolved from the DOM after each commit. */
+const useHideTrailingLip = (contentRef: React.RefObject<HTMLDivElement>) => {
+    React.useLayoutEffect(() => {
+        const el = contentRef.current;
+        if (!el) return;
+        const lips = el.querySelectorAll<HTMLElement>('.section-lip');
+        lips.forEach((lip) => { lip.style.display = ''; });
+        const last = lips[lips.length - 1];
+        if (last && !hasRenderedContentAfter(last, el)) last.style.display = 'none';
+    });
 };
 
 const renderWidget = (
@@ -320,23 +344,8 @@ const PanelRouterInner: React.FC<PanelRouterProps> = ({
     // a subscription. The Dock-level subscription already covers most cases.)
     useEngineStore((s) => s);
 
-    // The opening lip baked into each SectionDivider must not appear when no
-    // section renders below it to open. A CSS `:last-child` rule can't capture
-    // this — it depends on runtime visibility and arbitrary nesting (group
-    // stacks, collapsibles, accordions), and "last lip" isn't even the right
-    // target: a non-capping section (Chromatic Aberration at 0, Droste off)
-    // still renders content below an earlier lip, which must stay visible. Only
-    // the final lip can be trailing, so reset all lips then hide the last one
-    // iff nothing renders after it. Resolved from the DOM after each commit.
     const contentRef = React.useRef<HTMLDivElement>(null);
-    React.useLayoutEffect(() => {
-        const el = contentRef.current;
-        if (!el) return;
-        const lips = el.querySelectorAll<HTMLElement>('.section-lip');
-        lips.forEach((lip) => { lip.style.display = ''; });
-        const last = lips[lips.length - 1];
-        if (last && !hasRenderedContentAfter(last, el)) last.style.display = 'none';
-    });
+    useHideTrailingLip(contentRef);
 
     if (!def) {
         return (
@@ -389,3 +398,25 @@ const PanelRouterInner: React.FC<PanelRouterProps> = ({
 };
 
 export const PanelRouter = memo(PanelRouterInner);
+
+/**
+ * A bare manifest item list, rendered outside a dock tab (a popup, a torn-off
+ * card) by the same `renderItem` a panel runs. Reads the store itself, as the
+ * router does, so item `showIf` re-evaluates; widgets get the store as both
+ * state and actions and switch tabs through `togglePanel`.
+ */
+export const PanelItems: React.FC<{ items: PanelItem[]; className?: string }> = ({ items, className = '' }) => {
+    const store = useEngineStore((s) => s);
+    const contentRef = React.useRef<HTMLDivElement>(null);
+    useHideTrailingLip(contentRef);
+    const widgetProps: WidgetProps = {
+        state: store,
+        actions: store,
+        onSwitchTab: (t) => store.togglePanel(t, true),
+    };
+    return (
+        <div ref={contentRef} className={`flex flex-col ${className}`}>
+            {items.map((item, idx) => renderItem(item, idx, store, widgetProps))}
+        </div>
+    );
+};
