@@ -638,7 +638,10 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                             mapping={RANGE_MAPPING}
                             mapTextInput={false}
                             overrideInputText={(light.range ?? 0) < 0.01 ? 'Infinite' : formatValue(light.range ?? 0)}
-                            trackId={`${prefix}_falloff`}
+                            // `_range`, the field this slider writes. It was `_falloff` until
+                            // 2026-12-18, whose keys play back into the legacy falloff
+                            // coefficient, which the renderer reads only at Range Infinite.
+                            trackId={`${prefix}_range`}
                         />
                     )}
                     {renderEmitterSection()}

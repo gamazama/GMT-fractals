@@ -168,7 +168,9 @@ registerRunWrittenPath('features.optics.dofFocus', (state) => !!state.focusLock)
 //   - the gradient's phase and repeats (coloringBinders.ts): each also writes the offset or the
 //     scale derived from it;
 //   - a light's (`lighting.light<N>_<prop>`, and the older `lights.<N>.<prop>`, both bound in
-//     engine/AnimationEngine.ts): one field of one light of the list.
+//     engine/AnimationEngine.ts): one field of one light of the list. The binder writes any
+//     numeric field; GMT_LIGHT_SCALARS names the ones a light's sliders key (LightControls.tsx,
+//     LightPanelControls.tsx). A slider given a new numeric `trackId` is added there too.
 const GMT_TRACK_PATHS: Record<string, readonly string[]> = {
     'coloring.phase':    ['features.coloring.phase', 'features.coloring.offset'],
     'coloring.phase2':   ['features.coloring.phase2', 'features.coloring.offset2'],
@@ -176,7 +178,8 @@ const GMT_TRACK_PATHS: Record<string, readonly string[]> = {
     'coloring.repeats2': ['features.coloring.repeats2', 'features.coloring.scale2'],
 };
 const GMT_CAMERA_TRACK = /^camera\.(?:unified|rotation)\.[xyz]$/;
-const GMT_LIGHT_TRACK = /^(?:lighting\.light(\d+)_(intensity|falloff|pos[XYZ]|rot[XYZ])|lights\.(\d+)\.(intensity|falloff|position\.[xyz]))$/;
+const GMT_LIGHT_SCALARS = 'intensity|falloff|range|radius|softness';
+const GMT_LIGHT_TRACK = new RegExp(`^(?:lighting\\.light(\\d+)_(${GMT_LIGHT_SCALARS}|pos[XYZ]|rot[XYZ])|lights\\.(\\d+)\\.(${GMT_LIGHT_SCALARS}|position\\.[xyz]))$`);
 registerTrackWrittenPaths('gmt', (trackId) => {
     if (GMT_CAMERA_TRACK.test(trackId)) return ['sceneOffset', 'cameraRot'];
     const light = GMT_LIGHT_TRACK.exec(trackId);

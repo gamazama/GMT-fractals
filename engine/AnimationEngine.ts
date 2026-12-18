@@ -130,6 +130,15 @@ export class AnimationEngine {
              return this.getBinder(ddfsKey);
         }
         // 3. DDFS Lighting Array Mapping (lighting.light0_posX)
+        //    `pos<Axis>` / `rot<Axis>` write one axis of the light's position / rotation.
+        //    Any other prop writes the light's own field of that name, through the same
+        //    `updateLight` the light's slider calls, when that field holds a number or is
+        //    unset (a light's optional numeric fields are absent until first edited). A
+        //    field holding anything else (a colour, a type, a flag) is not a track's to
+        //    write: the binder leaves it alone. Until 2026-12-18 only two named scalars
+        //    were bound, and keys on every other numeric light slider were dropped.
+        //    Where these tracks write is declared for the export version by the app
+        //    (GMT_LIGHT_TRACK in engine-gmt's exportRunner.ts).
         else if (id.startsWith('lighting.light')) {
             const match = id.match(/lighting\.light(\d+)_(\w+)/);
             if (match) {
@@ -137,9 +146,7 @@ export class AnimationEngine {
                 const prop = match[2];
                 const actions = this.fractalStore!.getState();
 
-                if (prop === 'intensity') binder = (v) => actions.updateLight({ index, params: { intensity: v } });
-                else if (prop === 'falloff') binder = (v) => actions.updateLight({ index, params: { falloff: v } });
-                else if (prop.startsWith('pos')) {
+                if (/^pos[XYZ]$/.test(prop)) {
                     const axis = prop.replace('pos', '').toLowerCase(); // X, Y, Z -> x, y, z
                     binder = (v) => {
                         const state = this.fractalStore!.getState();
@@ -149,7 +156,7 @@ export class AnimationEngine {
                             actions.updateLight({ index, params: { position: newPos } });
                         }
                     };
-                } else if (prop.startsWith('rot')) {
+                } else if (/^rot[XYZ]$/.test(prop)) {
                     const axis = prop.replace('rot', '').toLowerCase(); // X, Y, Z -> x, y, z
                     binder = (v) => {
                         const state = this.fractalStore!.getState();
@@ -158,6 +165,14 @@ export class AnimationEngine {
                             const newRot = { ...l.rotation, [axis]: v };
                             actions.updateLight({ index, params: { rotation: newRot } });
                         }
+                    };
+                } else {
+                    binder = (v) => {
+                        const l = this.fractalStore!.getState().lighting?.lights[index];
+                        if (!l) return;
+                        const current = l[prop];
+                        if (current !== undefined && typeof current !== 'number') return;
+                        actions.updateLight({ index, params: { [prop]: v } });
                     };
                 }
             }

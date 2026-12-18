@@ -377,7 +377,13 @@ const LightPanel = ({ state, actions }: { state: FractalState, actions: FractalA
                      mapTextInput={false}
                      overrideInputText={(currentLight.range ?? 0) < 0.01 ? 'Infinite' : formatValue(currentLight.range ?? 0)}
                      dataHelpId="light.falloff"
-                     trackId={`${prefix}_falloff`}
+                     // Keys go to `_range`, the field this slider writes (see LightControls.tsx).
+                     // @bug PRODUCTION: the live reading is the "Falloff" modulation target's,
+                     //   which modulates the legacy falloff coefficient: UniformManager reads it
+                     //   only at Range Infinite (grep dFalloff), so an LFO on a light's Falloff
+                     //   does nothing to a light with a Range, and at Infinite this slider shows a
+                     //   coefficient as a distance. Fixing it means deciding what the target is.
+                     trackId={`${prefix}_range`}
                      liveValue={liveModulations[`${prefix}_falloff`]}
                    />
                    <p className="text-[9px] text-fg-dim mb-2 -mt-2">0 = Infinite reach. Sets distance where light fades to ~1%.</p>
