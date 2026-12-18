@@ -320,11 +320,11 @@ Darkens crevices and holes to add depth perception.
   - **On**: Randomized sample positions each frame. Requires Temporal AA (Accumulation) to look smooth, but produces photorealistic soft shading.
 - **AO Tint**: Colorizes the ambient occlusion shadows. By default AO darkens to black, but you can tint it to warm brown, cool blue, etc. for a more stylized look.
 
-### Interaction with Emission
-Ambient Occlusion acts as a multiplier for Self-Illumination and Rim Light. This allows "dirt" or crevices to darken glowing parts of the surface, adding realism to magma/energy cracks.
+### What it darkens
+Ambient Occlusion is how much of the environment a point can see, so it darkens only the light that comes from the environment (the Ground and the Sky) and its reflection. Your lights cast their own shadows and are not darkened by it, nor are Self-Illumination and Rim Light. With the environment's Strength at 0 it has nothing to darken.
 
 ### Path Tracing
-In Path Tracer mode, AO is applied **only to the direct camera view**. It is disabled for indirect light bounces to preserve the energy of the Global Illumination system.
+Path tracing has no AO: it traces how much of the sky each point sees.
 `
     },
     'fog.settings': {

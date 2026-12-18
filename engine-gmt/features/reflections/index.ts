@@ -14,7 +14,8 @@ export const REFL_MODE_RAYMARCH = 3.0;  // Full raymarched reflections
 // REFLECTION SHADING INTEGRATION GLSL
 // Injected into calculateShading() via addShadingLogic().
 // Variables in scope: p_ray, p_fractal, v, n, albedo, roughness, F, F0, NdotV,
-//   reflDir, reflectionLighting (output), stochasticSeed, d, uReflection, uSpecular
+//   reflDir, reflectionLighting (output: traced), envReflection (output: the untraced environment
+//   lookup, which the AO shades: shading.ts step 8), stochasticSeed, d, uReflection, uSpecular
 // ---------------------------------------------------------------------------
 
 /** Environment map only — Fresnel-weighted env sampling with fog. Zero extra cost
@@ -47,7 +48,7 @@ export const reflEnvShading = (coneAA: boolean) => `
     }
     }` : ''}
     vec3 envColor = applyEnvFog(GetEnvMap(reflDir, roughness) * uEnvStrength, reflDir);
-    reflectionLighting = envColor * F * uSpecular;${coneAA ? `
+    envReflection = envColor * F * uSpecular;${coneAA ? `
     g_envConeAngle = 0.0;` : ''}
 `;
 
@@ -225,16 +226,14 @@ export const reflRaymarchShading = (coneAA: boolean) => `
                     // ray we don't spawn.
                     vec3  r_specDir = reflect(currRd, r_n);
                     vec3  r_envSpec = r_F * mix(GetEnvMap(r_specDir, r_rough) * uEnvStrength, reflFogLit, reflFogW);
-                    hitColor += r_envDiff + r_envSpec;
+                    // Ambient occlusion on the reflected surface's env fill — the
+                    // same treatment the primary surface gets (shading.ts step 8:
+                    // AO shades the environment's light only), so reflected
+                    // cavities occlude the fill instead of reading flat / over-lit.
+                    // GetAO is a safe no-op (returns 1.0) when the AO feature is disabled.
+                    float r_ao = GetAO(p_next, r_n, stochasticSeed + 0.1);
+                    hitColor += (r_envDiff + r_envSpec) * mix(uAOColor, vec3(1.0), r_ao);
                 }
-
-                // Ambient occlusion on the reflected surface — the same
-                // treatment the primary surface gets (shading.ts step 8), so
-                // reflected cavities occlude the env fill instead of reading
-                // flat / over-lit. GetAO is a safe no-op (returns 1.0) when the
-                // AO feature is disabled.
-                float r_ao = GetAO(p_next, r_n, stochasticSeed + 0.1);
-                hitColor *= mix(uAOColor, vec3(1.0), r_ao);
 
                 // Reflected-segment distance fog (ADR-0096). The atmosphere
                 // post-process fogs the whole pixel by the PRIMARY travel d —
@@ -268,13 +267,17 @@ export const reflRaymarchShading = (coneAA: boolean) => `
                 reflectionLighting += reflMissW * sampleMissEnvPre(currRo, currRd, roughness, currentThroughput, reflFogLit, reflFogW);
             }
         } else {
-            reflectionLighting += mix(GetEnvMap(currRd, roughness) * uEnvStrength, reflFogLit, reflFogW) * currentThroughput;
+            // Past the roughness cutoff: no trace, the environment looked up (the AO shades it).
+            envReflection = mix(GetEnvMap(currRd, roughness) * uEnvStrength, reflFogLit, reflFogW) * currentThroughput;
         }
 
         vec3 simpleEnv = mix(GetEnvMap(reflDir, roughness) * uEnvStrength, reflFogLit, reflFogW);
         simpleEnv *= currentThroughput;
 
-        reflectionLighting = mix(simpleEnv, reflectionLighting, uReflStrength);${coneAA ? `
+        // Raymarch Mix blends the trace toward the untraced lookup: mix(simpleEnv, trace, s) kept apart as
+        // the traced share (reflectionLighting) and the environment lookups (envReflection, AO'd).
+        reflectionLighting *= uReflStrength;
+        envReflection = mix(simpleEnv, envReflection, uReflStrength);${coneAA ? `
         g_envConeAngle = 0.0;` : ''}
     }
 `;

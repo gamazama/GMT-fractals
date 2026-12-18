@@ -334,7 +334,8 @@ export class ShaderBuilder {
 
     /** Position 15 (inside calculateShading): Code injected into the reflection evaluation block.
      *  Variables in scope: p_ray, p_fractal, v, n, albedo, roughness, F, NdotV,
-     *    reflDir, reflectionLighting (output), stochasticSeed, d, uReflection, uSpecular.
+     *    reflDir, reflectionLighting and envReflection (outputs: traced / untraced environment,
+     *    which the AO shades), stochasticSeed, d, uReflection, uSpecular.
      *  Functions available: GetEnvMap, applyEnvFog, sampleMissEnv, getSurfaceMaterial,
      *    calculatePBRContribution, getBlueNoise4, traceReflectionRay (if injected).
      *  Used for: reflection modes (env map, raymarched). */

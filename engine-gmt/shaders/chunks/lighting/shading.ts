@@ -6,7 +6,7 @@ export const getShadingGLSL = (reflectionCode: string = '') => {
         // Fog wraps the raw env radiance before the surface response (F, uSpecular) —
         // same treatment as the ENV-mode injection; the dome sits at the fog far plane.
         vec3 envColor = applyEnvFog(GetEnvMap(reflDir, roughness) * uEnvStrength, reflDir);
-        reflectionLighting = envColor * F * uSpecular;
+        envReflection = envColor * F * uSpecular;
     `;
 
     return `
@@ -75,8 +75,10 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     // 2. Direct Light (Primary)
     vec3 directLighting = calculatePBRContribution(p_ray, n, v, albedo, roughness, uReflection, stochasticSeed, true);
 
-    // 3. Ambient Occlusion (Primary)
-    float ao = GetAO(p_ray, n, stochasticSeed);
+    // 3. Ambient Occlusion (Primary): how much of the environment this point sees. It shades the
+    // environment's light only (step 8), so with Strength 0 it has nothing to shade and is skipped.
+    float ao = 1.0;
+    if (uEnvStrength > 0.001) ao = GetAO(p_ray, n, stochasticSeed);
 
     // 4. Fresnel & Reflection Setup
     vec3 F0 = mix(vec3(0.04), albedo, uReflection);
@@ -85,8 +87,13 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     // (distinct from per-light Schlick in PBR which uses HdotV for specular response)
     vec3 F = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - NdotV, 5.0);
 
-    // 5. Reflection
+    // 5. Reflection, in two parts (step 8 treats them apart):
+    //  - reflectionLighting: what a reflection ray TRACED (raymarched hits and the sky its misses
+    //    see), its visibility already found by the trace;
+    //  - envReflection: the environment looked up along the reflection with no trace, which the AO
+    //    shades as it shades the ambient.
     vec3 reflectionLighting = vec3(0.0);
+    vec3 envReflection = vec3(0.0);
     vec3 ambient = vec3(0.0);
 
     // Cache un-jittered reflection direction (reused for env fallback)
@@ -94,7 +101,7 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
 
     // --- FEATURE INJECTION: REFLECTION EVALUATION ---
     // Variables in scope: p_ray, p_fractal, v, n, albedo, roughness, F, NdotV,
-    //   reflDir, reflectionLighting (output), stochasticSeed, d, uReflection, uSpecular
+    //   reflDir, reflectionLighting and envReflection (outputs), stochasticSeed, d, uReflection, uSpecular
     // Functions available: GetEnvMap, applyEnvFog, sampleMissEnv, getSurfaceMaterial,
     //   calculatePBRContribution, getBlueNoise4, traceReflectionRay (if injected)
     ${reflectionBlock}
@@ -114,13 +121,12 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
         ambient = kD * albedo * envIrradiance * uDiffuse;
     }
 
-    // 8. Compose
-    vec3 finalColor = directLighting + reflectionLighting + rimColor + emission + ambient;
-
+    // 8. Compose. AO is the environment's visibility, so it shades the environment's light only:
+    // the ambient and the untraced environment reflection. The lights (their own shadows), the
+    // traced reflection, the rim and emission are left as they are; path tracing has no AO at all.
     // AO Tint: black = classic darkening. Custom color = tinted occlusion.
-    finalColor *= mix(uAOColor, vec3(1.0), ao);
-
-    return finalColor;
+    vec3 aoTerm = mix(uAOColor, vec3(1.0), ao);
+    return directLighting + reflectionLighting + rimColor + emission + (ambient + envReflection) * aoTerm;
 }
 `;
 };
