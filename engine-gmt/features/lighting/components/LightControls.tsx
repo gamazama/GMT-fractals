@@ -41,8 +41,8 @@ const RANGE_MAPPING = mappingForVirtual('lighting.light0_falloff');
 /** A Sun's angular size, degrees: from a tenth of the real sun to a wall of light. */
 const SUN_SIZE_MAPPING = mappingForScale('log', 0.05, 120);
 
-/** How far a press on a light orb moves before it is a drag rather than a tap (CSS px). */
-const ORB_DRAG_SLOP_PX = 6;
+/** How far a press on a light orb (or on the light bar's "+") moves before it is a drag rather than a tap (CSS px). */
+export const ORB_DRAG_SLOP_PX = 6;
 
 export const LightOrb = ({ index, color, active, type, rotation, onClick, onDragStart }: { index: number, color: string, active: boolean, type?: LightType, rotation?: {x:number, y:number, z:number}, onClick: () => void, onDragStart: () => void }) => {
     

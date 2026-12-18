@@ -2,11 +2,13 @@
 import * as THREE from 'three';
 import type { ContextMenuItem } from '../../../types/help';
 import type { LightParams } from '../../../types';
-import type { FalloffType, IntensityUnit, SunShape } from '../../../types/graphics';
+import type { FalloffType, IntensityUnit, LightType, SunShape } from '../../../types/graphics';
 import { getLightFromSlice } from '../index';
 import { useEngineStore } from '../../../../store/engineStore';
 import { getViewportCamera } from '../../../engine/worker/ViewportRefs';
+import { CameraUtils } from '../../../utils/CameraUtils';
 import { SUN_SHAPES, MOON_POWER, MOON_COLOR, sunShapeOf } from '../../sunsky/sunShapes';
+import { padCoordToLightEuler } from './GizmoMath';
 
 /**
  * The patch that makes a light a Sun (ADR-0144): world-anchored (a camera-attached light keeps
@@ -49,6 +51,50 @@ export function sunShapePatch(light: LightParams, shape: SunShape): Partial<Ligh
 }
 
 /**
+ * The patch that turns `light` into a light of `type`: the ONE source for it, read by the Light
+ * Type menu (buildCoreLightMenuItems) and the light bar's "+" menu (CenterHUD).
+ */
+export function lightTypePatch(light: LightParams, type: LightType): Partial<LightParams> {
+    switch (type) {
+        case 'Sphere':
+            // Sphere area lights need finite extent (shader rejects radius<0.001).
+            // The light keeps its Falloff and Range, so it is as bright as it
+            // was. `unifiedFalloff` is migration bookkeeping: a Sphere saved
+            // without it reads as a pre-2026-10-13 light and v9 would rewrite
+            // its falloff on the next load (see LightParams.unifiedFalloff).
+            return {
+                type: 'Sphere',
+                radius: (light.radius && light.radius > 0.001) ? light.radius : 0.5,
+                unifiedFalloff: true,
+            };
+        case 'Sun':
+            return light.type === 'Sun' ? {} : sunTypePatch(light);
+        default:
+            return { type };
+    }
+}
+
+/** Where a Directional or Sun light added from the "+" menu comes from, in direction-pad
+ *  coordinates (padCoordToLightEuler: +x right, +y down, 1 = 90 deg): above and to the left of
+ *  the view, about 35 deg off its axis each way, so it lights the side the camera sees. */
+const NEW_LIGHT_PAD = { x: -0.35, y: -0.35 };
+
+/**
+ * The patch for a light just added as `type` from the "+" menu: `lightTypePatch`, and a
+ * Directional or Sun is aimed from the camera as the direction pad would aim it (world space).
+ * A new light's rotation (0,0,0) sends its light along world -Z: head-on (flat) in the default
+ * view, which looks along -Z, and from behind the fractal once the camera turns round (measured
+ * 2026-12-18: orbited ~104 deg, the view was nearly black).
+ */
+export function newLightPatch(light: LightParams, type: LightType): Partial<LightParams> {
+    const patch = lightTypePatch(light, type);
+    if (type === 'Directional' || type === 'Sun') {
+        patch.rotation = padCoordToLightEuler(NEW_LIGHT_PAD.x, NEW_LIGHT_PAD.y, !!light.fixed, CameraUtils.getRotationFromEngine());
+    }
+    return patch;
+}
+
+/**
  * Builds the shared core context-menu sections for a single light:
  * Light Type, Intensity Unit, Falloff Curve.
  *
@@ -66,33 +112,24 @@ export function buildCoreLightMenuItems(
         {
             label: 'Point',
             checked: light.type === 'Point',
-            action: () => onUpdate({ type: 'Point' })
+            action: () => onUpdate(lightTypePatch(light, 'Point'))
         },
         {
             label: 'Directional (Sun)',
             checked: light.type === 'Directional',
-            action: () => onUpdate({ type: 'Directional' })
+            action: () => onUpdate(lightTypePatch(light, 'Directional'))
         },
         {
             label: 'Sphere (Area)',
             checked: light.type === 'Sphere',
-            // Sphere area lights need finite extent (shader rejects radius<0.001).
-            // The light keeps its Falloff and Range, so it is as bright as it
-            // was. `unifiedFalloff` is migration bookkeeping: a Sphere saved
-            // without it reads as a pre-2026-10-13 light and v9 would rewrite
-            // its falloff on the next load (see LightParams.unifiedFalloff).
-            action: () => onUpdate({
-                type: 'Sphere',
-                radius: (light.radius && light.radius > 0.001) ? light.radius : 0.5,
-                unifiedFalloff: true,
-            })
+            action: () => onUpdate(lightTypePatch(light, 'Sphere'))
         },
         {
             // A light at infinity with a size and a Shape (sun, moon, softbox, strip, ring), part
             // of the environment: the Sky follows the first one (ADR-0144).
             label: 'Sun',
             checked: light.type === 'Sun',
-            action: () => onUpdate(light.type === 'Sun' ? {} : sunTypePatch(light))
+            action: () => onUpdate(lightTypePatch(light, 'Sun'))
         },
         { label: 'Intensity Unit', isHeader: true },
         {

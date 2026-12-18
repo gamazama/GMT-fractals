@@ -320,7 +320,7 @@ export const MaterialFeature: FeatureDefinition = {
         // uniforms only carry the values there.
         skyEnabled: {
             type: 'boolean', default: false, label: 'Sky', shortId: 'sk', uniform: 'uSkyEnabled', group: 'env',
-            description: 'A physical daylight sky over the upper half, lit by the first Sun light (add one from a light\'s Light Type menu): its height sets the colour and brightness of sky and sunlight. With no sun, or the sun below the horizon, the sky is dark. The Source shows below the horizon.',
+            description: 'A physical daylight sky over the upper half, lit by the first Sun light (add one with the + in the light bar): its height sets the colour and brightness of sky and sunlight. With no sun, or the sun below the horizon, the sky is dark. The Source shows below the horizon.',
             helpId: 'scene.background',
         },
         skyTurbidity: {

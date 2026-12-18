@@ -20,7 +20,9 @@
  *     Drag placement lives in useInteractionManager: Point/Sphere lights
  *     land at the ray-hit surface; Directional lights are AIMED by mapping
  *     the drop point through the Heliotrope pad logic (padCoordToLightEuler).
- *   - Empty (+) slot: click adds a Point light; dragging it out creates a
+ *   - Empty (+) slot: a click opens the "Add Light" menu (Point, Sphere,
+ *     Directional, Sun; one undo entry each, newLightPatch aims a Directional
+ *     or Sun from the camera); dragging it out past the orb's slop creates a
  *     Point light and places it where released (same gesture as an orb).
  *   - Tear-off panels: the hover popup's 2-line header handle detaches the
  *     light panel into a free-floating window (`detachedPanels`, FloatingPanel)
@@ -36,7 +38,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useEngineStore } from '../../store/engineStore';
-import { LightOrb, LightSettingsPopup, LightSettingsContent } from '../features/lighting/components/LightControls';
+import { LightOrb, LightSettingsPopup, LightSettingsContent, ORB_DRAG_SLOP_PX } from '../features/lighting/components/LightControls';
 import ShadowSettingsPopup from '../features/lighting/components/ShadowControls';
 import { FloatingPanel } from '../../components/ui';
 import { Popover } from '../../components/Popover';
@@ -46,7 +48,8 @@ import { Z } from '../../components/ui/zIndex';
 import { ShadowIcon, GizmoIcon, ChevronDown, ChevronUp, PlusIcon } from '../../components/Icons';
 import { getLightFromSlice } from '../features/lighting';
 import { activeLightPopup } from '../features/lighting/utils/GizmoMath';
-import { buildCoreLightMenuItems } from '../features/lighting/utils/lightMenuUtils';
+import { buildCoreLightMenuItems, newLightPatch } from '../features/lighting/utils/lightMenuUtils';
+import type { LightType } from '../types';
 import { MAX_LIGHTS } from '../../data/constants';
 import { useTutorAnchor } from '../../engine/plugins/Tutorial';
 
@@ -70,6 +73,8 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
     // The Environment square's popup (click-toggled, not hover: see the file JSDoc).
     const [envOpen, setEnvOpen] = useState(false);
     const envSlotRef = useRef<HTMLDivElement>(null);
+    // Set once a press on "+" moves past the slop: that press is a drag-out, not a click.
+    const addDragStartedRef = useRef(false);
 
     const lightHoverTimeoutRef = useRef<number | null>(null);
     const menuBridgeTimeoutRef = useRef<number | null>(null);
@@ -122,8 +127,10 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
             // Popovers (shadow panel, per-light settings) now portal to the layer
             // host, so they are NOT DOM descendants of these refs — a click inside
             // a portalled popover must still count as "inside" or the first control
-            // press would self-dismiss the menu (ADR-0082 portal-vs-trap gotcha).
-            if (target.closest('[data-popover]')) return;
+            // press would self-dismiss the menu (ADR-0082 portal-vs-trap gotcha). The app's
+            // context menu counts as inside too: an item picked from it (a light's menu, the
+            // "+" menu in the expanded grid) must not collapse what it acts on.
+            if (target.closest('[data-popover], .fractal-context-menu')) return;
             if (shadowMenuRef.current && !shadowMenuRef.current.contains(target) && !target.closest('.shadow-toggle-btn')) {
                 setShadowPanelOpen(false);
             }
@@ -143,8 +150,8 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
     }, [activeMenuIndex, isMobileMode, isExpanded]);
 
     // The Environment popup closes on a press outside it or on Escape. Inside: the square
-    // itself (so a second click toggles it shut), any portalled popover (the popup is one, as
-    // handleClickOutside above has it) and the open context menu. Capture phase, so a control
+    // itself (so a second click toggles it shut), any portalled popover (the popup is one) and the
+    // open context menu, the same rule as handleClickOutside above. Capture phase, so a control
     // that stops pointerdown (an orb, "+") still closes it.
     useDismiss(envSlotRef, {
         onClose: () => setEnvOpen(false),
@@ -277,6 +284,54 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
         }
     };
 
+    // A press on "+" becomes the drag-out only once it moves past the orb's slop; a release before
+    // that is a click, which opens the Add Light menu (onClick below).
+    const handleAddSlotPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+        if (e.button !== 0) return;
+        e.stopPropagation();
+        addDragStartedRef.current = false;
+        const x0 = e.clientX, y0 = e.clientY;
+        const move = (ev: PointerEvent) => {
+            if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < ORB_DRAG_SLOP_PX) return;
+            stop();
+            addDragStartedRef.current = true;
+            handleAddLightDragStart();
+        };
+        const stop = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', stop);
+            window.removeEventListener('pointercancel', stop);
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', stop);
+        window.addEventListener('pointercancel', stop);
+    };
+
+    // Add a light of `type` as ONE undo entry: the add and its type patch in one transaction.
+    const addLightOfType = (type: LightType) => {
+        vibrate(5);
+        const before = useEngineStore.getState().lighting?.lights?.length ?? 0;
+        handleInteractionStart('param');
+        state.addLight();
+        const after = useEngineStore.getState().lighting?.lights ?? [];
+        if (after.length > before) {
+            const index = after.length - 1;
+            state.updateLight({ index, params: newLightPatch(after[index], type) });
+        }
+        handleInteractionEnd();
+    };
+
+    const openAddLightMenu = (btn: HTMLElement) => {
+        const r = btn.getBoundingClientRect();
+        openContextMenu(r.left, r.bottom + 4, [
+            { label: 'Add Light', isHeader: true },
+            { label: 'Point', action: () => addLightOfType('Point') },
+            { label: 'Sphere', action: () => addLightOfType('Sphere') },
+            { label: 'Directional', action: () => addLightOfType('Directional') },
+            { label: 'Sun', action: () => addLightOfType('Sun') },
+        ], ['panel.light']);
+    };
+
     // Tear-off / move drag for a light panel's 2-line handle. Window listeners
     // (not pointer capture) so the gesture survives the hover-popup → floating-
     // panel DOM swap — same pattern as the orb drag. Seamless: on tear-off the
@@ -375,14 +430,14 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                  return (
                     <div key={i} className="flex justify-center items-center w-8 h-8">
                         <button
-                            onPointerDown={(e) => {
-                                if (e.button === 0) {
-                                    e.stopPropagation();
-                                    handleAddLightDragStart();
-                                }
+                            onPointerDown={handleAddSlotPointerDown}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                if (addDragStartedRef.current) { addDragStartedRef.current = false; return; }
+                                openAddLightMenu(e.currentTarget);
                             }}
                             className="w-8 h-8 rounded-full border border-line/10 flex items-center justify-center text-fg-dim hover:text-accent-400 hover:border-accent-500/50 hover:bg-line/5 transition-all touch-none cursor-grab active:cursor-grabbing"
-                            title="Add Light (or drag to place)"
+                            title="Add Light (or drag to place a Point)"
                         >
                             <PlusIcon />
                         </button>
