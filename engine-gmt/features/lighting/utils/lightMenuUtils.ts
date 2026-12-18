@@ -10,6 +10,7 @@ import { CameraUtils } from '../../../utils/CameraUtils';
 import { SUN_SHAPES, MOON_POWER, MOON_COLOR, sunShapeOf } from '../../sunsky/sunShapes';
 import { fromAboveHorizon } from '../../sunsky/sunSky';
 import { padCoordToLightEuler } from './GizmoMath';
+import { MAX_LIGHTS } from '../../../../data/constants';
 
 /**
  * The patch that makes a light a Sun (ADR-0144): world-anchored (a camera-attached light keeps
@@ -126,6 +127,23 @@ export function skySunPatch(light: LightParams, materials: { envRotationX?: numb
     const eu = new THREE.Euler().setFromQuaternion(q, 'YXZ');
     patch.rotation = { x: eu.x, y: eu.y, z: eu.z };
     return patch;
+}
+
+/**
+ * The light's own actions, Duplicate and Delete: ONE list for both of its menus, the ☰ in its
+ * popup (LightSettingsContent) and the right-click on its orb (CenterHUD), so the two cannot
+ * drift apart again. Each action is one undo entry. Duplicate is off at MAX_LIGHTS, Delete on the
+ * last light.
+ */
+export function buildLightActionItems(index: number): ContextMenuItem[] {
+    const s = useEngineStore.getState();
+    const count = s.lighting?.lights?.length ?? 0;
+    const asOneEdit = (fn: () => void) => { s.handleInteractionStart('param'); fn(); s.handleInteractionEnd(); };
+    return [
+        { label: 'Light', isHeader: true },
+        { label: 'Duplicate', disabled: count >= MAX_LIGHTS, action: () => asOneEdit(() => s.duplicateLight(index)) },
+        { label: 'Delete', danger: true, disabled: count <= 1, action: () => asOneEdit(() => s.removeLight(index)) },
+    ];
 }
 
 /**

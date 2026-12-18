@@ -48,7 +48,7 @@ import { Z } from '../../components/ui/zIndex';
 import { ShadowIcon, GizmoIcon, ChevronDown, ChevronUp, PlusIcon } from '../../components/Icons';
 import { getLightFromSlice } from '../features/lighting';
 import { activeLightPopup } from '../features/lighting/utils/GizmoMath';
-import { buildCoreLightMenuItems, newLightPatch } from '../features/lighting/utils/lightMenuUtils';
+import { buildCoreLightMenuItems, buildLightActionItems, newLightPatch } from '../features/lighting/utils/lightMenuUtils';
 import type { LightType } from '../types';
 import { MAX_LIGHTS } from '../../data/constants';
 import { useTutorAnchor } from '../../engine/plugins/Tutorial';
@@ -185,6 +185,7 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                 state.updateLight({ index, params });
                 handleInteractionEnd();
             }),
+            ...buildLightActionItems(index),
         ];
 
         openContextMenu(e.clientX, e.clientY, items, ['panel.light']);
@@ -407,7 +408,9 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                         onClick={() => handleLightInteraction(i)}
                         onDragStart={() => handleDragStartLogic(i)}
                     />
-                    {state.draggedLightIndex !== l.id && !detachedPanels[l.id] && (hoveredLight === i || activeMenuIndex === i) && (
+                    {/* A light that is off has no settings to show (LightSettingsContent returns
+                        null for it), so it gets no popup: the Popover's frame would be empty. */}
+                    {state.draggedLightIndex !== l.id && !detachedPanels[l.id] && l.visible && (hoveredLight === i || activeMenuIndex === i) && (
                         <>
                             {/* Transparent bridge covering the Popover's mt-3 gap so
                                 moving from the orb to the popup doesn't fire mouseleave */}
@@ -502,8 +505,27 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
 
                     {/* Expand Trigger — desktop only. The 3x3 grid (lights 4-8)
                         doesn't fit comfortably on a phone topbar, and the
-                        first 3 lights cover the common case. */}
-                    {!isMobileMode && (
+                        first 3 lights cover the common case. With exactly 3
+                        lights the bar's slots are full and the grid would show
+                        nothing more than empty slots, so the trigger is a "+"
+                        instead: the same Add Light menu and drag-out as an
+                        empty slot's "+". */}
+                    {!isMobileMode && lights.length === 3 && (
+                        <button
+                            ref={expandAnchor}
+                            onPointerDown={handleAddSlotPointerDown}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                if (addDragStartedRef.current) { addDragStartedRef.current = false; return; }
+                                openAddLightMenu(e.currentTarget);
+                            }}
+                            className="w-5 h-5 flex items-center justify-center rounded-full bg-line/5 hover:bg-line/10 text-fg-muted hover:text-accent-400 transition-colors ml-[-8px] touch-none"
+                            title="Add Light (or drag to place a Point)"
+                        >
+                            <PlusIcon />
+                        </button>
+                    )}
+                    {!isMobileMode && lights.length !== 3 && (
                         <button
                             onClick={() => { vibrate(5); setIsExpanded(true); }}
                             ref={expandAnchor}

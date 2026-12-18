@@ -13,7 +13,7 @@ import { mappingForScale, mappingForVirtual, LIGHT_RADIUS_SCALE } from '../../..
 import { Vector3Input } from '../../../../components/vector-input';
 import EmbeddedColorPicker from '../../../../components/EmbeddedColorPicker';
 import { KeyIcon, KeyStatus, AnchorIcon, UnanchoredIcon, MenuIcon, DragHandleIcon, CloseIcon } from '../../../../components/Icons';
-import { buildCoreLightMenuItems, sunShapePatch } from '../utils/lightMenuUtils';
+import { buildCoreLightMenuItems, buildLightActionItems, sunShapePatch } from '../utils/lightMenuUtils';
 import { KeyframeButton } from '../../../../components/KeyframeButton';
 import { evaluateTrackValue } from '../../../../utils/timelineUtils';
 import { LightType, isDirectionalType } from '../../../types';
@@ -180,8 +180,6 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
     const ptAreaLights = useEngineStore(s => s.lighting?.ptAreaLights);
     const setLighting = useEngineStore(s => s.setLighting);
     const updateLight = useEngineStore(s => s.updateLight);
-    const removeLight = useEngineStore(s => s.removeLight);
-    const duplicateLight = useEngineStore(s => s.duplicateLight);
     const openContextMenu = useEngineStore(s => s.openContextMenu);
     const { handleInteractionStart, handleInteractionEnd } = useEngineStore();
     // Modulated reading for the detached-panel position editor. Without it the
@@ -207,24 +205,13 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
         e.stopPropagation();
         const r = menuBtnRef.current?.getBoundingClientRect();
         if (!r) return;
-        const allLights = useEngineStore.getState().lighting?.lights ?? [];
         const items = [
             ...buildCoreLightMenuItems(index, (params) => {
                 handleInteractionStart('param');
                 updateLight({ index, params });
                 handleInteractionEnd();
             }),
-            { label: 'Light', isHeader: true },
-            {
-                label: 'Duplicate',
-                action: () => { handleInteractionStart('param'); duplicateLight(index); handleInteractionEnd(); }
-            },
-            {
-                label: 'Delete',
-                danger: true,
-                disabled: allLights.length <= 1,
-                action: () => { handleInteractionStart('param'); removeLight(index); handleInteractionEnd(); }
-            },
+            ...buildLightActionItems(index),
         ];
         openContextMenu(r.left, r.bottom + 4, items, ['panel.light']);
     };
