@@ -192,6 +192,11 @@ vec3 envSampleCore(vec3 dir, float roughness, bool baseFilter) {
         col = sky + vec3(1.0) * light * 0.8 * brightness + vec3(0.8, 0.9, 1.0) * rim * brightness;
     }
 
+    // Lit ground (materials.groundLit): its colour is a reflectance, lit by the suns and the Sky on
+    // a level surface, uGroundLight = E / pi from the bake (MaterialController, grep GROUND LIGHT);
+    // exactly (1, 1, 1) while Lit is off.
+    col *= uGroundLight;
+
     // 2. The Sky over the ground (ADR-0144): ground · (1 - a) + sky. Toward the rough end the
     //    overlay blends, as the image does (ADR-0069), to the solid-angle average of the whole
     //    composite with a = 1, so a fully rough lookup reads ground and Sky together.

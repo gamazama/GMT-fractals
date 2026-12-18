@@ -15,6 +15,8 @@ export interface MaterialState {
     envStrength: number;
     envBackgroundStrength: number; // UI label 'Sky Visibility'
     envSource: number; // the GROUND layer: 0=Sky Image, 1=Gradient, 2=Solid (ADR-0098, ADR-0144)
+    /** The Ground is a surface lit by the suns and the Sky: its colour is a reflectance (env.ts uGroundLight). */
+    groundLit: boolean;
     envMapData: string | null;
     envMapColorSpace: number; // 0=sRGB, 1=Linear, 2=ACES
     useEnvMap: boolean;
@@ -225,6 +227,15 @@ export const MaterialFeature: FeatureDefinition = {
                 { label: 'Sky Image', value: 0.0 }
             ],
             description: 'What the sky is — a solid colour, a procedural gradient, or a panorama image. Shared by the backdrop, the environment light, reflections, and the fog Sky Tint.',
+            helpId: 'scene.background',
+        },
+        // Lit ground: the Ground's colour becomes a reflectance lit by the Sun lights and the Sky
+        // (MaterialController, grep GROUND LIGHT; env.ts multiplies the ground by uGroundLight).
+        // A runtime uniform: no recompile. Under Source, for every Source.
+        groundLit: {
+            type: 'boolean', default: false, label: 'Lit', shortId: 'gl', uniform: 'uGroundLit',
+            group: 'env', parentId: 'envSource',
+            description: 'Lights the Ground like a real ground: its colour becomes the colour of a surface, lit by your Sun lights and the Sky. Bright and warm at midday, orange at sunset, dark blue at night, soft grey under cloud. With no Sky and no Sun light it is black.',
             helpId: 'scene.background',
         },
         envMapData: {
@@ -464,6 +475,8 @@ export const MaterialFeature: FeatureDefinition = {
         // (R, the overlay's size and frame), both from the bake.
         { name: 'uEnvNight', type: 'float', default: 0 },
         { name: 'uEnvCloudAlpha', type: 'sampler2D', default: null },
+        // A Lit ground's light (E / pi), (1, 1, 1) while Lit is off: MaterialController, GROUND LIGHT.
+        { name: 'uGroundLight', type: 'vec3', default: new THREE.Vector3(1, 1, 1) },
     ],
     customUI: [
         {

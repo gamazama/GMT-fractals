@@ -5,7 +5,10 @@
  * rough-reflection average, and the path tracer's importance map, which must be built from the
  * very light the shader returns. The PT Lab uses it to bake Mitsuba's copy of the environment.
  *
- *   env(dir) = (ground · (1 - a) + sky) · Environment Light + suns        (chunks/lighting/env.ts)
+ *   env(dir) = (ground · groundLight · (1 - a) + sky) · Environment Light + suns   (chunks/lighting/env.ts)
+ *
+ * groundLight is (1, 1, 1) unless the Ground is Lit (materials.groundLit): then E / pi, E the light
+ * on a level surface from the suns and the Sky (`skyIrradianceUp` for the Sky's share).
  *
  * All images here are equirect float arrays in the ENVIRONMENT's frame, rows from +Y down
  * (sunSky.ts convention): RGB for the ground, RGBA for the overlay (sky premultiplied, a = cover)
@@ -153,21 +156,41 @@ export function groundAlbedo(ground: Float32Array, W: number, H: number): V3 {
 
 /**
  * The composite the shader forms, RGBA (a = 1) W x H rows from +Y down:
- * (ground · (1 - a) + sky) · envScale + suns · sunScale. `overlay` and `suns` may be null.
+ * (ground · groundLight · (1 - a) + sky) · envScale + suns · sunScale. `overlay`, `suns` and
+ * `groundLight` (a Lit ground's light, env.ts uGroundLight) may be null.
  */
 export function composeEnvironment(ground: Float32Array, overlay: Float32Array | null, suns: Float32Array | null,
-    W: number, H: number, envScale: number, sunScale: number): Float32Array {
+    W: number, H: number, envScale: number, sunScale: number, groundLight: ArrayLike<number> | null = null): Float32Array {
     const out = new Float32Array(W * H * 4);
     for (let t = 0; t < W * H; t++) {
         const a = overlay ? overlay[t * 4 + 3] : 0;
         for (let c = 0; c < 3; c++) {
-            let v = (ground[t * 3 + c] * (1 - a) + (overlay ? overlay[t * 4 + c] : 0)) * envScale;
+            const g = groundLight ? ground[t * 3 + c] * groundLight[c] : ground[t * 3 + c];
+            let v = (g * (1 - a) + (overlay ? overlay[t * 4 + c] : 0)) * envScale;
             if (suns) v += suns[t * 4 + c] * sunScale;
             out[t * 4 + c] = v;
         }
         out[t * 4 + 3] = 1;
     }
     return out;
+}
+
+/**
+ * The Sky's light on a level surface facing the environment's up (RGB irradiance, SKY_UNIT): the
+ * overlay's radiance (premultiplied by its cover, so the Ground below the line adds nothing)
+ * cosine-weighted over the upper hemisphere. For a Lit ground.
+ */
+export function skyIrradianceUp(overlay: Float32Array, W: number, H: number): V3 {
+    const e: V3 = [0, 0, 0];
+    const dPhi = 2 * Math.PI / W;
+    for (let j = 0; j < H / 2; j++) {
+        const c0 = Math.cos(j * Math.PI / H), c1 = Math.cos((j + 1) * Math.PI / H);
+        const w = dPhi * (c0 * c0 - c1 * c1) / 2;       // the row's integral of cos(theta) d(omega)
+        let r = 0, g = 0, b = 0;
+        for (let i = 0; i < W; i++) { const o = (j * W + i) * 4; r += overlay[o]; g += overlay[o + 1]; b += overlay[o + 2]; }
+        e[0] += r * w; e[1] += g * w; e[2] += b * w;
+    }
+    return e;
 }
 
 /** An RGBA image (rows from +Y down) as the importance map's source, whose row 0 is straight down. */

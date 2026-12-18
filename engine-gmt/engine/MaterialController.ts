@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { ShaderConfig, ShaderFactory } from './ShaderFactory';
 import { createUniforms } from './UniformSchema';
 import { createGGXAlbedoTexture } from '../shaders/ggxAlbedoTable';
-import { bakeSky, cloudSunlight, starVisibility, sunIrradiance } from '../features/sunsky/sunSky';
+import { bakeSky, cloudSunlight, elevationOf, starVisibility, sunIrradiance, type V3 } from '../features/sunsky/sunSky';
 import { bakeSun, skySuns, type EnvSun } from '../features/sunsky/sunShapes';
-import { bakeClouds, cloudParamsFrom, cloudTransmittance } from '../features/sunsky/clouds';
-import { groundPixels, groundFromImage, groundAlbedo, averageRGB, composeEnvironment, asEnvImageSource, inverseACES, type GroundSpec } from '../features/sunsky/environment';
+import { bakeClouds, cloudParamsFrom, cloudTransmittance, type CloudParams } from '../features/sunsky/clouds';
+import { groundPixels, groundFromImage, groundAlbedo, averageRGB, composeEnvironment, asEnvImageSource, inverseACES, skyIrradianceUp, type GroundSpec } from '../features/sunsky/environment';
 import { Uniforms, UniformName } from './UniformNames';
 import { updateModularUniforms } from '../utils/GraphCompiler';
 import { generateGradientTextureBuffer } from '../../utils/colorUtils';
@@ -411,6 +411,9 @@ export class MaterialController {
     // NIGHT (Stage E): the bake also sets how visible the stars are (uEnvNight, sunSky.ts
     // starVisibility) and, while that is above 0, the clouds' opacity per texel (uEnvCloudAlpha,
     // R8, the overlay's size and frame); the shader draws the stars (env.ts envStars).
+    // GROUND LIGHT: a Lit ground (materials.groundLit) is a reflectance lit by the suns and the Sky
+    // on a level surface: uGroundLight = E / pi, (1, 1, 1) while Lit is off; the shader (env.ts)
+    // and the composite here (composeEnvironment) both multiply the ground by it.
     //
     // envSettle: a change bakes at 256 x 128 at once (~15 ms; 1024 x 512 with the importance map
     // cost the worker ~190 ms, measured 2026-12-18, so a drag stalled the render; Clouds 0.3 to 1
@@ -435,7 +438,7 @@ export class MaterialController {
     private envSunsKey = '';
     /** Uniforms whose CHANGE can change the overlay (config syncs re-send every value). */
     private static readonly ENV_UNIFORMS = new Set(['uEnvSource', 'uUseEnvMap', 'uEnvMapColorSpace', 'uSkyEnabled', 'uSkyTurbidity', 'uEnvStrengthSlider', 'uFogColor', 'uEnvGradient',
-        'uSkyHorizon', 'uCloudCover', 'uCloudSize', 'uCloudDensity', 'uCloudDrift']);
+        'uSkyHorizon', 'uCloudCover', 'uCloudSize', 'uCloudDensity', 'uCloudDrift', 'uGroundLit']);
     private static readonly GROUND_SIZE = [1024, 512] as const;
     /** Set by FractalEngine: a new sky invalidates the accumulated image. */
     public onEnvChanged: (() => void) | null = null;
@@ -542,8 +545,11 @@ export class MaterialController {
         this.envTimer = null;
         const pt = this.currentMode === 'PathTracing';
         const skyOn = this.num('uSkyEnabled', 0) > 0.5;
+        const groundLit = this.num('uGroundLit', 0) > 0.5;
         const suns = pt ? this.envSuns : [];
         if (!skyOn && !suns.length) {
+            // No Sky: a Lit ground has only the Sun lights' light (studio colours, no clouds).
+            this.setGroundLight(groundLit ? this.sunsOnGround([], 3, 0, null) : null);
             if (this.overlayOn) {
                 this.overlayOn = false;
                 this.setUniform('uEnvOverlayOn', 0);
@@ -570,7 +576,8 @@ export class MaterialController {
         const envStrength = this.num('uEnvStrengthSlider', 1);
         const ground = this.groundSpec();
         const base = JSON.stringify([pt, skyOn, skyOn ? turbidity : 0, ground.key, lit.map((s) => [s.dir, s.rgb, s.shape]),
-            pt ? this.envSunsKey : '', pt ? envStrength : 0, horizon, clouds.cover > 0 ? clouds : null]);
+            pt ? this.envSunsKey : '', pt ? envStrength : 0, horizon, clouds.cover > 0 ? clouds : null,
+            groundLit]);
         if (!(this.overlayOn && this.envKey === base) && !full) this.settleEnv();
         const key = full || (this.overlayOn && this.envKey === base) ? base : base + ' small';
         if (this.overlayOn && key === this.envKey) return;
@@ -598,8 +605,15 @@ export class MaterialController {
                     lightDir: s.shape === 'Moon' && first ? first.dir : null });
             }
         }
+        // A Lit ground's light: the suns' (behind their clouds) and the Sky's on a level surface.
+        const groundLight = groundLit ? this.sunsOnGround(lit, turbidity, horizon, clouds) : null;
+        if (groundLight && skyOn) {
+            const e = skyIrradianceUp(overlay, W, H);
+            for (let c = 0; c < 3; c++) groundLight[c] += e[c] / Math.PI;
+        }
+        this.setGroundLight(groundLight);
         // Rough lookups blend to the average of ground and Sky together (env.ts).
-        const avg = averageRGB(composeEnvironment(groundRGB, overlay, null, W, H, 1, 0), 4, W, H);
+        const avg = averageRGB(composeEnvironment(groundRGB, overlay, null, W, H, 1, 0, groundLight), 4, W, H);
 
         this.overlayTex = this.replaceEnvTexture('uEnvOverlay', this.overlayTex, overlay, W, H, 1);
         this.setUniform('uEnvOverlayMaxMip', Math.log2(W));
@@ -634,7 +648,7 @@ export class MaterialController {
         // (ground · (1 - a) + sky) · Environment Light + suns.
         if (pt) {
             const old = this.overlayCDF;
-            this.overlayCDF = buildEnvCDF(asEnvImageSource(composeEnvironment(groundRGB, overlay, sunsImg, W, H, envStrength, 1), W, H));
+            this.overlayCDF = buildEnvCDF(asEnvImageSource(composeEnvironment(groundRGB, overlay, sunsImg, W, H, envStrength, 1, groundLight), W, H));
             this.applyCDF(this.overlayCDF);
             this.disposeCDF(old);
         } else if (this.overlayCDF) {
@@ -645,6 +659,35 @@ export class MaterialController {
         this.overlayOn = true;
         this.envKey = key;
         this.onEnvChanged?.();
+    }
+
+    /**
+     * GROUND LIGHT: the Sun lights' light on a level surface facing the environment's up, / pi
+     * (radiance per unit reflectance): each one's light as the rest of the renderer has it
+     * (sunIrradiance; `lit` = the Suns with the Sky's physical light), behind its clouds
+     * (cloudTransmittance), x the sine of its height above the Horizon line; a Moon also by its
+     * phase from the first Sun, as Direct mode lights it (UniformManager). The caller adds the Sky's.
+     */
+    private sunsOnGround(lit: EnvSun[], turbidity: number, horizon: number, clouds: CloudParams | null): V3 {
+        const out: V3 = [0, 0, 0];
+        const first = this.envSuns.find((s) => s.shape === 'Sun') ?? null;
+        for (const s of this.envSuns) {
+            const up = Math.sin(elevationOf(s.dir, horizon) * Math.PI / 180);
+            if (!(up > 0)) continue;
+            let k = up / Math.PI * (clouds ? cloudTransmittance(s.dir, clouds, horizon) : 1);
+            if (s.shape === 'Moon' && first) {
+                const a = Math.acos(Math.max(-1, Math.min(1, -(first.dir[0] * s.dir[0] + first.dir[1] * s.dir[1] + first.dir[2] * s.dir[2]))));
+                k *= (Math.sin(a) + (Math.PI - a) * Math.cos(a)) / Math.PI;
+            }
+            const e = sunIrradiance(s.rgb, s.dir, lit.includes(s), turbidity, horizon);
+            for (let c = 0; c < 3; c++) out[c] += e[c] * k;
+        }
+        return out;
+    }
+
+    /** uGroundLight: a Lit ground's light, or exactly (1, 1, 1) (`light` null) while Lit is off. */
+    private setGroundLight(light: ArrayLike<number> | null) {
+        this.setUniform('uGroundLight', light ? new THREE.Vector3(light[0], light[1], light[2]) : new THREE.Vector3(1, 1, 1));
     }
 
     /** Upload an RGBA float equirect (rows from +Y down) as a half-float sky texture, laid out like
