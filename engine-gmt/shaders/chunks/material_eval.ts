@@ -15,10 +15,21 @@ vec3 GetNormal(vec3 p_ray, float eps) {
     // High Quality: Tetrahedron Normal (4 taps)
     // OPTIMIZATION: Use DE_Dist
     vec2 k = vec2(1.0, -1.0);
+#ifdef RENDER_MODE_PATHTRACING
+    // The 4 taps through ONE DE_Dist call site (the formula inlined once, not four times):
+    // the path tracer evaluates this inside its bounce loop. Same taps, same sum order.
+    // uOpaqueZero keeps it a loop. @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
+    vec3 n = vec3(0.0);
+    for (int i = 0; i < 4 + uOpaqueZero; i++) {
+        vec3 o = i == 0 ? k.xyy : i == 1 ? k.yyx : i == 2 ? k.yxy : k.xxx;
+        n += o * DE_Dist(p_ray + o * eps);
+    }
+#else
     vec3 n = k.xyy * DE_Dist(p_ray + k.xyy * eps) + 
              k.yyx * DE_Dist(p_ray + k.yyx * eps) + 
              k.yxy * DE_Dist(p_ray + k.yxy * eps) + 
              k.xxx * DE_Dist(p_ray + k.xxx * eps);
+#endif
     
     if (dot(n, n) < 1.0e-20) return vec3(0.0, 1.0, 0.0);
 

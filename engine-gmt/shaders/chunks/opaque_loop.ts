@@ -26,8 +26,9 @@
  * numbers up front draws some it does not read; both at the noise floor of PT ms/spp.
  *
  * Sites (grep uOpaqueZero; each @sees the ADR): the Layer 3 noise value and bump taps
- * (material_eval.ts getSurfaceMaterial); a bounce's QMC samples (pathtracer.ts); a miss ray's
- * fog radiance (pathtracer.ts, read once for ShaderBuilder.buildMissHandler's sampleMissOver).
+ * (material_eval.ts getSurfaceMaterial); the tetrahedron normal's four taps (material_eval.ts
+ * GetNormal); a bounce's QMC samples (pathtracer.ts); a miss ray's fog radiance (pathtracer.ts,
+ * read once for ShaderBuilder.buildMissHandler's sampleMissOver).
  * @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
  */
 import type { UniformDefinition } from '../../../engine/UniformSchema';
