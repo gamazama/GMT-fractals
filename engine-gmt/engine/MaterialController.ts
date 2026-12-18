@@ -576,7 +576,8 @@ export class MaterialController {
      */
     public renderBackdrop(renderer: THREE.WebGLRenderer) {
         const passes = this.ensurePasses();
-        if (!passes.ready(renderer, 'backdrop', this.syncBackdrop)) return;
+        // A bucket render (a region) or an export frame cannot wait for the background compile.
+        if (!passes.ready(renderer, 'backdrop', this.syncBackdrop || this.backdropRegion !== null)) return;
         const u = this.mainUniforms;
         const full = u[Uniforms.FullOutputResolution].value as THREE.Vector2;
         const m = this.backdropMargin();
