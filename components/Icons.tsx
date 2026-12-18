@@ -1,5 +1,4 @@
 
-import React from 'react';
 
 //NOTE!!!
 //THIS ICONS FILE IS FULL. TO AVOID REGRESSIONS, PLEASE CREATE or USE components/Icons2.tsx
@@ -16,23 +15,6 @@ export const UndockIcon = () => (
         <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
         <polyline points="15 3 21 3 21 9"></polyline>
         <line x1="10" x2="21" y2="3"></line>
-    </svg>
-);
-export const DockIcon = () => (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-        <line x1="15" y1="3" x2="15" y2="21"></line>
-    </svg>
-);
-export const FloatIcon = () => (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-        <path d="M15 9h-6v6h6z"></path>
-    </svg>
-);
-export const FullscreenIcon = () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
     </svg>
 );
 export const ResizeHandleIcon = () => (
@@ -52,7 +34,6 @@ export const TrashIcon = () => <svg width="10" height="10" viewBox="0 0 24 24" f
 export const CloseIcon = ({ size = 10, strokeWidth = 3 }: { size?: number; strokeWidth?: number } = {}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>;
 export const MenuIcon = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>;
 export const SaveIcon = () => <svg width="16" height="16" viewBox="0 0 512 512" fill="currentColor"><path d="M0,0v512h512V106.9l-6.5-7.3L412.4,6.5L405.1,0H0z M46.5,46.5h69.8v139.6h279.3V56.7l69.8,69.8v338.9h-46.5V256H93.1v209.5H46.5V46.5z M162.9,46.5H256V93h46.5V46.5H349v93.1H162.9V46.5z M139.6,302.5h232.7v162.9H139.6V302.5z" /></svg>;
-export const LoadIcon = () => <svg width="16" height="16" viewBox="190 230 680 620" fill="currentColor"><path d="M257.3312 451.84V332.8c0-42.3936 34.2016-76.8 76.4416-76.8h107.8272c29.5936 0 56.5248 17.152 69.12 44.032l14.8992 31.6416a25.4976 25.4976 0 0 0 23.04 14.6944h192.8192c42.1888 0 76.4416 34.3552 76.4416 76.8v28.672a76.8 76.8 0 0 1 50.9952 88.064l-43.3152 217.6A76.544 76.544 0 0 1 750.6432 819.2H324.5568a76.544 76.544 0 0 1-74.9568-61.7472l-43.3152-217.6a76.8512 76.8512 0 0 1 51.0464-88.0128z m509.5936-3.84v-24.832c0-14.1312-11.4176-25.6-25.4464-25.6h-192.8192a76.4416 76.4416 0 0 1-69.12-44.032l-14.848-31.6928A25.4976 25.4976 0 0 0 441.6 307.2H333.7216a25.5488 25.5488 0 0 0-25.4976 25.6v115.2h458.6496z m-485.6832 51.2a25.6 25.6 0 0 0-24.9856 30.6176l43.3152 217.6c2.4064 11.9808 12.8512 20.5824 24.9856 20.5824h426.0864a25.4976 25.4976 0 0 0 24.9856-20.5824l43.3152-217.6a25.7024 25.7024 0 0 0-24.9856-30.6176H281.2416z" /></svg>;
 export const InfoIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" cy="16" x2="12" y2="12" /><line x1="12" cy="8" x2="12.01" y2="8" /></svg>;
 export const HelpIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>;
 export const UndoIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 10h10a5 5 0 0 1 5 5v2" /><path d="M7 6l-4 4 4 4" /></svg>;
@@ -72,7 +53,6 @@ export const SpinnerIcon = ({ className }: { className?: string }) => (
     </svg>
 );
 export const CodeIcon = ({ size = 12 }: { size?: number } = {}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>;
-export const SmileyIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><line x1="9" y1="9" x2="9.01" y2="9"></line><line x1="15" y1="9" x2="15.01" y2="9"></line></svg>;
 export const CubeIcon = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>;
 export const SelectAllIcon = () => (
     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -91,7 +71,6 @@ export const ShadowIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" 
 /** A landscape (mountains under a sun): an image, a picture of a place. */
 export const LandscapeIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 19 6-8 4 5 3-3 5 6Z" /><circle cx="16.5" cy="7.5" r="1.5" /></svg>;
 export const LayersIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>;
-export const PathTraceIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2l-5 9h10l-5 9" /><path d="M12 2v20" /></svg>;
 export const CropIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14" /><path d="M18 22V8a2 2 0 0 0-2-2H2" /></svg>;
 export const CloseRegionIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="9" x2="15" y2="15"></line><line x1="15" y1="9" x2="9" y2="15"></line></svg>;
 export const RenderGridIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><path d="M3 14h7v7H3z" fill="currentColor" stroke="none" /></svg>;
@@ -135,12 +114,6 @@ export const StopIcon = () => <svg width="12" height="12" fill="currentColor" vi
 export const RecordIcon = ({ active }: { active: boolean }) => (
     <svg width="12" height="12" viewBox="0 0 24 24" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2">
         <circle cx="12" cy="12" r="10" stroke={active ? "none" : "currentColor"} fill={active ? "#ef4444" : "none"} />
-    </svg>
-);
-export const CameraKeyIcon = () => (
-    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-        <circle cx="12" cy="13" r="4" />
     </svg>
 );
 export const CurveIcon = ({ active }: { active: boolean }) => (
@@ -210,12 +183,6 @@ export const FitSelectionIcon = () => (
     </svg>
 );
 
-export const MagnetIcon = ({ active }: { active: boolean }) => (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2">
-        <path d="M6 3v18M18 3v18M4 9h16M4 15h16" strokeOpacity={active ? 1 : 0.5} />
-    </svg>
-);
-
 export const NormIcon = ({ active }: { active: boolean }) => (
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={active ? "rgb(var(--accent-400))" : "currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <line x1="4" y1="20" x2="20" y2="20"></line>
@@ -261,17 +228,6 @@ export const PencilIcon = ({ active }: { active?: boolean }) => (
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={active ? "rgb(var(--accent-400))" : "currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 20h9" />
         <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" fill={active ? "rgb(var(--accent-400)/0.2)" : "none"} />
-    </svg>
-);
-
-// Bias / redistribute: a 4-way arrow over points pushed off-centre — drag in 2D to
-// bias the selection's time (↔) and value (↕) distribution.
-export const BiasIcon = ({ active }: { active?: boolean }) => (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={active ? "rgb(var(--accent-400))" : "currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 3v18M3 12h18" strokeOpacity="0.5" />
-        <circle cx="8" cy="9" r="1.4" fill={active ? "rgb(var(--accent-400))" : "currentColor"} stroke="none" />
-        <circle cx="15" cy="8" r="1.4" fill={active ? "rgb(var(--accent-400))" : "currentColor"} stroke="none" />
-        <circle cx="17" cy="15" r="1.4" fill={active ? "rgb(var(--accent-400))" : "currentColor"} stroke="none" />
     </svg>
 );
 

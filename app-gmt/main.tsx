@@ -119,7 +119,7 @@ import {
 } from '../engine-gmt';
 import { registry } from '../engine-gmt/engine/FractalRegistry';
 import { registerGmtTopbar } from '../engine-gmt/topbar';
-import { useEngineStore, getShaderConfigFromState, setFormulaPresetResolver, setCompileEstimator } from '../store/engineStore';
+import { useEngineStore, setFormulaPresetResolver, setCompileEstimator } from '../store/engineStore';
 import { estimateCompileTime } from '../engine-gmt/features/engine/profiles';
 import { parseShareString } from '../utils/Sharing';
 import { setFormulaParamResolver } from '../components/ParameterSelector';

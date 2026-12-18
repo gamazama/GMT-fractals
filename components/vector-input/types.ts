@@ -122,10 +122,3 @@ export interface ConnectedVectorInputProps extends Omit<BaseVectorInputProps, 'o
     onGizmoToggle?: () => void;
     gizmoActive?: boolean;
 }
-
-// Utility to format floats nicely for UI
-export const formatDisplay = (val: number) => {
-    if (val === 0) return "0";
-    if (Math.abs(val) < 1e-9) return "0";
-    return parseFloat(val.toFixed(8)).toString();
-};

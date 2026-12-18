@@ -39,7 +39,6 @@ const whatsNew = createWhatsNew({
 export const isWhatsNewUnseen = whatsNew.isUnseen;
 
 /** Mark the current version's changelog as seen — clears the dot + highlight. */
-export const markWhatsNewSeen = whatsNew.markSeen;
 
 /** Open the "What's New" changelog help page (and mark it seen). */
 const openChangelog = whatsNew.open;

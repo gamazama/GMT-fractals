@@ -22,7 +22,6 @@ import { registry } from './FractalRegistry';
 import '../formulas';
 import { halton } from '../../engine/codec/halton';
 import { detectHardwareProfileMainThread } from './HardwareDetection';
-import { createFullscreenPass } from './utils/FullscreenQuad';
 import { createDefaultShaderConfig } from './ConfigDefaults';
 
 // ──────────────────────────────────────────────────────────────────────

@@ -7,7 +7,7 @@ import { FeatureComponentProps } from '../../../components/registry/ComponentReg
 import * as THREE from 'three';
 import { SingleLightGizmo } from './components/SingleLightGizmo';
 import { LightParams, isDirectionalType } from '../../types';
-import { getViewportCamera, getViewportCanvas, getDisplayCamera } from '../../engine/worker/ViewportRefs';
+import { getViewportCanvas, getDisplayCamera } from '../../engine/worker/ViewportRefs';
 import { normalizeLights } from './index';
 import { INTERACTION_SOURCES } from '../../interaction/interactionSources';
 
@@ -47,7 +47,6 @@ export const tick = () => {
 export const LightGizmo: React.FC<FeatureComponentProps> = () => {
     const showGizmo = useEngineStore(s => s.showLightGizmo);
     const lights = useEngineStore(s => s.lighting?.lights || []);
-    const updateLight = useEngineStore(s => s.updateLight);
     const setDraggedLight = useEngineStore(s => s.setDraggedLight);
     const draggedLightId = useEngineStore(s => s.draggedLightIndex);
     const { handleInteractionStart, handleInteractionEnd } = useEngineStore();

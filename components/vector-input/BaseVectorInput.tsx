@@ -4,8 +4,7 @@ import { VectorAxisCell } from './VectorAxisCell';
 import { DualAxisPad } from './DualAxisPad';
 import { RotationHeliotrope } from './RotationHeliotrope';
 import { BaseVectorInputProps } from './types';
-import { piMapping, degreesMapping, nativeDegreesMapping, getMapping, ValueMapping, formatDisplay, computePercentage } from '../inputs/primitives/FormatUtils';
-import { AXIS_CONFIG } from '../inputs/types';
+import { piMapping, degreesMapping, nativeDegreesMapping, ValueMapping, formatDisplay, computePercentage } from '../inputs/primitives/FormatUtils';
 import { useEngineStore } from '../../store/engineStore';
 import { ContextMenuItem } from '../../types/help';
 
@@ -294,7 +293,6 @@ export const BaseVectorInput: React.FC<BaseVectorInputProps> = ({
     };
 
     const vec3Value = localValue as THREE.Vector3;
-    const vec2Value = localValue as THREE.Vector2;
 
     // Common props builder for VectorAxisCell — eliminates duplication across modes
     const highlightMap = { x: xHighlighted, y: yHighlighted, z: zHighlighted, w: wHighlighted };

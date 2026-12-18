@@ -20,7 +20,7 @@
  *   never throws.
  */
 
-import { ShaderBuilder, RenderVariant } from './ShaderBuilder';
+import { RenderVariant } from './ShaderBuilder';
 import type { ShaderConfig } from './ShaderConfig';
 import * as THREE from 'three';
 // `import type` is load-bearing, not style: UniformSchema imports

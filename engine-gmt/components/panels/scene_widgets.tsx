@@ -14,7 +14,6 @@ import Button from '../../../components/Button';
 import { Vector3Input } from '../../../components/vector-input';
 import { LinkIcon } from '../../../components/Icons';
 import * as THREE from 'three';
-import { FractalEvents } from '../../../engine/FractalEvents';
 import { AutoFeaturePanel } from '../../../components/AutoFeaturePanel';
 import { CameraUtils } from '../../utils/CameraUtils';
 import { getViewportCamera } from '../../../engine/worker/ViewportRefs';

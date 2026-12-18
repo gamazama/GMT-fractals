@@ -42,9 +42,9 @@
  */
 
 import React, { useMemo, useState, Suspense } from 'react';
-import { featureRegistry, ParamConfig, ParamCondition, CustomUIConfig, GroupConfig } from '../engine/FeatureSystem';
+import { featureRegistry, ParamConfig, CustomUIConfig } from '../engine/FeatureSystem';
 import { useEngineStore } from '../store/engineStore';
-import Slider, { DraggableNumber } from './Slider';
+import Slider from './Slider';
 import { mappingForParam } from '../engine/features/modulation/paramMapping';
 import ToggleSwitch from './ToggleSwitch';
 import EmbeddedColorPicker from './EmbeddedColorPicker';
@@ -62,7 +62,7 @@ import { collectHelpIds } from '../utils/helpUtils';
 import { componentRegistry } from './registry/ComponentRegistry';
 import type { LabelSuffixProps } from '../engine/PanelManifest';
 import { useInputSkin } from './inputs';
-import { AlertIcon, CloseIcon } from './Icons';
+import { AlertIcon } from './Icons';
 import { Hint } from './Hint';
 import { lazyWithFallback } from './ui/lazyWithFallback';
 import { useGradientParamPreview } from './gradient/gradientParamPreview';
@@ -851,7 +851,6 @@ export const AutoFeaturePanel: React.FC<AutoFeaturePanelProps> = ({
         for (const groupId of groupOrder) {
             const gc = groupConfigs[groupId];
             const groupParams = groupedParams[groupId];
-            const isCollapsed = collapsedGroups.has(groupId);
 
             // Check if any param in this group is visible
             const visibleItems = buildFlatItems(groupParams);

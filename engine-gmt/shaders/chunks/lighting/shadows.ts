@@ -190,4 +190,3 @@ ${hardMarchStepGLSL('ro + rd * t', 'epsRate', 'return 0.0;', 'if (t > lightDist)
 `;
 };
 
-export const LIGHTING_SHADOWS = getShadowsGLSL(true);

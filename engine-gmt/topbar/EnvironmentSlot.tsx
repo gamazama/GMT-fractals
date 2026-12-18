@@ -35,7 +35,7 @@ export const ENV_PANEL_WIDTH = 'w-60';
 /** The Sky's band on the square: a fixed daylight blue, not the baked sky. */
 const SKY_BAND = '#7fb2e5';
 
-const SOLID = 2, GRADIENT = 1;
+const GRADIENT = 1;
 
 /** A colour param's value as CSS (a THREE.Color in the store, a hex string from a preset). */
 const colorCss = (v: unknown): string => {

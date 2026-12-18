@@ -110,7 +110,7 @@ const featureUniforms = featureRegistry.getUniformDefinitions();
 // alone can't catch:
 //   1. A feature redeclares a base-schema name (e.g. `uTime`).
 //   2. Two features collide on a name (last registered would silently win
-//      `UNIFORM_DEFAULTS`'s reduce). Themed prefixes (uPT*/uLight*/uModular*)
+//      createUniforms). Themed prefixes (uPT*/uLight*/uModular*)
 //      are the convention, but registry composition order can drift.
 // Both cases throw on first import so the breakage is loud and immediate
 // instead of presenting as a mysterious wrong-default at render time.
@@ -136,11 +136,6 @@ if (featureCollisions.length > 0) {
 }
 
 export const UNIFORM_SCHEMA = [...BASE_SCHEMA, ...featureUniforms];
-
-export const UNIFORM_DEFAULTS = UNIFORM_SCHEMA.reduce((acc, item) => {
-    acc[item.name] = item.default;
-    return acc;
-}, {} as Record<string, any>);
 
 export const createUniforms = () => {
     const uniforms: Record<string, { value: any }> = {};

@@ -163,5 +163,3 @@ void getCameraRay(vec2 uvCoord, out vec3 ro, out vec3 rd, out float stochasticSe
 }
 `;
 };
-
-export const RAY = getRayGLSL('Direct');
