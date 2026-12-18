@@ -360,7 +360,8 @@ console.log('\n[10] v10 — a preset that sets up its look but names no specular
   assert(tierModel('fastest') === 2.0, 'the Fastest preset selects the Fresnel-weighted Blinn-Phong');
   assert(SCALABILITY_PRESETS.every(p => tierModel(p.id) !== 0.0), 'no preset selects the legacy Blinn-Phong');
   const others = SCALABILITY_PRESETS.filter(p => p.id !== 'fastest' && p.id !== 'preview').map(p => p.id);
-  assert(others.length >= 3 && others.every(id => tierModel(id) === 1.0), `every other lit preset selects Cook-Torrance (${others.join(', ')})`);
+  // Balanced and Full since the Ultra preset went (ADR-0143); the count only guards against an empty list.
+  assert(others.length >= 2 && others.every(id => tierModel(id) === 1.0), `every other lit preset selects Cook-Torrance (${others.join(', ')})`);
 }
 
 // --- Test 11: v11 Env. Light / Sky Visibility -> Strength / Visible ---------------
