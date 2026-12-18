@@ -85,4 +85,21 @@ no migrations; `materials.envRotation` has shipped and needs one.
   not hover (gradient editor, file dialog, Sky Library); a Directional or Sun from "+" is aimed
   from the camera, upper left; "Directional (Sun)" reads "Directional" (his open call answered by
   default). On a phone (landscape) the bar's gap drops to gap-4 to fit, and the controls now touch.
-- D. Clouds. E. Stars, twilight and night. Colours ride along where they belong.
+- D. Clouds, plus a Horizon control under Sky (the owner's idea, 2026-12-18: the line where the sky
+  meets the ground, -30..+30 deg, level; the sky's horizon band, the sun's setting and the clouds
+  follow it; the Ground does not move). Building.
+- D2. The owner's calls, 2026-12-18 (my recommendations, agreed):
+  - **Every Sun light lights the sky, whatever its shape**: the Sky toggle is the outdoors/studio
+    switch. With the Sky on, each Sun scatters in the atmosphere (the sky is the sum, which is
+    physical) and is reddened at its height (white = physical); a Moon gives a dim blue moonlit
+    sky. With the Sky off the shapes are studio lights in their own colour. The clouds follow
+    the same suns.
+  - **Turning the Sky on with no Sun light adds one**: afternoon height, upper left of the view,
+    one undo step with the toggle; only on a user's toggle (never on load, undo, preset or
+    animation); not when all 8 slots are used.
+- E. Next after D2: twilight, then night with stars, so no sun above the horizon is never a black
+  sky. Colours ride along where they belong.
+- Later: **fold Directional into Sun** as Shape "None" (invisible, sizeless, may follow the
+  camera), old scenes loading as that, once a Sun has volumetric scatter and the Cast Shadows
+  switch in path tracing. Until then Directional stays: it follows the camera, moves for free
+  (no sky rebake), scatters in fog, and is invisible; 15 built-in presets use it.
