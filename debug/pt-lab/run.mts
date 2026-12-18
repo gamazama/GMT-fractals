@@ -22,6 +22,11 @@
  *            should fall as 1/samples; a plateau means bias
  *   sky      the same over the background, which checks the sky's orientation and strength
  * Per hero scene: noise (relMSE between two independent runs, halved) and mean brightness.
+ * Per run: the main shader's COLD compile (`gpu=` of the app's [Compile] log), the boot scene in
+ * Direct and then the same scene in path tracing, printed against the previous history line with
+ * every scene's ms/spp. Cold as docs/policy/shader-compile-optimization.md §5.1 measures it: a fresh
+ * browser process on a temporary profile with --disable-gpu-shader-disk-cache, and each of the two
+ * programs compiled exactly once in it (they differ, so neither can hit the in-process cache).
  *
  * Needs: python with mitsuba + numpy (pip install mitsuba numpy), headed Chrome.
  */
@@ -419,16 +424,46 @@ if (mitsubaScenes.length) {
 
 const browser = await chromium.launch({
     channel: 'chrome', headless: false,
-    args: ['--use-angle=d3d11', '--disable-gpu-vsync', '--disable-frame-rate-limit',
+    args: ['--use-angle=d3d11', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-gpu-shader-disk-cache',
         '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'],
 });
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 })).newPage();
 const pageErrors: string[] = [];
 page.on('pageerror', (e) => { pageErrors.push(e.message); console.error('[lab] PAGEERROR:', e.message); });
+// The app's own compile log (CompileScheduler): the full shader's line carries gpu=<ms>.
+const compileLog: Array<{ formula: string; gpuMs: number }> = [];
+page.on('console', (m) => {
+    const c = /\[Compile\] Two-stage: \d+ms \((\w+), gen=\d+ms, gpu=(\d+)ms/.exec(m.text());
+    if (c) compileLog.push({ formula: c[1], gpuMs: +c[2] });
+});
 await page.goto(BASE_URL + '/', { waitUntil: 'domcontentloaded', timeout: 90_000 });
 await page.waitForFunction('window.__gmtProxy && window.__gmtProxy.hasCompiledShader && !window.__gmtProxy.isCompiling', { timeout: 120_000, polling: 100 });
 await page.evaluate(IN_PAGE);
 const gpu = await page.evaluate('window.__gmtProxy.gpuInfo') as string;
+// COLD COMPILE: the boot scene's Direct shader (just compiled), then the same scene in path tracing.
+const compileLine = async (after: number, timeoutMs = 10_000) => {
+    const t0 = Date.now();
+    while (compileLog.length <= after && Date.now() - t0 < timeoutMs) await page.waitForTimeout(100);
+    return compileLog[after] ?? null;
+};
+const compile: { direct: { formula: string; gpuMs: number } | null; pt: { formula: string; gpuMs: number } | null } = { direct: null, pt: null };
+compile.direct = await compileLine(Math.max(0, compileLog.length - 1));
+const nBefore = compileLog.length;
+await page.evaluate(`window.__store.getState().setLighting({ renderMode: 1, ptEnabled: true })`);
+compile.pt = await compileLine(nBefore, 300_000);   // the full path-traced shader's line
+await page.waitForFunction('!window.__gmtProxy.isCompiling', { timeout: 300_000, polling: 100 });
+const prevLine = (() => {
+    try {
+        const lines = fs.readFileSync(path.join(LAB, 'history.jsonl'), 'utf8').trim().split('\n');
+        return JSON.parse(lines[lines.length - 1]);
+    } catch { return null; }
+})();
+const secs = (v?: { gpuMs: number } | null) => (v ? `${(v.gpuMs / 1000).toFixed(1)} s` : '—');
+const prevOf = (cur: { formula: string } | null, prev?: { formula: string; gpuMs: number } | null) =>
+    prev && cur && prev.formula === cur.formula ? ` (prev ${secs(prev)})` : ' (prev —)';
+console.log(`[lab] compile, cold (${compile.direct?.formula ?? '?'}): Direct ${secs(compile.direct)}${prevOf(compile.direct, prevLine?.compile?.direct)}`
+    + `  PT ${secs(compile.pt)}${prevOf(compile.pt, prevLine?.compile?.pt)}`);
+const prevMs = (id: string) => { const v = prevLine?.scenes?.[id]?.msPerSample; return typeof v === 'number' ? ` (prev ${v.toFixed(1)})` : ''; };
 
 const results: any[] = [];
 for (const s of scenes) {
@@ -465,7 +500,7 @@ for (const s of scenes) {
         };
         results.push(r);
         const pct = (v: number | null) => (v == null ? '   —  ' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(2)}%`);
-        console.log(`[lab] ${s.id.padEnd(18)} ${oven ? `room ${pct(r.metrics.analyticBias)} vs exact ${exact!.toFixed(4)}, worst 16px block ${pct(r.metrics.worstBlock)}` : `ball ${pct(obj.bias)} vs Mitsuba${s.analytic ? `, ${pct(r.metrics.analyticBias)} vs exact` : ''}`}  sky ${pct(r.metrics.skyBias)}  relMSE ${obj.relMSE.toExponential(2)}  ${(ms / spp).toFixed(1)} ms/spp  (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+        console.log(`[lab] ${s.id.padEnd(18)} ${oven ? `room ${pct(r.metrics.analyticBias)} vs exact ${exact!.toFixed(4)}, worst 16px block ${pct(r.metrics.worstBlock)}` : `ball ${pct(obj.bias)} vs Mitsuba${s.analytic ? `, ${pct(r.metrics.analyticBias)} vs exact` : ''}`}  sky ${pct(r.metrics.skyBias)}  relMSE ${obj.relMSE.toExponential(2)}  ${(ms / spp).toFixed(1)} ms/spp${prevMs(s.id)}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
     } else {
         // Hero scenes, and the chart: no reference — two independent runs measure the noise.
         if (s.kind === 'lab') {
@@ -488,17 +523,17 @@ for (const s of scenes) {
             ...(s.kind === 'lab' && s.shape === 'chart' ? { chartSrgb: CHART_SRGB } : {}),
             metrics: { mean: (st.meanA + st.meanB) / 2, noiseRelMSE: st.relMSE / 2 } };
         results.push(r);
-        console.log(`[lab] ${s.id.padEnd(18)} mean ${r.metrics.mean.toFixed(4)}  noise relMSE ${r.metrics.noiseRelMSE.toExponential(2)} at ${spp} spp  ${(msA / spp).toFixed(1)} ms/spp  (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+        console.log(`[lab] ${s.id.padEnd(18)} mean ${r.metrics.mean.toFixed(4)}  noise relMSE ${r.metrics.noiseRelMSE.toExponential(2)} at ${spp} spp  ${(msA / spp).toFixed(1)} ms/spp${prevMs(s.id)}  (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
     }
 }
 await browser.close();
 
 const git = gitInfo();
-const report = { date: new Date().toISOString(), ...git, gpu, quick: QUICK, mitsubaRefSpp: 8192, pageErrors, scenes: results };
+const report = { date: new Date().toISOString(), ...git, gpu, quick: QUICK, mitsubaRefSpp: 8192, pageErrors, compile, scenes: results };
 fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));
 fs.copyFileSync(path.join(LAB, 'report.html'), path.join(OUT, 'index.html'));
 if (!QUICK && !ONLY && !SET && !GRADIENTS) {
-    const line = { date: report.date, commit: git.commit, dirty: git.dirty, gpu,
+    const line = { date: report.date, commit: git.commit, dirty: git.dirty, gpu, compile,
         scenes: Object.fromEntries(results.map((r) => [r.id, { ...r.metrics, msPerSample: +r.msPerSample.toFixed(2) }])) };
     fs.appendFileSync(path.join(LAB, 'history.jsonl'), JSON.stringify(line) + '\n');
 }
