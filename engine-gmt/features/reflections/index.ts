@@ -14,6 +14,8 @@ export const REFL_MODE_RAYMARCH = 3.0;  // Full raymarched reflections
 // REFLECTION SHADING INTEGRATION GLSL
 // Injected into calculateShading() via addShadingLogic().
 // Variables in scope: p_ray, p_fractal, v, n, albedo, roughness, F, F0, NdotV,
+//   Fspec (the reflection's weight, Specular included: shading.ts step 4; with Cook-Torrance the
+//   GGX lobe's directional albedo, as path traced, ADR-0148), ggxMsComp (Cook-Torrance only),
 //   reflDir, reflectionLighting (output: traced), envReflection (output: the untraced environment
 //   lookup, which the AO shades: shading.ts step 8), stochasticSeed, d, uReflection, uSpecular
 // ---------------------------------------------------------------------------
@@ -48,7 +50,7 @@ export const reflEnvShading = (coneAA: boolean) => `
     }
     }` : ''}
     vec3 envColor = applyEnvFog(GetEnvMap(reflDir, roughness) * uEnvStrength, reflDir);
-    envReflection = envColor * F * uSpecular;${coneAA ? `
+    envReflection = envColor * Fspec;${coneAA ? `
     g_envConeAngle = 0.0;` : ''}
 `;
 
@@ -135,7 +137,7 @@ export const reflRaymarchShading = (coneAA: boolean) => `
         // -> no shimmer), animated once accumulating -- the DOF/stochasticSeed idiom.
         bool isMoving = uBlendFactor >= 0.99;
         float reflSpecWeight = 1.0;
-        vec3 reflF = F;  // macro Fresnel fallback (perfect mirror only)
+        vec3 reflF = Fspec;  // macro Fresnel fallback (perfect mirror only), Specular included
         if (roughness > 0.05) {
             vec4 blueNoise = isMoving ? getStableBlueNoise4(gl_FragCoord.xy)
                                       : getBlueNoise4(gl_FragCoord.xy);
@@ -150,13 +152,19 @@ export const reflRaymarchShading = (coneAA: boolean) => `
                 // Micro-facet Fresnel at the sampled half-vector — accurate at
                 // grazing angles where the macro NdotV Fresnel over-reflects.
                 float HdotV = max(0.0, dot(H, v));
-                reflF = F0 + (max(vec3(1.0 - reflRough), F0) - F0) * pow(1.0 - HdotV, 5.0);
+#ifdef SPECULAR_COOK_TORRANCE
+                // The path tracer's bounce weight (pathtracer.ts): Schlick with F0 carrying Specular,
+                // and the lobe's multiple-scattering compensation. @see docs/adr/0148
+                reflF = fresnelSchlick(HdotV, F0) * ggxMsComp;
+#else
+                reflF = (F0 + (max(vec3(1.0 - reflRough), F0) - F0) * pow(1.0 - HdotV, 5.0)) * uSpecular;
+#endif
             }
         }
 
         // VNDF specular throughput: F * G1(L). The D, G1(V) and 4·NdotV·NdotL
-        // terms cancel against the VNDF pdf, leaving this bounded weight.
-        vec3 currentThroughput = reflF * uSpecular * reflSpecWeight;
+        // terms cancel against the VNDF pdf, leaving this bounded weight. reflF carries Specular.
+        vec3 currentThroughput = reflF * reflSpecWeight;
 
         if (roughness <= uReflRoughnessCutoff && dot(currentThroughput, currentThroughput) >= 0.01) {
 

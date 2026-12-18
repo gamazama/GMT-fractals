@@ -333,7 +333,8 @@ export class ShaderBuilder {
     }
 
     /** Position 15 (inside calculateShading): Code injected into the reflection evaluation block.
-     *  Variables in scope: p_ray, p_fractal, v, n, albedo, roughness, F, NdotV,
+     *  Variables in scope: p_ray, p_fractal, v, n, albedo, roughness, F0, F, Fspec (the reflection's
+     *    weight, Specular included), NdotV, ggxMsComp (under SPECULAR_COOK_TORRANCE),
      *    reflDir, reflectionLighting and envReflection (outputs: traced / untraced environment,
      *    which the AO shades), stochasticSeed, d, uReflection, uSpecular.
      *  Functions available: GetEnvMap, applyEnvFog, sampleMissEnv, getSurfaceMaterial,

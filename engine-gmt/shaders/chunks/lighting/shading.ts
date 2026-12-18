@@ -3,10 +3,10 @@ export const getShadingGLSL = (reflectionCode: string = '') => {
     // If no feature injects reflection code, use simple env-map fallback
     const reflectionBlock = reflectionCode || `
         // --- REFLECTIONS OFF (default) ---
-        // Fog wraps the raw env radiance before the surface response (F, uSpecular) —
+        // Fog wraps the raw env radiance before the surface response (Fspec) —
         // same treatment as the ENV-mode injection; the dome sits at the fog far plane.
         vec3 envColor = applyEnvFog(GetEnvMap(reflDir, roughness) * uEnvStrength, reflDir);
-        envReflection = envColor * F * uSpecular;
+        envReflection = envColor * Fspec;
     `;
 
     return `
@@ -94,18 +94,36 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
 
     // 2. Direct Light (Primary)
     vec3 directLighting = calculatePBRContribution(p_ray, n, v, albedo, roughness, uReflection, stochasticSeed, true);
+#ifdef SPECULAR_COOK_TORRANCE
+    // The coat's energy at this surface, from the call above (pbr.ts): read now, as a raymarched
+    // reflection's hit calls calculatePBRContribution again in step 5.
+    vec3 ggxSpecAlbedo = g_ggxSpecAlbedo, ggxMsComp = g_ggxMsComp;
+#endif
 
     // 3. Ambient Occlusion (Primary): how much of the environment this point sees. It shades the
     // environment's light only (step 8), so with Strength 0 it has nothing to shade and is skipped.
     float ao = 1.0;
     if (uEnvStrength > 0.001) ao = GetAO(p_ray, n, stochasticSeed);
 
-    // 4. Fresnel & Reflection Setup
-    vec3 F0 = mix(vec3(0.04), albedo, uReflection);
+    // 4. Fresnel & Reflection Setup. F is the share of the environment the coat reflects, and the
+    // matte base takes what it leaves (step 7); Fspec is the reflection's weight, Specular included.
     float NdotV = max(0.0, dot(n, v));
+#ifdef SPECULAR_COOK_TORRANCE
+    // Cook-Torrance takes the path tracer's material split (pathtracer.ts, grep diffuseLayer): F0
+    // carries Specular, and F is the GGX lobe's directional albedo (ggxLobeEnergy), multiple
+    // scattering included, so a Specular 0 surface reflects nothing and its base loses nothing.
+    // @see docs/adr/0148-direct-lights-with-the-environment-as-the-path-tracer-does.md
+    vec3 F0 = mix(vec3(0.04) * uSpecular, albedo, uReflection);
+    vec3 F = ggxSpecAlbedo;
+    vec3 Fspec = F;
+#else
+    vec3 F0 = mix(vec3(0.04), albedo, uReflection);
     // Schlick-Roughness: clamps grazing Fresnel so rough surfaces don't over-reflect
-    // (distinct from per-light Schlick in PBR which uses HdotV for specular response)
+    // (distinct from per-light Schlick in PBR which uses HdotV for specular response).
+    // The Legacy and Fast models scale the reflection by Specular after the fact.
     vec3 F = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - NdotV, 5.0);
+    vec3 Fspec = F * uSpecular;
+#endif
 
     // 5. Reflection, in two parts (step 8 treats them apart):
     //  - reflectionLighting: what a reflection ray TRACED (raymarched hits and the sky its misses
@@ -120,8 +138,9 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     vec3 reflDir = reflect(-v, n);
 
     // --- FEATURE INJECTION: REFLECTION EVALUATION ---
-    // Variables in scope: p_ray, p_fractal, v, n, albedo, roughness, F, NdotV,
-    //   reflDir, reflectionLighting and envReflection (outputs), stochasticSeed, d, uReflection, uSpecular
+    // Variables in scope: p_ray, p_fractal, v, n, albedo, roughness, F0, F, Fspec, NdotV,
+    //   reflDir, reflectionLighting and envReflection (outputs), stochasticSeed, d, uReflection, uSpecular;
+    //   ggxMsComp under SPECULAR_COOK_TORRANCE
     // Functions available: GetEnvMap, applyEnvFog, sampleMissEnv, getSurfaceMaterial,
     //   calculatePBRContribution, getBlueNoise4, traceReflectionRay (if injected)
     ${reflectionBlock}
@@ -137,7 +156,7 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     // unfogged against the fog. (applyEnvFog is identity when fog is off.)
     if (uEnvStrength > 0.001) {
         vec3 envIrr = applyEnvFog(envIrradiance(n) * uEnvStrength, n);
-        vec3 kD = (vec3(1.0) - F) * (1.0 - uReflection);
+        vec3 kD = (vec3(1.0) - F) * (1.0 - uReflection);   // Cook-Torrance: (1 - specAlbedo), as path traced
         ambient = kD * albedo * envIrr * uDiffuse;
     }
 

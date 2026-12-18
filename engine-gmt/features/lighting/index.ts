@@ -490,6 +490,8 @@ export const LightingFeature: FeatureDefinition = {
         } else {
             const useCookTorrance = state?.specularModel === 1.0;
             builder.addIntegrator(useCookTorrance ? LIGHTING_SHARED : LIGHTING_SHARED_CORE);
+            // shading.ts and the reflections take the path tracer's material split under it (ADR-0148).
+            if (useCookTorrance) builder.addDefine('SPECULAR_COOK_TORRANCE', '1');
             builder.setRenderMode('Direct');
             builder.addIntegrator(useCookTorrance ? getLightingPBRFull(stochasticShadows)
                 : state?.specularModel === 2.0 ? getLightingPBRFastFresnel(stochasticShadows)

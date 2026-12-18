@@ -36,7 +36,8 @@ float ggxSmithG1(float NdotX, float alpha) {
 //                rough metal loses up to ~60% of its light (white-metal furnace, roughness 1).
 //   specAlbedo — the light the coat reflects: F0·(E − B) + F90·B (B: the albedo with
 //                F = (1 − V·H)^5). The matte base under the coat gets what it leaves, 1 − specAlbedo
-//                (Kulla & Conty 2017) — the path tracer uses it; Direct mode keeps its per-light kD.
+//                (Kulla & Conty 2017) — both modes use it (Direct's Cook-Torrance per light and for the
+//                environment, ADR-0148; the Legacy and Fast models keep their per-light kD).
 void ggxLobeEnergy(vec3 F0, float NdotV, float roughness, out vec3 msComp, out vec3 specAlbedo) {
     // The table's grid includes both ends: map onto texel centres (32 x 32).
     vec2 EB = textureLod(uGGXAlbedo, vec2(NdotV, roughness) * (31.0 / 32.0) + 0.5 / 32.0, 0.0).rg;

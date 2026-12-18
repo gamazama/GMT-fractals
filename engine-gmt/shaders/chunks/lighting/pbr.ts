@@ -13,7 +13,9 @@
 
 // extraInvariants: more per-pixel invariants for one variant, appended to the prelude.
 // Empty by default, so the other variants' source is unchanged by its existence.
-const getLoopOpen = (stochasticShadows: boolean, extraInvariants = '') => `
+// f0: the reflectance at normal incidence. Cook-Torrance passes the path tracer's, which carries
+// Specular; the default is the Legacy and Fast models', which scale their highlight by Specular after.
+const getLoopOpen = (stochasticShadows: boolean, extraInvariants = '', f0 = 'mix(vec3(0.04), albedo, metallic)') => `
 vec3 calculatePBRContribution(vec3 p, vec3 n, vec3 v, vec3 albedo, float roughness, float metallic, float stochasticSeed, bool calcShadows) {
     vec3 Lo = vec3(0.0);
 
@@ -48,7 +50,7 @@ vec3 calculatePBRContribution(vec3 p, vec3 n, vec3 v, vec3 albedo, float roughne
     float roughnessSq = roughness * roughness;
     vec3  specularTint = mix(vec3(1.0), albedo, metallic);   // Blinn-Phong tint
     vec3  diffuseTerm  = (1.0 - metallic) * albedo * uDiffuse * (1.0 / PI);
-    vec3  F0           = mix(vec3(0.04), albedo, metallic);  // Cook-Torrance base
+    vec3  F0           = ${f0};  // Cook-Torrance base
     float NdotV        = max(0.001, dot(n, v));              // view-dep, light-indep
     float ggxA2        = roughnessSq * roughnessSq;
     float ggxKG        = roughnessSq * 0.5;
@@ -172,16 +174,34 @@ ${getLoopOpen(stochasticShadows)}
 ${LOOP_CLOSE}
 `;
 
-// Full Cook-Torrance (GGX + Smith-GGX + Schlick — slower compile)
+// Full Cook-Torrance (GGX + Smith-GGX + Schlick — slower compile), with the path tracer's material
+// split (pathtracer.ts, grep diffuseLayer): F0 carries Specular, mix(0.04 * Specular, albedo,
+// Reflection), so the highlight takes no Specular multiplier after the fact; the matte base gets the
+// light the coat leaves, (1 - specAlbedo) * (1 - Reflection), whatever the light's direction (it was
+// 1 - F(H.V) per light, which dimmed a Specular 0 surface whose coat reflects nothing). The Legacy
+// and Fast models keep their own split. @see docs/adr/0148-direct-lights-with-the-environment-as-the-path-tracer-does.md
+//
+// THE SHAPE IS LOAD-BEARING, as the Fast model's (below). The loop sums the light on the base and
+// the bare GGX lobe apart, and the coat's energy (the albedo table, ggxLobeEnergy) is read AFTER the
+// loop, where it meets the two sums. Read before the loop and kept across it (the shadow march),
+// the same picture cost 10-11% of the frame: boot scene, RTX 5070 Ti, ANGLE d3d11, 1280x720, GPU
+// timer: 1.80 ms/draw before this split; 2.00 with the energy read before the loop, whether the
+// base's weight was applied in the loop or after it; 1.82 in this shape (2026-12-19,
+// debug/scratch/stage-h2/variants1.py, git-ignored).
 export const getLightingPBRFull = (stochasticShadows: boolean) => `
 // ------------------------------------------------------------------
 // PBR HELPERS (Cook-Torrance GGX)
 // ------------------------------------------------------------------
+// The coat's directional albedo and its multiple-scattering compensation at the surface of the last
+// calculatePBRContribution call, set as it returns: shading.ts weights the environment's reflection
+// and the ambient's matte base with them (it reads them right after its own call, before a
+// raymarched reflection's hit calls again), so the albedo table is read once per surface.
+vec3 g_ggxSpecAlbedo = vec3(0.0);
+vec3 g_ggxMsComp = vec3(1.0);
 ${getLoopOpen(stochasticShadows, `
-    // The GGX lobe's energy (shared.ts ggxLobeEnergy) and exact Smith masking on the view side.
-    vec3 ggxMsComp, ggxSpecAlbedo;
-    ggxLobeEnergy(F0, NdotV, roughness, ggxMsComp, ggxSpecAlbedo);
-    float ggxG1Vx = ggxSmithG1(NdotV, roughnessSq);`)}
+    // Exact Smith masking on the view side; the light on the matte base, summed apart.
+    float ggxG1Vx = ggxSmithG1(NdotV, roughnessSq);
+    vec3 LoBase = vec3(0.0);`, 'mix(vec3(0.04) * uSpecular, albedo, metallic)')}
         // F0 / NdotV / ggxA2 / ggxKG / ggxG1V are hoisted in the prelude.
         vec3 h = normalize(l + v);
         float HdotV = max(0.0, dot(h, v));
@@ -198,16 +218,25 @@ ${getLoopOpen(stochasticShadows, `
         // measured with; Schlick's k = a/2 form until 2026-12-17).
         float G = ggxG1Vx * ggxSmithG1(NdotL, roughnessSq);
 
-        // Cook-Torrance specular BRDF, with the light the single-scattering lobe loses put
-        // back (ggxMsComp: rough metals were darker than path traced, ADR-0139 update).
-        vec3 specular = (D * F * G) / (4.0 * NdotV * NdotL + GGX_EPSILON) * ggxMsComp;
+        // Cook-Torrance specular BRDF (single scattering; the multiple-scattering compensation
+        // is per pixel and joins after the loop). Specular is in F0: no multiplier here.
+        vec3 specular = (D * F * G) / (4.0 * NdotV * NdotL + GGX_EPSILON);
 
-        // Energy Conservation
-        vec3 kS = F;
-        vec3 kD = (vec3(1.0) - kS) * (1.0 - metallic);
+        // No surface energy in here — see the note on this function.
+        vec3 lit = radiance * NdotL;
+        LoBase += lit;
+        Lo     += specular * lit;
+    }
 
-        Lo += (kD * albedo * uDiffuse / PI + specular * uSpecular) * radiance * NdotL;
-${LOOP_CLOSE}
+    // The GGX lobe's energy (shared.ts ggxLobeEnergy): the light the single-scattering lobe loses
+    // put back (msComp: rough metals were darker than path traced, ADR-0139 update), and the matte
+    // base under the coat, every light alike (pathtracer.ts diffuseLayer).
+    vec3 ggxMsComp, ggxSpecAlbedo;
+    ggxLobeEnergy(F0, NdotV, roughness, ggxMsComp, ggxSpecAlbedo);
+    g_ggxSpecAlbedo = ggxSpecAlbedo;
+    g_ggxMsComp = ggxMsComp;
+    return Lo * ggxMsComp + LoBase * ((vec3(1.0) - ggxSpecAlbedo) * (1.0 - metallic) * albedo * (uDiffuse / PI));
+}
 `;
 
 // Fresnel-weighted Blinn-Phong — the Fast lighting tier's model (specularModel 2).
