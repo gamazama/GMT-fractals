@@ -99,7 +99,7 @@ export function newLightPatch(light: LightParams, type: LightType): Partial<Ligh
 const SKY_SUN_ELEVATION = 35;
 
 /**
- * The patch for the Sun that turning the Sky on adds when there is none (sunsky/skyAddsSun.ts):
+ * The patch for the Sun that turning the Sky on adds when there is none (sunsky/skyTurnOn.ts):
  * a real sun (shape Sun, Power 1, white), coming from the upper left of the view like a Sun
  * from the "+" menu (`newLightPatch`), then set SKY_SUN_ELEVATION above the Sky's horizon line
  * in the environment's frame (`materials` gives its Rotation and Horizon), keeping its bearing.

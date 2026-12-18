@@ -12,7 +12,7 @@
  * `set<Feature>()`. Every key of a batched write (a composed vector's scalars) is offered.
  *
  * @assumption Host-agnostic: imports nothing app-specific; apps register into it
- *   (app-gmt: engine-gmt/features/sunsky/skyAddsSun.ts).
+ *   (app-gmt: engine-gmt/features/sunsky/skyTurnOn.ts).
  * @assumption Only `AutoFeaturePanel` runs it (its direct-setter and confirmed paths). The other
  *   panel writers (FeatureSection, CompilableFeatureSection, CompileDropdownSection,
  *   RuntimeSection) do not, so a handler fires only where its param is shown by AutoFeaturePanel.

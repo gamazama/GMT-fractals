@@ -200,7 +200,7 @@ export const MaterialFeature: FeatureDefinition = {
         envStrength: {
             type: 'float',
             default: 0.0,
-            label: 'Environment Light',
+            label: 'Env. Light',
             shortId: 'es',
             uniform: 'uEnvStrengthSlider',
             min: 0.0, max: 5.0, step: 0.01,
