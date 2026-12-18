@@ -115,7 +115,7 @@ export function buildCoreLightMenuItems(
             action: () => onUpdate(lightTypePatch(light, 'Point'))
         },
         {
-            label: 'Directional (Sun)',
+            label: 'Directional',
             checked: light.type === 'Directional',
             action: () => onUpdate(lightTypePatch(light, 'Directional'))
         },

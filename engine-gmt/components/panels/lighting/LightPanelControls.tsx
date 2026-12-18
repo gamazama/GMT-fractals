@@ -269,7 +269,7 @@ const LightPanel = ({ state, actions }: { state: FractalState, actions: FractalA
                       onChange={(v) => handleTypeChange(v as 'Point' | 'Directional')}
                       options={[
                           { label: 'Point', value: 'Point' },
-                          { label: 'Directional (Sun)', value: 'Directional' }
+                          { label: 'Directional', value: 'Directional' }
                       ]}
                   />
               </div>

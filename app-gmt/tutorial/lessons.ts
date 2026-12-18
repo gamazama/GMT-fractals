@@ -302,7 +302,7 @@ const lesson3: TutorialLesson = {
         {
             id: 'l3-directional',
             text: "Most of these settings are straightforward. Let’s look at directional lights.",
-            subtext: 'Select Directional (Sun) from the menu.',
+            subtext: 'Select Directional from the menu.',
             highlightTargets: [ANCHOR.lightPopupMenu],
             position: { target: ANCHOR.lightOrbs, offset: { y: 360 } },
             trigger: {
