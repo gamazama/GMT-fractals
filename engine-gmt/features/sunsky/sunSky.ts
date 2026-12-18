@@ -121,6 +121,12 @@ export function aboveHorizon(elevationDeg: number, horizonDeg: number): number {
     return Math.max(-90, 90 * (elevationDeg - horizonDeg) / (90 - horizonDeg));
 }
 
+/** The inverse of `aboveHorizon`: the elevation above the environment's horizon that stands
+ *  `elevationDeg` above the Sky's line. */
+export function fromAboveHorizon(elevationDeg: number, horizonDeg: number): number {
+    return horizonDeg + elevationDeg * (90 - horizonDeg) / 90;
+}
+
 /** Elevation of an environment-frame direction above the Sky's horizon line (`aboveHorizon`),
  *  degrees: a sun's height for the atmosphere, everywhere one is used. */
 export const elevationOf = (dirEnv: ArrayLike<number>, horizonDeg: number): number =>

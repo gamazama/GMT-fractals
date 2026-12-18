@@ -8,6 +8,7 @@ import { useEngineStore } from '../../../../store/engineStore';
 import { getViewportCamera } from '../../../engine/worker/ViewportRefs';
 import { CameraUtils } from '../../../utils/CameraUtils';
 import { SUN_SHAPES, MOON_POWER, MOON_COLOR, sunShapeOf } from '../../sunsky/sunShapes';
+import { fromAboveHorizon } from '../../sunsky/sunSky';
 import { padCoordToLightEuler } from './GizmoMath';
 
 /**
@@ -91,6 +92,39 @@ export function newLightPatch(light: LightParams, type: LightType): Partial<Ligh
     if (type === 'Directional' || type === 'Sun') {
         patch.rotation = padCoordToLightEuler(NEW_LIGHT_PAD.x, NEW_LIGHT_PAD.y, !!light.fixed, CameraUtils.getRotationFromEngine());
     }
+    return patch;
+}
+
+/** A Sun the Sky adds for itself: this many degrees above the Sky's horizon line (afternoon). */
+const SKY_SUN_ELEVATION = 35;
+
+/**
+ * The patch for the Sun that turning the Sky on adds when there is none (sunsky/skyAddsSun.ts):
+ * a real sun (shape Sun, Power 1, white), coming from the upper left of the view like a Sun
+ * from the "+" menu (`newLightPatch`), then set SKY_SUN_ELEVATION above the Sky's horizon line
+ * in the environment's frame (`materials` gives its Rotation and Horizon), keeping its bearing.
+ */
+export function skySunPatch(light: LightParams, materials: { envRotationX?: number; envRotation?: number; envRotationZ?: number; skyHorizon?: number }): Partial<LightParams> {
+    const patch: Partial<LightParams> = { ...lightTypePatch(light, 'Sun'), shape: 'Sun', ...SUN_SHAPES.Sun,
+        intensity: light.intensityUnit === 'ev' ? 0 : 1, color: '#ffffff', useTemperature: false, visible: true };
+    const camQ = CameraUtils.getRotationFromEngine();
+    const r = padCoordToLightEuler(NEW_LIGHT_PAD.x, NEW_LIGHT_PAD.y, false, camQ);
+    const toward = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(r.x, r.y, r.z, 'YXZ')).negate();
+    // Into the environment's frame (its Rotation turns it into the world: Euler YXZ, grep envFrame).
+    const env = new THREE.Quaternion().setFromEuler(new THREE.Euler(materials.envRotationX ?? 0, materials.envRotation ?? 0, materials.envRotationZ ?? 0, 'YXZ'));
+    const d = toward.applyQuaternion(env.clone().invert());
+    let bx = d.x, bz = d.z;
+    if (Math.hypot(bx, bz) < 1e-3) {
+        // The view looks straight up or down the environment's axis: the bearing of its forward.
+        const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ).applyQuaternion(env.clone().invert());
+        bx = -f.x; bz = -f.z;
+        if (Math.hypot(bx, bz) < 1e-3) { bx = 1; bz = 0; }
+    }
+    const n = Math.hypot(bx, bz), e = fromAboveHorizon(SKY_SUN_ELEVATION, materials.skyHorizon ?? 0) * Math.PI / 180;
+    d.set(Math.cos(e) * bx / n, Math.sin(e), Math.cos(e) * bz / n).applyQuaternion(env);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), d.negate());
+    const eu = new THREE.Euler().setFromQuaternion(q, 'YXZ');
+    patch.rotation = { x: eu.x, y: eu.y, z: eu.z };
     return patch;
 }
 

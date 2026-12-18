@@ -50,6 +50,11 @@ import { componentRegistry } from '../components/registry/ComponentRegistry';
 import SkyLibrary from '../engine-gmt/components/SkyLibrary';
 componentRegistry.register('sky-library', SkyLibrary);
 
+// Turning the Sky on in the Environment popup with no Sun light adds one, in the same undo step
+// (a user-edit handler: AutoFeaturePanel runs it, nothing else does).
+import { installSkyAddsSun } from '../engine-gmt/features/sunsky/skyAddsSun';
+installSkyAddsSun();
+
 // Favients (the cross-app gradient-favourites shelf) apply targets for app-gmt: a
 // favourite click/drop lands on a fractal COLORING layer via the gradient seam. These are
 // HOST-group send targets in the shared registry (the panel's "Destination" dropdown lists
