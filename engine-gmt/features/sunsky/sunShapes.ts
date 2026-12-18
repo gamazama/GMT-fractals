@@ -102,6 +102,7 @@ export interface EnvSun {
  * `physical`) and lights the clouds. THE one choice, read by the sky and cloud bake
  * (MaterialController) and Direct mode's lights (UniformManager): change it here and both follow.
  * A Moon's phase is not this: it is lit by the first Sun of shape Sun.
+ * @see docs/adr/0145-every-sun-lights-the-sky.md
  */
 export function skySuns<T>(suns: readonly T[]): T[] {
     return suns.slice();

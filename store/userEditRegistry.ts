@@ -16,6 +16,7 @@
  * @assumption Only `AutoFeaturePanel` runs it (its direct-setter and confirmed paths). The other
  *   panel writers (FeatureSection, CompilableFeatureSection, CompileDropdownSection,
  *   RuntimeSection) do not, so a handler fires only where its param is shown by AutoFeaturePanel.
+ * @see docs/adr/0145-every-sun-lights-the-sky.md
  */
 import { createListRegistry } from './createListRegistry';
 

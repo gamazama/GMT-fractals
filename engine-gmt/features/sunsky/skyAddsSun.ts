@@ -9,6 +9,7 @@
  *
  * The Sun: shape Sun, Power 1, white, 35 deg above the Horizon line from the upper left of the
  * view (lightMenuUtils.ts skySunPatch).
+ * @see docs/adr/0145-every-sun-lights-the-sky.md
  */
 import { useEngineStore } from '../../../store/engineStore';
 import { registerUserEditHandler } from '../../../store/userEditRegistry';
