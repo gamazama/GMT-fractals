@@ -573,7 +573,7 @@ export class MaterialController {
         const horizon = skyOn ? this.num('uSkyHorizon', 0) : 0;
         const clouds = cloudParamsFrom((k, d) => this.num(k, d));
         if (!skyOn) clouds.cover = 0;                      // clouds are in the Sky
-        const envStrength = this.num('uEnvStrengthSlider', 1);
+        const envStrength = this.num('uEnvStrengthSlider', 1);   // Strength (materials.envIntensity)
         const ground = this.groundSpec();
         const base = JSON.stringify([pt, skyOn, skyOn ? turbidity : 0, ground.key, lit.map((s) => [s.dir, s.rgb, s.shape]),
             pt ? this.envSunsKey : '', pt ? envStrength : 0, horizon, clouds.cover > 0 ? clouds : null,
@@ -645,7 +645,7 @@ export class MaterialController {
         }
         this.setUniform('uEnvNight', night);
         // The importance map (path tracing only): the light the shader returns,
-        // (ground · (1 - a) + sky) · Environment Light + suns.
+        // (ground · (1 - a) + sky) · Strength + suns.
         if (pt) {
             const old = this.overlayCDF;
             this.overlayCDF = buildEnvCDF(asEnvImageSource(composeEnvironment(groundRGB, overlay, sunsImg, W, H, envStrength, 1, groundLight), W, H));

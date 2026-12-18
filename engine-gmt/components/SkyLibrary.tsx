@@ -97,14 +97,13 @@ export const SkyLibrary: React.FC<FeatureComponentProps> = ({ featureId, sliceSt
 
     const applySky = (data: string, cs: number) => {
         const updates: Record<string, unknown> = { envMapData: data, useEnvMap: true, envMapColorSpace: cs };
-        // A freshly loaded sky is invisible AND lights nothing if both strength
-        // sliders sit at their 0 default — the load looks like a no-op. Lift each
-        // to 1 when it's parked at 0 (Sky Visibility = envBackgroundStrength, the
-        // backdrop draw; Environment Light = envStrength, surface lighting) so the
-        // image actually shows and illuminates. Deliberate non-zero values are left
-        // alone; a user who zeroed one on purpose and reloads gets it back at 1.
-        if ((sliceState?.envBackgroundStrength ?? 0) === 0) updates.envBackgroundStrength = 1;
-        if ((sliceState?.envStrength ?? 0) === 0) updates.envStrength = 1;
+        // A freshly loaded sky lights nothing at Strength 0 and is unseen at Visible 0
+        // — the load would look like a no-op. Lift each that is 0 to 1 (as turning
+        // the Sky on does, sunsky/skyTurnOn.ts) so the image shows and lights.
+        // Values above 0 are the user's and are left alone. Lifting Strength from 0
+        // keeps the backdrop as it was (features/envLevels.ts: Strength 0 reads as 1).
+        if (!((sliceState?.envIntensity ?? 1) > 0)) updates.envIntensity = 1;
+        if (!((sliceState?.envVisible ?? 1) > 0)) updates.envVisible = 1;
         setter?.(updates);
     };
 

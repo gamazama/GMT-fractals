@@ -378,7 +378,7 @@ float g_missSelfFogCover = 0.0;
 // top, matching the primary-view composite (a light's brightness must not track
 // the env/dome strength slider). sunScale: the same for the Sun lights the path
 // tracer keeps in the environment (envLight, env.ts; ADR-0144) — 1 for a bounce,
-// Sky Visibility for a camera ray.
+// Visible for a camera ray (features/envLevels.ts).
 vec3 sampleMiss(vec3 ro, vec3 rd, float roughness, float envScale, float sunScale) {
     vec3 env = envLight(rd, roughness, envScale, sunScale);
 

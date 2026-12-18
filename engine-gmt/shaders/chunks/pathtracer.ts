@@ -625,8 +625,8 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
             // skyIntensity scales the sky only (inside sampleMiss) — light-sphere
             // overlays keep their physical brightness regardless of env strength.
             // Sun lights live in the environment (ADR-0144): a bounce sees them at full
-            // strength, whatever Environment Light is; a camera ray at Sky Visibility.
-            vec3 env = sampleMiss(currentRo, currentRd, skyBlur, skyIntensity, (bounce == 0) ? uEnvBackgroundStrength : 1.0);
+            // strength, whatever Strength is; a camera ray at Visible.
+            vec3 env = sampleMiss(currentRo, currentRd, skyBlur, skyIntensity, (bounce == 0) ? uEnvVisible : 1.0);
             if (bounce == 0 && uFogFar < 1000.0) {
                 float fogFactor = smoothstep(uFogNear, uFogFar, uFogFar * 0.95);
                 env = mix(env, fogRadiance(currentRd), fogFactor * 0.5);

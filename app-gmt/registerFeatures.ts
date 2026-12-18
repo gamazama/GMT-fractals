@@ -50,7 +50,7 @@ import { componentRegistry } from '../components/registry/ComponentRegistry';
 import SkyLibrary from '../engine-gmt/components/SkyLibrary';
 componentRegistry.register('sky-library', SkyLibrary);
 
-// Turning the Sky on in the Environment popup brings it into view (Sky Visibility and Env. Light
+// Turning the Sky on in the Environment popup brings it into view (Strength and Visible
 // at 0 go to 1) and adds a Sun light when there is none, in the same undo step (a user-edit
 // handler: AutoFeaturePanel runs it, nothing else does).
 import { installSkyTurnOn } from '../engine-gmt/features/sunsky/skyTurnOn';

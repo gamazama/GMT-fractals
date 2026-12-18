@@ -12,8 +12,8 @@ export const getFragmentMainGLSL = (enablePathTracing: boolean, maxLights: numbe
         } else {
             if (d < 0.001) d = MISS_DIST;
             // The stars (env.ts envStars), on the backdrop only, in both render modes (the path
-            // tracer's camera ray starts on a hit, so its misses are here too): at Sky Visibility
-            // and through the fog, as the sky behind them is.
+            // tracer's camera ray starts on a hit, so its misses are here too): at the backdrop's
+            // scale and through the fog, as the sky behind them is.
             col += envStars(rd) * (uEnvBackgroundStrength * (1.0 - clamp(uFogIntensity, 0.0, 1.0)));
         }
 
@@ -47,11 +47,10 @@ vec3 renderPixel(vec2 uvCoord, float seedOffset, out float outDepth) {
 
     getCameraRay(uvCoord, ro, rd, stochasticSeed, roClean, rdClean);
 
-    // Background = THE SKY (Solid / Gradient / Image via GetEnvMap) scaled by
-    // Sky Visibility — a plain brightness dial, 0 → black backdrop (ADR-0098;
-    // matches the path tracer's long-standing semantics). The old "fall back to
-    // the flat Background Color at visibility 0" rule is GONE: a flat-colour
-    // backdrop is now the Solid sky source.
+    // Background = THE SKY (Solid / Gradient / Image via GetEnvMap) scaled by the
+    // backdrop scale, uEnvBackgroundStrength = Strength x Visible (Strength 0 reads
+    // as 1), derived on the CPU (features/envLevels.ts envBackdropScale); 0 → black
+    // backdrop (ADR-0098). A flat-colour backdrop is the Solid sky source.
     //
     // Camera-blur softening of the sky: a mip-LOD blur scaled by the DoF
     // aperture, ADDED on top of the aperture-jittered ray direction (rd, not
@@ -64,10 +63,10 @@ vec3 renderPixel(vec2 uvCoord, float seedOffset, out float outDepth) {
     float skyBlur = min(0.85, pow(uDOFStrength, 0.25) * 0.9);
     // Per-direction fog in-scatter (fogRadiance, ADR-0097): with Sky Tint up,
     // the fogged sky keeps its directional gradient instead of flattening.
-    // envLight: in path tracing the Sun lights are part of the sky (ADR-0144), seen here at Sky
-    // Visibility like the rest of it.
+    // envLight: in path tracing the Sun lights are part of the sky (ADR-0144). Strength does not
+    // scale them (they have their own Power), so the camera sees them at Visible alone.
     vec3 bgCol = mix(
-        envLight(rd, skyBlur, uEnvBackgroundStrength, uEnvBackgroundStrength),
+        envLight(rd, skyBlur, uEnvBackgroundStrength, uEnvVisible),
         fogRadiance(rd),
         clamp(uFogIntensity, 0.0, 1.0));
 

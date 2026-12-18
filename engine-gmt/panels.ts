@@ -21,13 +21,15 @@ import { registry } from './engine/FractalRegistry';
  * (engine-gmt/topbar/EnvironmentSlot.tsx renders them through PanelRouter's
  * `PanelItems`), formerly the Scene tab's Background & Sky collapsible.
  *
- * ONE sky, three consumers (ADR-0097 layout, owner-approved): the Ground (what
- * surrounds the fractal), the Sky layer over it (ADR-0144), then the two
- * consumer sliders (Sky Visibility = see it, Environment Light = be lit by it).
- * Fog stays in the Scene tab, its Sky Tint reaching over to the same sky.
+ * ONE environment (owner's order, 2026-12-18): its two levels first, Strength (how
+ * bright it is: it lights the scene and is what you see) and Visible (how much of it
+ * the camera sees, a share of Strength; features/envLevels.ts), then the Ground (what
+ * surrounds the fractal), then the Sky layer over it (ADR-0144). Fog stays in the
+ * Scene tab, its Fog Tint reaching over to the same environment.
  * @see docs/adr/0144-the-environment-is-a-ground-a-sky-and-suns.md
  */
 export const ENVIRONMENT_ITEMS: PanelItem[] = [
+    { type: 'feature', id: 'materials', whitelistParams: ['envIntensity', 'envVisible'] },
     { type: 'section', label: 'Ground' },
     // SOURCE first — what the ground is. Its own sub-controls nest beneath it
     // via parentId (the Sky Image loader row, Rotation + Align, the Gradient)...
@@ -46,9 +48,6 @@ export const ENVIRONMENT_ITEMS: PanelItem[] = [
     { type: 'section', label: 'Sky' },
     // The Sky layer over that ground (ADR-0144), Haze nested under it.
     { type: 'feature', id: 'materials', whitelistParams: ['skyEnabled'] },
-    { type: 'separator', variant: 'fade' },
-    // Then the sky's two consumers: see it / be lit by it.
-    { type: 'feature', id: 'materials', whitelistParams: ['envBackgroundStrength', 'envStrength'] },
 ];
 
 /**

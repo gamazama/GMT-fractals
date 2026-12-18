@@ -5,7 +5,7 @@
  * rough-reflection average, and the path tracer's importance map, which must be built from the
  * very light the shader returns. The PT Lab uses it to bake Mitsuba's copy of the environment.
  *
- *   env(dir) = (ground · groundLight · (1 - a) + sky) · Environment Light + suns   (chunks/lighting/env.ts)
+ *   env(dir) = (ground · groundLight · (1 - a) + sky) · Strength + suns   (chunks/lighting/env.ts)
  *
  * groundLight is (1, 1, 1) unless the Ground is Lit (materials.groundLit): then E / pi, E the light
  * on a level surface from the suns and the Sky (`skyIrradianceUp` for the Sky's share).

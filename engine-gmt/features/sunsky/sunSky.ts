@@ -27,7 +27,7 @@
  * irradiance 1, the scale a Directional light of Power 1 has. A Sun light's Power is on that
  * scale; with the Sky on, a Sun's light is that of the real sun at its height
  * (`physicalSun`: its colour, and its extinction relative to that overhead sun), and the sky is
- * in the same units, so a Sun of Power 1 under Environment Light 1 is the real balance of sun and
+ * in the same units, so a Sun of Power 1 under Strength 1 is the real balance of sun and
  * sky. A 45° sun in a clear sky (turbidity 3) gives a horizontal irradiance of 0.83.
  */
 import { SKY_PARAMS, SKY_RAD, SKY_SCALE, SUN_RAD, SUN_ELEV_STEP, SUN_HALF_APERTURE } from './hosekData';

@@ -130,7 +130,10 @@ function mapMaterial(h: MB3DHeader): Record<string, unknown> {
   const diffuse = clamp((tb(5) || 50) * 0.02, 0, 2);                  // default TB5≈50 → 1.0
   const specular = clamp(Math.max(0.004, (tb(7) & 0xfff) * 0.02), 0, 2);
   const ambMul = (tb(8) & 0xfff) / 90;                                // MB3D ambient multiplier
-  const mat: Record<string, unknown> = { roughness, diffuse, specular };
+  // The environment's levels (features/envLevels.ts) are always written: without an authored
+  // ambient the import neither lights from nor shows the environment, which the defaults (both 1)
+  // would. Visible 0 keeps the background black (no sky behind) either way.
+  const mat: Record<string, unknown> = { roughness, diffuse, specular, envIntensity: 0, envVisible: 0 };
   // Graded env ambient from AmbCol2 (bottom) → AmbCol (top), if the scene authored one.
   if (h.ambCol && h.ambCol2) {
     const stops: GradientStop[] = [
@@ -139,8 +142,7 @@ function mapMaterial(h: MB3DHeader): Record<string, unknown> {
     ];
     mat.envSource = 1;                                                // procedural gradient
     mat.envGradientStops = stops;
-    mat.envStrength = clamp(ambMul * 0.5, 0, 1.5);                    // gentle (keep contrast)
-    mat.envBackgroundStrength = 0;                                    // black background (no sky behind)
+    mat.envIntensity = clamp(ambMul * 0.5, 0, 1.5);                   // gentle (keep contrast)
   }
   return mat;
 }
@@ -222,7 +224,7 @@ function mapFog(h: MB3DHeader, cam: MB3DCameraPose): Record<string, unknown> | u
   // (green/blue/orange/grey, luminance ≈ 0.6) — the actual atmosphere wins (Genetic Menger,
   // TimeMachine, Hyperben2) — keep full strength (guard = 1 below luminance 0.8).
   // The dominant washout source is the BACKGROUND FILL, not the band: with
-  // envBackgroundStrength=0 (mapMaterial) the shader fogs miss rays too (d=MISS_DIST →
+  // envVisible=0 (mapMaterial) the shader fogs miss rays too (d=MISS_DIST →
   // smoothstep saturates → the whole black void fills with intensity·fogColor). On a scene
   // whose subject doesn't fill the frame that full-frame fill drowns contrast. So the
   // depth-cue base is kept GENTLE (0.35, was 0.55) and the white-guard starts earlier.

@@ -28,7 +28,8 @@
  *         they always did instead of falling back to the deBailout default.
  */
 
-import { registerMigration, renameSlice } from '../engine/migrations';
+import { registerMigration, renameSlice, flagMigrationNotice } from '../engine/migrations';
+import { convertLegacyEnvLevels } from '../engine-gmt/features/envLevels';
 import { migrateLegacyWeavePreset } from '../engine-gmt/utils/weaveMigration';
 
 registerMigration({
@@ -181,6 +182,9 @@ registerMigration({
     apply: (p: any) => {
         const f = p?.features;
         if (!f) return p;
+        // A scene in v11's model (Strength / Visible) is past this: the version tag is not
+        // persisted, so this runs on every load and must not read its absent old keys as 0.
+        if (f.materials && ('envIntensity' in f.materials || 'envVisible' in f.materials)) return p;
         const bg = f.materials?.envBackgroundStrength ?? 0;    // absent = old default 0
         const light = f.materials?.envStrength ?? 0;           // absent = default 0
         if (bg > 0.001 || light > 0.001) return p;
@@ -433,6 +437,51 @@ registerMigration({
         if (!authored) return p;
         if (!f.lighting || typeof f.lighting !== 'object') f.lighting = {};
         f.lighting.specularModel = 0;
+        return p;
+    },
+});
+
+// v11 (2026-12-18) — the environment's two levels (owner design). Env. Light
+// (`envStrength`, E: how strongly the environment lit the scene) and Sky
+// Visibility (`envBackgroundStrength`, B: how bright the backdrop was), two
+// independent dials defaulting to 0, become Strength (`envIntensity`, how bright
+// the environment is: it lights the scene and is what you see) and Visible
+// (`envVisible`, how much of it the camera sees, a multiplier of Strength), both
+// defaulting to 1. Backdrop = Strength x Visible, with Strength 0 read as 1 (the
+// owner's rule, so a background that lights nothing stays possible). The mapping
+// is exact: the lighting scale and the backdrop scale are the same before and after.
+//  - E > 0:         Strength E, Visible B / E (7 significant digits, at most 100).
+//  - E = 0, B > 0:  Strength 0, Visible B.
+//  - E = 0, B = 0:  "off" is a black Solid (owner's call): envSource Solid with its
+//                   colour black, Strength 1, Visible 1 — where that changes nothing
+//                   else on screen. The Solid's colour IS the custom fog colour
+//                   (ADR-0098), and at Strength 1 a Sky or a path-traced Sun disc
+//                   would show; so a scene with a non-black fog colour, fog that
+//                   follows a Gradient or Image ground, the Sky, a Sun light or
+//                   animated levels keeps its ground at Strength 0, Visible 0.
+//  - Keyframe tracks, LFOs and modulation rules on the old keys move to the new
+//    ones; Visible's keys are B's divided by E while E itself is static.
+// The rule lives in engine-gmt/features/envLevels.ts (convertLegacyEnvLevels),
+// shared with debug/rewrite-env-levels.mts, which rewrote the built-in scenes into
+// the new keys so they never come through here.
+//
+// Telling old from new. The version tag is not persisted (see v9), and built-in
+// presets carry none, so the signal is the keys. Every save path writes whole
+// feature slices (getPreset; a share link carries every slice too, and its old
+// aliases 'es' / 'eb' still decode: materials.retiredParams), so a pre-overhaul
+// scene always names an old key and converts; a scene saved since names the new
+// ones and is left alone (v5 above steps aside for it); a preset naming neither
+// is sparse, hand-written data and takes the new defaults.
+//
+// A converted scene the user opened (a file, a share link, the gallery) gets a
+// one-line notice with a link to the legacy app (app-gmt/legacyNotice.ts).
+export const ENV_LEVELS_NOTICE = 'app-gmt.env-strength-visible';
+
+registerMigration({
+    version: 11,
+    id: 'app-gmt.env-strength-visible',
+    apply: (p: any) => {
+        if (convertLegacyEnvLevels(p)) flagMigrationNotice(p, ENV_LEVELS_NOTICE);
         return p;
     },
 });

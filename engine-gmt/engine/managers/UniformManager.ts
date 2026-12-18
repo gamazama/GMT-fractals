@@ -10,6 +10,7 @@ import { EngineRenderState } from '../FractalEngine';
 import { sunIrradiance } from '../../features/sunsky/sunSky';
 import { sunShapeOf, sunHalfAngle, sunUpAxis, skySuns, type EnvSun } from '../../features/sunsky/sunShapes';
 import { cloudParamsFrom, cloudTransmittance } from '../../features/sunsky/clouds';
+import { envBackdropScale } from '../../features/envLevels';
 import type { GeometryState } from '../../features/geometry';
 import type { DerivedRotationSpec } from '../../types/fractal';
 import { mb3dEulerToMat3, mb3dSixPlaneToMat4, sinCosDeg, DEG_TO_RAD } from '../../utils/rotationMath';
@@ -102,7 +103,7 @@ export class UniformManager {
      *
      * @assumption Step ordering is load-bearing: adaptive resize →
      *   image-tile sync → camera basis → uPixelSizeBase → virtual-space
-     *   → time + env rotation → fog → lights → rotations.
+     *   → time + env rotation → env backdrop scale → fog → lights → rotations.
      *   `uPixelSizeBase` derivation needs the POST-adaptive viewportY
      *   value; virtual-space update needs `uSceneOffsetHigh/Low` value
      *   handles wired before `updateShaderUniforms` runs.
@@ -397,6 +398,14 @@ export class UniformManager {
                 this.envFrame.makeRotationFromEuler(this.envEuler.set(rx, ry, rz, 'YXZ'));
                 (this.uniforms[Uniforms.EnvRotationMatrix].value as THREE.Matrix3).setFromMatrix4(this.envFrame).transpose();
             }
+        }
+
+        // The environment's backdrop scale from Strength and Visible (features/envLevels.ts, the
+        // one place the Strength-0 rule is written); the lighting scale is Strength's own uniform.
+        const backdrop = this.uniforms['uEnvBackgroundStrength'];
+        if (backdrop) {
+            backdrop.value = envBackdropScale(Number(this.uniforms['uEnvStrengthSlider']?.value) || 0,
+                Number(this.uniforms['uEnvVisible']?.value) || 0);
         }
 
         // Derive linear fog color from sRGB fog color (InverseACESFilm on CPU)

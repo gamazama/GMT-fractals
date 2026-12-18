@@ -214,10 +214,10 @@ vec3 GetEnvMap(vec3 dir, float roughness) {
     return envSampleCore(dir, roughness, true);
 }
 
-// The environment as a LIGHT (ADR-0144): ground and Sky scaled by envScale (Environment Light, or
-// Sky Visibility for a camera ray), plus the Sun lights scaled by sunScale — suns are lights, so
-// Environment Light does not dim them, and a camera ray sees them at Sky Visibility like the rest
-// of the sky. They are in the environment only in path tracing: Direct mode lights each Sun as a
+// The environment as a LIGHT (ADR-0144): ground and Sky scaled by envScale (Strength, or the
+// backdrop scale for a camera ray), plus the Sun lights scaled by sunScale — suns are lights, so
+// Strength does not dim them, and a camera ray sees them at Visible (features/envLevels.ts).
+// They are in the environment only in path tracing: Direct mode lights each Sun as a
 // directional light and draws no disc (UniformManager, grep SUN LIGHTS).
 vec3 envLight(vec3 dir, float roughness, float envScale, float sunScale) {
     vec3 col = GetEnvMap(dir, roughness) * envScale;

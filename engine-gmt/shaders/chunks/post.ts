@@ -12,7 +12,7 @@ vec3 applyPostProcessing(vec3 col, float d, vec3 rd, vec3 glow, float volumetric
     // Variables in scope: col (modifiable), d, rd (primary ray direction — for
     //   per-direction fog in-scatter), glow, volumetric, fogScatter.
     // Uniforms available: uFogNear, uFogFar, uFogIntensity, uFogDensity,
-    //   uFogColorLinear, uGlowIntensity, uEnvBackgroundStrength, MISS_DIST.
+    //   uFogColorLinear, uGlowIntensity, uEnvBackgroundStrength (the backdrop scale), MISS_DIST.
     // Functions available: fogRadiance(dir) — per-direction fog colour (env.ts, ADR-0097).
     ${injectedCode}
 

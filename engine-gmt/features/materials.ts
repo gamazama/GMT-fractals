@@ -12,8 +12,10 @@ export interface MaterialState {
     rim: number;
     rimExponent: number;
     rimColor: THREE.Color;
-    envStrength: number;
-    envBackgroundStrength: number; // UI label 'Sky Visibility'
+    /** Strength: how bright the environment is; it lights the scene (features/envLevels.ts). */
+    envIntensity: number;
+    /** Visible: how much of it the camera sees, a multiplier of Strength (features/envLevels.ts). */
+    envVisible: number;
     envSource: number; // the GROUND layer: 0=Sky Image, 1=Gradient, 2=Solid (ADR-0098, ADR-0144)
     /** The Ground is a surface lit by the suns and the Sky: its colour is a reflectance (env.ts uGroundLight). */
     groundLit: boolean;
@@ -74,6 +76,9 @@ export const MaterialFeature: FeatureDefinition = {
     tabConfig: {
         label: 'Shader', // Renamed from Shading
     },
+    // Env. Light and Sky Visibility, replaced by Strength and Visible: old share links carry them
+    // under these aliases, and the v11 migration (app-gmt) converts them (features/envLevels.ts).
+    retiredParams: { envStrength: 'es', envBackgroundStrength: 'eb' },
     groups: {
         surface: {
             label: 'Surface',
@@ -177,39 +182,41 @@ export const MaterialFeature: FeatureDefinition = {
         },
 
         // --- ENVIRONMENT (the light bar's Environment square: ENVIRONMENT_ITEMS in panels.ts) ---
-        // ONE sky, three consumers: the backdrop (Sky Visibility), surface
-        // lighting (Environment Light), and the fog colour (atmosphere Sky
-        // Tint). Definition order = render order: the two consumer sliders
-        // first, then the shared sky definition (Source/Upload/Rotation),
-        // which is deliberately NOT gated on either consumer — any of the
-        // three may need it.
-        envBackgroundStrength: {
-            // NOT gated on envStrength: the backdrop draw (main.ts bgCol) reads
-            // uEnvBackgroundStrength independently of the env LIGHT strength, so
-            // this slider works even with the environment light at 0 — hiding it
-            // there orphaned a live control (owner report 2026-07-10).
-            // Semantics (ADR-0098): a plain BRIGHTNESS dial on the visible sky.
-            // 0 = black backdrop — the old "fall back to the flat Background
-            // Color" rule is gone; a flat backdrop is the Solid sky source.
+        // ONE environment (the Ground and the Sky), read by the backdrop, surface lighting,
+        // reflections and the fog colour (atmosphere Fog Tint). Definition order = render order:
+        // its two levels first, then what it is (Source/Upload/Rotation, the Sky).
+        // The two levels (owner design 2026-12-18; the model and the Strength-0 rule are in
+        // features/envLevels.ts). They replaced Env. Light (`envStrength`, 'es') and Sky
+        // Visibility (`envBackgroundStrength`, 'eb'), both defaulting to 0: new keys and new
+        // shortIds, so a file's keys say which model it is in and the app-gmt v11 migration
+        // converts by key (retiredParams above keeps old share links decodable for it).
+        envIntensity: {
             type: 'float',
-            default: 0.0,
-            label: 'Sky Visibility',
-            shortId: 'eb',
-            uniform: 'uEnvBackgroundStrength',
-            min: 0.0, max: 2.0, step: 0.01,
-            group: 'env',
-            description: 'Brightness of the sky behind the fractal — independent of the environment light strength. 0 = black backdrop.',
-            helpId: 'scene.background',
-        },
-        envStrength: {
-            type: 'float',
-            default: 0.0,
-            label: 'Env. Light',
-            shortId: 'es',
+            default: 1.0,
+            label: 'Strength',
+            shortId: 'ei',
+            // The LIGHTING scale (MAIN_HEADER's uEnvStrength; MaterialController's importance map).
+            // The backdrop's scale is derived from this and Visible (uEnvBackgroundStrength below).
             uniform: 'uEnvStrengthSlider',
             min: 0.0, max: 5.0, step: 0.01,
             group: 'env',
-            description: 'How strongly the sky lights the scene (dome light on surfaces and reflections).',
+            description: 'How bright the world around the fractal is: it lights the fractal (the Ground and the Sky; Sun lights have their own Power) and is what you see behind it. At 0 it lights nothing, and Visible alone sets the background.',
+            helpId: 'scene.background',
+        },
+        envVisible: {
+            // NOT gated on Strength: at Strength 0 it sets the backdrop on its own (the owner's
+            // rule), a background that lights nothing.
+            type: 'float',
+            default: 1.0,
+            label: 'Visible',
+            shortId: 'ew',
+            // Read as-is only by the Sun discs a camera ray sees (main.ts envLight sunScale).
+            uniform: 'uEnvVisible',
+            // The slider's range; a typed value may go past it (DDFS max is soft). Converted
+            // scenes stop at VISIBLE_CONVERTED_MAX (features/envLevels.ts).
+            min: 0.0, max: 4.0, step: 0.01,
+            group: 'env',
+            description: 'How much of the environment you see behind the fractal, as a share of Strength: 1 shows what lights it, 0 a black background with the lighting unchanged. At Strength 0 it sets the background\'s brightness alone.',
             helpId: 'scene.background',
         },
         envSource: {
@@ -226,7 +233,7 @@ export const MaterialFeature: FeatureDefinition = {
                 { label: 'Gradient', value: 1.0 },
                 { label: 'Sky Image', value: 0.0 }
             ],
-            description: 'What the sky is — a solid colour, a procedural gradient, or a panorama image. Shared by the backdrop, the environment light, reflections, and the fog Sky Tint.',
+            description: 'What the sky is — a solid colour, a procedural gradient, or a panorama image. Shared by the backdrop, the lighting, reflections, and the fog.',
             helpId: 'scene.background',
         },
         // Lit ground: the Ground's colour becomes a reflectance lit by the Sun lights and the Sky
@@ -463,6 +470,10 @@ export const MaterialFeature: FeatureDefinition = {
     // environment's frame, like the ground: the Sky (rgb premultiplied, a = how much it covers
     // the ground) and, in path tracing, the Sun lights (stored / uEnvSunsScale to fit half floats).
     extraUniforms: [
+        // The BACKDROP's scale, Strength x Visible with Strength 0 read as 1: derived every frame
+        // by UniformManager.syncFrame through envBackdropScale (features/envLevels.ts), the one
+        // place that rule is written. Read by the camera ray's sky (main.ts) and the stars.
+        { name: 'uEnvBackgroundStrength', type: 'float', default: 1 },
         { name: 'uEnvOverlay', type: 'sampler2D', default: null },
         { name: 'uEnvOverlayOn', type: 'float', default: 0 },
         { name: 'uEnvOverlayMaxMip', type: 'float', default: 10 },
