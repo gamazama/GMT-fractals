@@ -491,7 +491,7 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                     onContextMenu={(e) => handleContextMenu(e, ['scene.background'])}
                 />
                 {envOpen && !detachedPanels[ENV_PANEL_KEY] && (
-                    <Popover width={ENV_PANEL_WIDTH} align="start">
+                    <Popover width={ENV_PANEL_WIDTH} align="start" padding="thin">
                         <EnvironmentContent onHandlePointerDown={(e) => beginLightPanelDrag(ENV_PANEL_KEY, e)} />
                     </Popover>
                 )}
@@ -607,7 +607,9 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                 draggable={false}
                 showClose={false}
                 className={`glass-panel flex flex-col overflow-hidden rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] ${ENV_PANEL_WIDTH}`}
-                bodyClassName="p-3 overflow-y-auto overflow-x-hidden custom-scroll flex-1"
+                // A thin outline, as the popup's (Popover padding "thin"): the cards and rows inside
+                // carry their own padding.
+                bodyClassName="p-1 overflow-y-auto overflow-x-hidden custom-scroll flex-1"
             >
                 <EnvironmentContent
                     detached

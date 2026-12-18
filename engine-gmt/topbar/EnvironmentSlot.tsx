@@ -88,8 +88,8 @@ export const EnvironmentContent: React.FC<{
     <div className="relative space-y-2" data-env-popup data-help-id="scene.background">
         <div
             className={detached
-                ? 'flex items-center justify-between gap-2 px-2 py-1.5 -mx-3 -mt-3 bg-surface-header border-b border-line/10 rounded-t-xl select-none cursor-move touch-none'
-                : 'flex items-center justify-between border-b border-line/10 pb-2'}
+                ? 'flex items-center justify-between gap-2 px-2 py-1.5 -mx-1 -mt-1 bg-surface-header border-b border-line/10 rounded-t-xl select-none cursor-move touch-none'
+                : 'flex items-center justify-between border-b border-line/10 px-2 pt-1 pb-1.5'}
             // Detached: the whole heading drags the card, minus its buttons (as a light's does).
             onPointerDown={detached && onHandlePointerDown
                 ? (e) => { if (!(e.target as HTMLElement).closest('button')) onHandlePointerDown(e); }
