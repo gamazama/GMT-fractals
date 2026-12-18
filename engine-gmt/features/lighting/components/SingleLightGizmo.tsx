@@ -1,7 +1,7 @@
 
 import React, { useRef } from 'react';
 import * as THREE from 'three';
-import { LightParams } from '../../../types';
+import { LightParams, isDirectionalType } from '../../../types';
 import { getProxy } from '../../../engine/worker/WorkerProxy';
 const engine = getProxy();
 import { useEngineStore } from '../../../../store/engineStore';
@@ -121,7 +121,7 @@ export const SingleLightGizmo = React.forwardRef((props: SingleLightGizmoProps, 
     };
 
     // Directional lights have no position gizmo — return after all hooks
-    if (light.type === 'Directional') return null;
+    if (isDirectionalType(light.type)) return null;
 
     return (
         <div ref={containerRef} className="contents">

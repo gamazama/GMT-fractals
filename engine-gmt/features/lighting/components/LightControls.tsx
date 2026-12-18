@@ -13,10 +13,13 @@ import { mappingForScale, mappingForVirtual, LIGHT_RADIUS_SCALE } from '../../..
 import { Vector3Input } from '../../../../components/vector-input';
 import EmbeddedColorPicker from '../../../../components/EmbeddedColorPicker';
 import { KeyIcon, KeyStatus, AnchorIcon, UnanchoredIcon, MenuIcon, DragHandleIcon, CloseIcon } from '../../../../components/Icons';
-import { buildCoreLightMenuItems } from '../utils/lightMenuUtils';
+import { buildCoreLightMenuItems, sunShapePatch } from '../utils/lightMenuUtils';
 import { KeyframeButton } from '../../../../components/KeyframeButton';
 import { evaluateTrackValue } from '../../../../utils/timelineUtils';
-import { LightType } from '../../../types';
+import { LightType, isDirectionalType } from '../../../types';
+import type { SunShape } from '../../../types/graphics';
+import { SUN_SHAPE_ORDER, sunShapeOf } from '../../sunsky/sunShapes';
+import { Dropdown } from '../../../../components/Dropdown';
 import { LightDirectionControl } from './LightDirectionControl';
 import { kelvinToHex, COLOR_TEMPERATURE_PRESETS } from '../../../../utils/colorUtils';
 import { SectionLabel } from '../../../../components/SectionLabel';
@@ -35,6 +38,8 @@ const RADIUS_MAPPING = mappingForScale(
 const POWER_SPHERE_MAPPING = mappingForVirtual('lighting.light0_intensity', 'Sphere');
 const POWER_MAPPING = mappingForVirtual('lighting.light0_intensity', 'Point');
 const RANGE_MAPPING = mappingForVirtual('lighting.light0_falloff');
+/** A Sun's angular size, degrees: from a tenth of the real sun to a wall of light. */
+const SUN_SIZE_MAPPING = mappingForScale('log', 0.05, 120);
 
 /** How far a press on a light orb moves before it is a drag rather than a tap (CSS px). */
 const ORB_DRAG_SLOP_PX = 6;
@@ -102,15 +107,15 @@ export const LightOrb = ({ index, color, active, type, rotation, onClick, onDrag
                     <div 
                         className="absolute inset-0 rounded-full transition-all duration-300"
                         style={{
-                            boxShadow: `0 0 ${type === 'Directional' ? '12px' : '20px'} ${color}`,
-                            opacity: type === 'Directional' ? 0.6 : 1.0,
-                            backgroundColor: type === 'Directional' ? 'transparent' : color
+                            boxShadow: `0 0 ${isDirectionalType(type) ? '12px' : '20px'} ${color}`,
+                            opacity: isDirectionalType(type) ? 0.6 : 1.0,
+                            backgroundColor: isDirectionalType(type) ? 'transparent' : color
                         }}
                     />
                 )}
 
                 {/* LAYER 2: Sun Rays (Unclipped) - Static */}
-                {active && type === 'Directional' && (
+                {active && isDirectionalType(type) && (
                     <div className="absolute inset-0 pointer-events-none">
                         {sunRays.map(deg => (
                             <div 
@@ -135,12 +140,12 @@ export const LightOrb = ({ index, color, active, type, rotation, onClick, onDrag
                 <div 
                     className="absolute inset-0 rounded-full border border-fg overflow-hidden z-10 shadow-[inset_0_0_6px_rgba(255,255,255,0.4)] isolate"
                     style={{
-                        backgroundColor: type === 'Directional' ? '#000000' : color
+                        backgroundColor: isDirectionalType(type) ? '#000000' : color
                     }}
                 >
                     
                     {/* Directional Gradient Child */}
-                    {active && type === 'Directional' && (
+                    {active && isDirectionalType(type) && (
                         <div 
                             className="absolute inset-0 w-full h-full"
                             style={{
@@ -157,7 +162,7 @@ export const LightOrb = ({ index, color, active, type, rotation, onClick, onDrag
                     not; on the GMT viewport that alone was enough to starve the
                     render worker (see the @invariant on SinglePositionGizmo). It
                     replays whenever the orb remounts or the light changes type. */}
-                {active && type !== 'Directional' && (
+                {active && !isDirectionalType(type) && (
                     <div className="absolute inset-0 rounded-full border border-line/50 animate-ping [animation-iteration-count:3] opacity-20 pointer-events-none" />
                 )}
             </div>
@@ -233,7 +238,7 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
          const cam = getViewportCamera();
 
          if (cam) {
-             if (light.type !== 'Directional') {
+             if (!isDirectionalType(light.type)) {
                  const o = engine.sceneOffset;
                  if (wasFixed) {
                      const worldPos = new THREE.Vector3(newPos.x, newPos.y, newPos.z);
@@ -334,11 +339,79 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
         return s.includes('.') ? s.replace(/\.?0+$/, "") : s;
     };
 
+    const isSun = light.type === 'Sun';
+
+    // A Sun's Shape and the controls that shape uses (ADR-0144): Size for all; Aspect (a
+    // rectangle's width / height) and Roll for Softbox and Strip; Thickness for a Ring.
+    const renderSunShapeSection = () => {
+        const s = sunShapeOf(light);
+        const rect = s.shape === 'Softbox' || s.shape === 'Strip';
+        const deg = (v: number) => `${v < 10 ? v.toFixed(2) : v.toFixed(1)}°`;
+        return (
+            <div className="space-y-1 pt-1">
+                <Dropdown
+                    label="Shape"
+                    value={s.shape}
+                    options={SUN_SHAPE_ORDER.map((v) => ({ label: v, value: v }))}
+                    onChange={(v) => {
+                        const patch = sunShapePatch(light, v as SunShape);
+                        if (patch.useTemperature === false) setUseTempMode(false);
+                        handleInteractionStart('param');
+                        updateLight({ index, params: patch });
+                        handleInteractionEnd();
+                    }}
+                    fullWidth
+                />
+                <Slider
+                    label={s.shape === 'Ring' ? 'Size (outer)' : rect ? 'Size (height)' : 'Size'}
+                    value={s.size}
+                    min={0.05} max={120} step={0.01}
+                    mapping={SUN_SIZE_MAPPING}
+                    mapTextInput={false}
+                    overrideInputText={deg(s.size)}
+                    onChange={(v) => updateLight({ index, params: { size: v } })}
+                />
+                {rect && (
+                    <Slider
+                        label="Aspect"
+                        value={s.aspect}
+                        min={0.05} max={4} step={0.01}
+                        onChange={(v) => updateLight({ index, params: { aspect: v } })}
+                    />
+                )}
+                {s.shape === 'Ring' && (
+                    <Slider
+                        label="Thickness"
+                        value={s.aspect}
+                        min={0.02} max={1} step={0.01}
+                        onChange={(v) => updateLight({ index, params: { aspect: v } })}
+                    />
+                )}
+                {rect && (
+                    <Slider
+                        label="Roll"
+                        value={s.roll}
+                        min={-180} max={180} step={0.5}
+                        overrideInputText={deg(s.roll)}
+                        onChange={(v) => updateLight({ index, params: { roll: v } })}
+                    />
+                )}
+                <Slider
+                    label="Edge Softness"
+                    value={s.softness}
+                    min={0} max={2.0} step={0.01}
+                    onChange={(v) => updateLight({ index, params: { softness: v } })}
+                    trackId={`${prefix}_softness`}
+                />
+            </div>
+        );
+    };
+
     // For Sphere lights the "Visible Sphere" toggle controls only the rendered
     // emitter via hideEmitter — radius stays > 0 so area sampling is unaffected.
     // Point lights keep the legacy radius==0 means "invisible analytical light".
     const renderEmitterSection = () => {
-        if (light.type === 'Directional') return null;
+        if (isDirectionalType(light.type)) return null;
         const isSphereLight = light.type === 'Sphere';
         const emitterShown = isSphereLight ? !light.hideEmitter : (light.radius ?? 0) > 0.001;
         const showSliders = isSphereLight || emitterShown;
@@ -421,11 +494,12 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                                 <DragHandleIcon />
                             </button>
                         )}
-                        {!detached && light.type !== 'Directional' && <KeyframeButton status={posStatus} label={`Light ${index + 1} Position`} onClick={handlePositionKey} onDeleteKey={handleDeletePositionKey} onDeleteTrack={handleDeletePositionTrack} />}
+                        {!detached && !isDirectionalType(light.type) && <KeyframeButton status={posStatus} label={`Light ${index + 1} Position`} onClick={handlePositionKey} onDeleteKey={handleDeletePositionKey} onDeleteTrack={handleDeletePositionTrack} />}
                         <SectionLabel>Light {index + 1}</SectionLabel>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                        <button
+                        {/* A Sun is part of the environment, always world-anchored: no anchor. */}
+                        {!isSun && <button
                             onClick={(e) => {
                                 e.stopPropagation();
                                 handleInteractionStart('param');
@@ -437,7 +511,7 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                             title={light.fixed ? 'Attached to Camera (click to unanchor)' : 'World Anchored (click to attach to camera)'}
                         >
                             {light.fixed ? <UnanchoredIcon /> : <AnchorIcon />}
-                        </button>
+                        </button>}
                         <button
                             ref={mergeRefs(menuBtnRef, lightMenuAnchorRef)}
                             onClick={handleMenuClick}
@@ -484,13 +558,13 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
 
                 <div className="space-y-1">
                     {/* Add Direction Control for Sun Lights */}
-                    {light.type === 'Directional' && (
+                    {isDirectionalType(light.type) && (
                         <div className="mb-2">
                             <LightDirectionControl 
                                 index={index}
                                 value={light.rotation}
                                 onChange={(v) => updateLight({ index, params: { rotation: v } })}
-                                isFixed={light.fixed}
+                                isFixed={light.fixed && !isSun}
                                 width={180}
                                 height={110}
                             />
@@ -537,7 +611,7 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                         />
                     )}
 
-                    {light.type !== 'Directional' && (
+                    {!isDirectionalType(light.type) && (
                         <Slider
                             label="Range"
                             value={light.range ?? 0}
@@ -550,6 +624,7 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                         />
                     )}
                     {renderEmitterSection()}
+                    {isSun && renderSunShapeSection()}
                 </div>
 
                 <div className="pt-2 border-t border-line/10 space-y-2">
@@ -642,7 +717,7 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                     keyframe diamond that lives next to the title in the anchored
                     popup moves here). Positional lights only — Directional lights
                     aim via the Heliotrope control above. */}
-                {detached && light.type !== 'Directional' && (
+                {detached && !isDirectionalType(light.type) && (
                     <div className="pt-2 border-t border-line/10" data-help-id="light.pos">
                         <Vector3Input
                             label={light.fixed ? 'Offset XYZ' : 'World Position'}

@@ -21,6 +21,7 @@ import { getViewportCamera } from '../../../engine/worker/ViewportRefs';
 import { LightDirectionControl } from '../../../features/lighting/components/LightDirectionControl';
 import type { ContextMenuItem } from '../../../../types/help';
 import type { FalloffType, IntensityUnit } from '../../../../types/graphics';
+import { isDirectionalType } from '../../../types/graphics';
 
 // Light curves resolve from engine/features/modulation/paramMapping.ts. They
 // used to be duplicated verbatim in BOTH light widgets (this file and the
@@ -127,7 +128,7 @@ const LightPanel = ({ state, actions }: { state: FractalState, actions: FractalA
      let newRot = current.rotation;
 
      if (cam) {
-         if (current.type !== 'Directional') {
+         if (!isDirectionalType(current.type)) {
              const o = engine.sceneOffset;
              if (wasFixed) {
                  const worldPos = new THREE.Vector3(newPos.x, newPos.y, newPos.z);
@@ -284,7 +285,7 @@ const LightPanel = ({ state, actions }: { state: FractalState, actions: FractalA
               />
            </div>
            
-           {currentLight.type !== 'Directional' ? (
+           {!isDirectionalType(currentLight.type) ? (
                <div data-help-id="light.pos">
                    <Vector3Input 
                        label={currentLight.fixed ? "Offset XYZ" : "World Position"}
@@ -365,7 +366,7 @@ const LightPanel = ({ state, actions }: { state: FractalState, actions: FractalA
            )}
 
            {/* --- Range slider + Falloff type (positional lights: Point + Sphere) --- */}
-           {currentLight.type !== 'Directional' && (
+           {!isDirectionalType(currentLight.type) && (
                <>
                    <Slider
                      label="Range"

@@ -8,6 +8,7 @@ import { useEngineStore } from '../../store/engineStore';
 import { useAnimationStore } from '../../store/animationStore';
 import { INTERACTION_SOURCES } from '../interaction/interactionSources';
 import { padCoordToLightEuler } from '../features/lighting/utils/GizmoMath';
+import { isDirectionalType } from '../types/graphics';
 
 
 /** Record keyframe(s) if the animation system is in recording mode. */
@@ -288,13 +289,13 @@ export const useInteractionManager = (canvasRef: RefObject<HTMLDivElement>) => {
                     if (cam && dragIdx >= 0) {
                         const draggedLight = state.lighting.lights[dragIdx];
 
-                        if (draggedLight.type === 'Directional') {
+                        if (isDirectionalType(draggedLight.type)) {
                             // Directional lights have no position — aim them instead.
                             // Treat the viewport surface as a giant Heliotrope pad
                             // (screen centre = view-forward, NDC radius 1.0 = 90°
                             // deviation) and reuse the pad's exact mapping so the
                             // drag-in matches the in-popup direction control.
-                            const willBeFixed = draggedLight.visible ? !!draggedLight.fixed : false;
+                            const willBeFixed = draggedLight.visible && draggedLight.type !== 'Sun' ? !!draggedLight.fixed : false;   // a Sun is always world-anchored
                             // Pad convention is +y DOWN; NDC y is +up, so negate.
                             const rotation = padCoordToLightEuler(x, -y, willBeFixed, cam.quaternion);
 

@@ -6,7 +6,7 @@ const engine = getProxy();
 import { FeatureComponentProps } from '../../../components/registry/ComponentRegistry';
 import * as THREE from 'three';
 import { SingleLightGizmo } from './components/SingleLightGizmo';
-import { LightParams } from '../../types';
+import { LightParams, isDirectionalType } from '../../types';
 import { getViewportCamera, getViewportCanvas, getDisplayCamera } from '../../engine/worker/ViewportRefs';
 import { normalizeLights } from './index';
 import { INTERACTION_SOURCES } from '../../interaction/interactionSources';
@@ -32,7 +32,7 @@ export const tick = () => {
     for (const [id, gizmo] of Object.entries(globalGizmoRefs.current)) {
         const light = byId.get(id);
         // Skip hidden or directional lights — just ensure container is hidden
-        if (!light || !light.visible || light.type === 'Directional') {
+        if (!light || !light.visible || isDirectionalType(light.type)) {
             gizmo.hide?.();
             continue;
         }
@@ -380,7 +380,7 @@ const computeDirectionalDragGlow = (
 ): { px: number; py: number; opacity: number; rgb: string; rgbFade: string } | null => {
     if (!draggedLightId) return null;
     const light = lights.find(l => l.id === draggedLightId);
-    if (!light || light.type !== 'Directional') return null;
+    if (!light || !isDirectionalType(light.type)) return null;
 
     const cam = getDisplayCamera();
     if (!cam) return null;
@@ -389,7 +389,7 @@ const computeDirectionalDragGlow = (
     const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(rot.x, rot.y, rot.z, 'YXZ'));
     // World-anchored sun: rotate the world direction into view space. Headlamp
     // sun is already stored relative to the camera, so leave it.
-    if (!light.fixed) dir.applyQuaternion(cam.quaternion.clone().invert());
+    if (!light.fixed || light.type === 'Sun') dir.applyQuaternion(cam.quaternion.clone().invert());
 
     // Screen-plane projection of the "comes-from" direction (−dir). View +y is
     // up, screen +y is down → screenY = −(−dir.y) = dir.y; screenX = −dir.x.

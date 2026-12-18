@@ -1,9 +1,52 @@
 
+import * as THREE from 'three';
 import type { ContextMenuItem } from '../../../types/help';
 import type { LightParams } from '../../../types';
-import type { FalloffType, IntensityUnit } from '../../../types/graphics';
+import type { FalloffType, IntensityUnit, SunShape } from '../../../types/graphics';
 import { getLightFromSlice } from '../index';
 import { useEngineStore } from '../../../../store/engineStore';
+import { getViewportCamera } from '../../../engine/worker/ViewportRefs';
+import { SUN_SHAPES, MOON_POWER, MOON_COLOR, sunShapeOf } from '../../sunsky/sunShapes';
+
+/**
+ * The patch that makes a light a Sun (ADR-0144): world-anchored (a camera-attached light keeps
+ * its direction on screen as it becomes so), shaped like the real sun unless it was a Sun before,
+ * and at Power 1 if it was a Sphere (whose Power runs to 10000).
+ */
+export function sunTypePatch(light: LightParams): Partial<LightParams> {
+    const s = sunShapeOf(light);
+    const fresh = !light.shape;
+    const patch: Partial<LightParams> = {
+        type: 'Sun', fixed: false, shape: s.shape, size: s.size, aspect: s.aspect, roll: s.roll,
+        softness: fresh ? SUN_SHAPES[s.shape].softness : s.softness,
+    };
+    if (light.type === 'Sphere') patch.intensity = light.intensityUnit === 'ev' ? 0 : 1;
+    const cam = light.fixed ? getViewportCamera() : null;
+    if (cam) {
+        const r = light.rotation;
+        const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(r.x, r.y, r.z, 'YXZ')).applyQuaternion(cam.quaternion);
+        const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir), 'YXZ');
+        patch.rotation = { x: e.x, y: e.y, z: e.z };
+    }
+    return patch;
+}
+
+/**
+ * The patch for a Sun's new Shape: that shape's defaults. A Moon is dim (MOON_POWER of its Power
+ * as a sun) and cool white, and gives both back when it stops being one.
+ */
+export function sunShapePatch(light: LightParams, shape: SunShape): Partial<LightParams> {
+    const d = SUN_SHAPES[shape];
+    const patch: Partial<LightParams> = { shape, size: d.size, aspect: d.aspect, roll: d.roll, softness: d.softness };
+    const wasMoon = sunShapeOf(light).shape === 'Moon', isMoon = shape === 'Moon';
+    if (wasMoon !== isMoon) {
+        const k = isMoon ? MOON_POWER : 1 / MOON_POWER;
+        patch.intensity = light.intensityUnit === 'ev' ? light.intensity + Math.log2(k) : light.intensity * k;
+        patch.color = isMoon ? MOON_COLOR : '#ffffff';
+        patch.useTemperature = false;
+    }
+    return patch;
+}
 
 /**
  * Builds the shared core context-menu sections for a single light:
@@ -44,6 +87,13 @@ export function buildCoreLightMenuItems(
                 unifiedFalloff: true,
             })
         },
+        {
+            // A light at infinity with a size and a Shape (sun, moon, softbox, strip, ring), part
+            // of the environment: the Sky follows the first one (ADR-0144).
+            label: 'Sun',
+            checked: light.type === 'Sun',
+            action: () => onUpdate(light.type === 'Sun' ? {} : sunTypePatch(light))
+        },
         { label: 'Intensity Unit', isHeader: true },
         {
             label: 'Raw (Linear)',
@@ -71,16 +121,19 @@ export function buildCoreLightMenuItems(
                 }
             }
         },
-        { label: 'Falloff Curve', isHeader: true },
-        {
-            label: 'Quadratic (Smooth)',
-            checked: (light.falloffType ?? 'Quadratic') === 'Quadratic',
-            action: () => onUpdate({ falloffType: 'Quadratic' as FalloffType })
-        },
-        {
-            label: 'Linear (Artistic)',
-            checked: light.falloffType === 'Linear',
-            action: () => onUpdate({ falloffType: 'Linear' as FalloffType })
-        },
+        // A Sun is at infinity: it has no falloff.
+        ...(light.type === 'Sun' ? [] : [
+            { label: 'Falloff Curve', isHeader: true },
+            {
+                label: 'Quadratic (Smooth)',
+                checked: (light.falloffType ?? 'Quadratic') === 'Quadratic',
+                action: () => onUpdate({ falloffType: 'Quadratic' as FalloffType })
+            },
+            {
+                label: 'Linear (Artistic)',
+                checked: light.falloffType === 'Linear',
+                action: () => onUpdate({ falloffType: 'Linear' as FalloffType })
+            },
+        ]),
     ];
 }
