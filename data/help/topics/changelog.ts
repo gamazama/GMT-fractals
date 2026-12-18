@@ -48,6 +48,7 @@ Every GMT release, newest first.
 
 ## Unreleased
 
+- **Video renders show their samples.** While a video renders, the sample counter in the top bar counts up through each frame (about once a second), and the render window shows how far the frame is, as in 265 / 800.
 - **Camera numbers in the Scene panel.** In Advanced mode the camera's Rotation showed numbers about 57 times too large (a 90° turn read as 5157°), and its Position could lag behind the camera; both now read what a camera key records, and a typed rotation lands where you type it.
 - **Less grain in path tracing.** Glossy, sky-lit scenes reach the same smoothness in half the samples or fewer, and surfaces now settle at their true brightness (they could be up to 3% off).
 - **Exposure.** A new Exposure slider in the Scene panel brightens or darkens the whole picture in stops, as a camera does.

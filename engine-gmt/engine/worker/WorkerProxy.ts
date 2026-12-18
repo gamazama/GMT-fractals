@@ -469,16 +469,22 @@ export class WorkerProxy implements AccumulationController {
                 if (this._exportFrameDone) this._exportFrameDone({ frameIndex: msg.frameIndex, progress: msg.progress, measuredDistance: msg.measuredDistance });
                 break;
             case 'EXPORT_HEARTBEAT':
-                // Liveness only — the frame is still rendering. Re-arm the stall window.
+                // The frame is still rendering: re-arm the stall window, and show how far
+                // into the frame it is. During an export the frame's FRAME_READY carries
+                // accumulationCount 0 (WorkerExporter.buildShadowState), so the beat is
+                // the only report of the export's samples (the top bar's count and bar).
                 this._kickExportFrameWatchdog();
+                this._shadow.accumulationCount = msg.sample;
                 break;
             case 'EXPORT_COMPLETE':
                 this._isExporting = false;
+                this.invalidateConvergedMirror();   // no beat's count outlives the export
                 if (this._exportFinishTimer) { clearTimeout(this._exportFinishTimer); this._exportFinishTimer = null; }
                 if (this._exportComplete) this._exportComplete(msg.blob ?? null);
                 break;
             case 'EXPORT_ERROR':
                 this._isExporting = false;
+                this.invalidateConvergedMirror();
                 if (this._exportStartTimer) { clearTimeout(this._exportStartTimer); this._exportStartTimer = null; }
                 if (this._exportFinishTimer) { clearTimeout(this._exportFinishTimer); this._exportFinishTimer = null; }
                 console.error('[WorkerProxy] Export error:', msg.message);
@@ -836,8 +842,9 @@ export class WorkerProxy implements AccumulationController {
      * convergence-stop gate in GmtRendererTickDriver re-arms IMMEDIATELY after a
      * reset — instead of waiting for the next FRAME_READY to refresh it.
      *
-     * WHY this is load-bearing: `_shadow.accumulationCount` is updated in exactly
-     * one place — the FRAME_READY handler — and the worker posts FRAME_READY ONLY
+     * WHY this is load-bearing: `_shadow.accumulationCount` is updated by the
+     * FRAME_READY handler (and, during an export only, by EXPORT_HEARTBEAT), and the
+     * worker posts FRAME_READY ONLY
      * in response to a RENDER_TICK. A reset (RESET_ACCUM, compile, offset teleport)
      * zeroes the worker's real count but posts no frame, so the mirror stays pinned
      * at the old sample cap. The gate then reads `accumulationCount >= cap` →

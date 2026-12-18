@@ -13,6 +13,14 @@ import { PlayIcon, StopIcon, CheckIcon, TrashIcon } from '../../../components/Ic
 import { VIDEO_FORMATS } from '../../../data/constants';
 import { formatTimeWithUnits } from '../../../components/timeline/exportHelpers';
 import type { RenderDialogConfig } from './types';
+import { useEngineStore } from '../../../store/engineStore';
+
+/** The frame's samples so far, live: the store's accumulationCount carries the export's
+ *  count during a render (WorkerProxy, EXPORT_HEARTBEAT; about once a second). */
+const FrameSamples: React.FC<{ total: number }> = ({ total }) => {
+    const done = useEngineStore((s) => s.accumulationCount);
+    return <>{done > 0 && done < total ? `${done} / ${total}` : total}</>;
+};
 
 /** One figure of time left, as the dialog says it: seconds under a minute, whole minutes under an hour. */
 const aboutTime = (secs: number): string => {
@@ -103,7 +111,7 @@ export const RenderingView: React.FC<RenderingViewProps> = ({
                 <span>Size: <span className="text-fg-tertiary">{cfg.width} x {cfg.height}</span></span>
                 <span>What: <span className="text-fg-tertiary">{fmt?.label ?? '?'}</span></span>
                 {showSamplesPerFrame && (
-                    <span>Samples: <span className="text-fg-tertiary">{cfg.samplesPerFrame}</span></span>
+                    <span>Samples: <span className="text-fg-tertiary"><FrameSamples total={cfg.samplesPerFrame} /></span></span>
                 )}
                 {extraSummary}
             </div>
