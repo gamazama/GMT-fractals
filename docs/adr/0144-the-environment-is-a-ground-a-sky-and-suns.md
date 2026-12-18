@@ -1,5 +1,11 @@
 # ADR-0144: The environment is a ground, a sky and suns that are lights
 
+> **Update 2026-12-18, Stage G (partly superseded by ADR-0147):** the bake is on the GPU, with no
+> worker CPU bake, no 256x128 bake and no 200 ms settle (decision 6). The importance map is built in
+> a helper worker from the GPU's composite (decision 3). Shapes stay round in the lighting image,
+> but the camera sees them crisp through a backdrop pass, and Direct mode now shows Sun lights too
+> (decisions 3 and 5). The Moon has a Phase. The rest of this ADR stands.
+
 > **Update 2026-12-18 (partly superseded by ADR-0145):** the rule that the first Sun of shape Sun
 > alone lights the atmosphere is replaced: with the Sky on, every Sun light lights it, whatever its
 > Shape (grep `skySuns`). ADR-0145 also adds Horizon, Clouds, the Sky toggle adding a Sun when

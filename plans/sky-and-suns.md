@@ -121,7 +121,10 @@ no migrations; `materials.envRotation` has shipped and needs one.
   shader samples; the main shader must not grow), the importance map off the render thread,
   crisp clouds / Sun / Moon in camera, the Sun flattened near the line, the Moon textured
   (NASA CGI Moon Kit, public/textures/moon) with a Phase option (Auto from the Sun, or manual).
-  Owner's calls 2026-12-18. Building.
+  Owner's calls 2026-12-18. DONE 2026-12-18 by a builder (d91b0e6c .. de7be5e8), plus my crescent
+  fix (f5a0375a); ADR-0147. Three programs (bake, clouds, backdrop), not two. Main shader cold
+  compile: Direct 3.83 -> 3.36 s, PT 18.8 -> 18.6 s. Drags hold 60 fps; ms/spp unchanged. Open:
+  black background for ~0.9 s at boot while the backdrop compiles; phones and Firefox unchecked.
 - H. Direct mode matched to the path tracer for the environment (owner, 2026-12-18): measure
   Direct vs PT on lab scenes, sky only / sun only / both, then fix. First suspect, read in
   shading.ts: Direct's ambient is `GetEnvMap(n, 1.0)`, a near-global average, not the

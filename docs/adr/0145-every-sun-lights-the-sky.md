@@ -1,5 +1,12 @@
 # ADR-0145: Every Sun lights the sky; Horizon and Clouds are part of the Sky
 
+> **Update 2026-12-18, Stage G (ADR-0147; decisions 1-5 unchanged):** the clouds are baked on the
+> GPU by their own small program, and the backdrop pass draws them crisp per pixel. That resolves the
+> "Not done" consequence about soft clouds. Stars moved from env.ts into the backdrop pass
+> (chunks/lighting/sky.ts `envStars`), and `uEnvCloudAlpha` is gone. A synchronous frame still bakes
+> its own sky (decision 5), now on the GPU at once. The cost figures below are the CPU bake's; the
+> GPU bake takes about 0.3 ms.
+
 > **Update 2026-12-18, later (owner's calls; decisions 1-5 unchanged):**
 > - **Night reads at normal exposure.** The night is navy at 0 EV, about 1/6 of a clear day's
 >   zenith, with brighter stars. This replaces the 1e-2 floor in the note below. It comes in only

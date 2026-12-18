@@ -28,6 +28,7 @@
  *   STATS, whose ground share the CPU lights itself).
  * - A readback's result belongs to the bake that started it: callers compare generations.
  * @see docs/adr/0145-every-sun-lights-the-sky.md
+ * @see docs/adr/0147-the-sky-is-drawn-by-its-own-gpu-passes.md
  */
 import * as THREE from 'three';
 import { VERTEX_SHADER } from '../shaders/chunks/vertex';
