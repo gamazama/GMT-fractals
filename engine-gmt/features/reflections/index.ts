@@ -213,7 +213,8 @@ export const reflRaymarchShading = (coneAA: boolean) => `
                 // irradiance (diffuse IBL, fills the dark cavities) plus a
                 // Fresnel-weighted specular env lobe (so reflected surfaces also
                 // show the environment, not just point lights). Deterministic
-                // mip-filtered lookups — adds fill light, not noise.
+                // lookups (the SH irradiance, a mip-filtered specular lobe) —
+                // adds fill light, not noise.
                 if (uEnvStrength > 0.001) {
                     // Fog wraps the raw env radiance BEFORE the surface response
                     // (kD·albedo / F) — fogging after tinted dark-albedo surfaces
