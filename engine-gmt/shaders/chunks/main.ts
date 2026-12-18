@@ -60,8 +60,10 @@ vec3 renderPixel(vec2 uvCoord, float seedOffset, out float outDepth) {
     float skyBlur = min(0.85, pow(uDOFStrength, 0.25) * 0.9);
     // Per-direction fog in-scatter (fogRadiance, ADR-0097): with Sky Tint up,
     // the fogged sky keeps its directional gradient instead of flattening.
+    // envLight: in path tracing the Sun lights are part of the sky (ADR-0144), seen here at Sky
+    // Visibility like the rest of it.
     vec3 bgCol = mix(
-        GetEnvMap(rd, skyBlur) * uEnvBackgroundStrength,
+        envLight(rd, skyBlur, uEnvBackgroundStrength, uEnvBackgroundStrength),
         fogRadiance(rd),
         clamp(uFogIntensity, 0.0, 1.0));
 

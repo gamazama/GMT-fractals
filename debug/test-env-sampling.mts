@@ -106,17 +106,20 @@ function fetches(body: string, sampler: string) {
 
 // ── A. Bicubic taps: prove they EXIST, then prove they are explicit-LOD ──────
 {
-    const body = fnBody('vec3 sampleEnvBicubic');
-    ck('A: sampleEnvBicubic is present', body !== null);
+    // The bicubic is one master for every sky texture (the image, and since ADR-0144 the
+    // environment overlay): sampleTexBicubic(tex, uv). The image goes through it.
+    const body = fnBody('vec4 sampleTexBicubic');
+    ck('A: sampleTexBicubic is present', body !== null);
+    ck('A: the image\'s bicubic is the master\'s', (fnBody('vec3 sampleEnvBicubic') || '').includes('sampleTexBicubic(uEnvMapTexture, uv)'));
     if (body) {
-        const f = fetches(body, 'uEnvMapTexture');
+        const f = fetches(body, 'tex');
         // Existence first — a "no implicit fetch" assertion is vacuously true
         // when the function is gone. This is the guard's own subject proof.
         ck('A: bicubic makes exactly 4 env fetches (the reconstruction)', f.total === 4, f.total);
         ck('A: bicubic taps carry an explicit LOD', f.explicit === 4, f);
         ck('A: bicubic makes NO implicit-LOD fetch', f.implicit === 0, f.implicit);
-        ck('A: taps request base level specifically', (body.match(/, 0\.0\)\.rgb/g) || []).length === 4,
-           (body.match(/, 0\.0\)\.rgb/g) || []).length);
+        ck('A: taps request base level specifically', (body.match(/, 0\.0\) \*/g) || []).length === 4,
+           (body.match(/, 0\.0\) \*/g) || []).length);
         // The discontinuity the explicit LOD exists to defuse must still be the
         // construction in use — if someone swaps in a continuous formulation,
         // this comment/rationale needs revisiting rather than silently rotting.
@@ -134,7 +137,9 @@ function fetches(body: string, sampler: string) {
 
 // ── E. Cone footprint: the minification term ADR-0069 deferred ──────────────
 {
-    const cone = fnBody('float envConeLod');
+    // The estimator takes the texture's size (envConeLodAt), so the overlay (ADR-0144) shares it;
+    // envConeLod is the image's.
+    const cone = fnBody('float envConeLodAt');
     ck('E: envConeLod is present', cone !== null);
     ck('E: g_envConeAngle is declared at global scope, defaulting to 0',
        /float g_envConeAngle\s*=\s*0\.0\s*;/.test(src));

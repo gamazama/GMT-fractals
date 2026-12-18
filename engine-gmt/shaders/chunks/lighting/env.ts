@@ -10,7 +10,7 @@ export const LIGHTING_ENV = `
 // (sampleProceduralEnv) both read it, so they can't drift. @see docs/adr/0070
 vec3 proceduralSunDir() { return normalize(vec3(1.0, 4.0, 2.0)); }
 
-// 4-tap bicubic B-spline sample of the env map's BASE level (Sigg & Hadwiger
+// 4-tap bicubic B-spline sample of a sky texture's BASE level (Sigg & Hadwiger
 // GPU Gems 2 formulation — four bilinear taps reconstruct the 16-texel cubic).
 // For MAGNIFIED low-res equirect skies (a 1k map across a full viewport),
 // plain bilinear shows diamond-shaped texel artifacts; the B-spline smooths
@@ -23,8 +23,9 @@ vec3 proceduralSunDir() { return normalize(vec3(1.0, 4.0, 2.0)); }
 // MINIFIED case, not the magnified one this filter was written for. Harmless
 // only because the taps below are explicit-LOD. @see docs/adr/0072 (update
 // 2026-08-31) and docs/adr/0069 (the minification term still missing).
-vec3 sampleEnvBicubic(vec2 uv) {
-    vec2 ts = vec2(textureSize(uEnvMapTexture, 0));
+// One master for every sky texture: the image, and the environment overlay (Sky, suns).
+vec4 sampleTexBicubic(sampler2D tex, vec2 uv) {
+    vec2 ts = vec2(textureSize(tex, 0));
     vec2 coord = uv * ts - 0.5;
     vec2 ix = floor(coord);
     vec2 f = coord - ix;
@@ -52,11 +53,13 @@ vec3 sampleEnvBicubic(vec2 uv) {
     //   npm run test:env-sampling  ("bicubic taps carry an explicit LOD")
     vec2 c0 = (ix - 1.0 + w1 / g0 + 0.5) / ts;
     vec2 c1 = (ix + 1.0 + w3 / g1 + 0.5) / ts;
-    return textureLod(uEnvMapTexture, vec2(c0.x, c0.y), 0.0).rgb * (g0.x * g0.y)
-         + textureLod(uEnvMapTexture, vec2(c1.x, c0.y), 0.0).rgb * (g1.x * g0.y)
-         + textureLod(uEnvMapTexture, vec2(c0.x, c1.y), 0.0).rgb * (g0.x * g1.y)
-         + textureLod(uEnvMapTexture, vec2(c1.x, c1.y), 0.0).rgb * (g1.x * g1.y);
+    return textureLod(tex, vec2(c0.x, c0.y), 0.0) * (g0.x * g0.y)
+         + textureLod(tex, vec2(c1.x, c0.y), 0.0) * (g1.x * g0.y)
+         + textureLod(tex, vec2(c0.x, c1.y), 0.0) * (g0.x * g1.y)
+         + textureLod(tex, vec2(c1.x, c1.y), 0.0) * (g1.x * g1.y);
 }
+
+vec3 sampleEnvBicubic(vec2 uv) { return sampleTexBicubic(uEnvMapTexture, uv).rgb; }
 
 // Single-site image-path sample. Every GetEnvMap-body instance fxc inlines used
 // to carry TWO copies of the bicubic mix (both uEnvAvgColor branches) — at ~14
@@ -93,31 +96,44 @@ float g_envConeAngle = 0.0;
 // longitude compresses toward the poles, so the same angle covers more u there.
 // Floored at 0.05 so the pole singularity cannot demand the whole chain, and the
 // texel span floored at 1 so magnification never returns a negative mip.
-float envConeLod(vec3 dir, float coneAngle) {
+float envConeLodAt(vec2 ts, vec3 dir, float coneAngle) {
     if (coneAngle <= 0.0) return 0.0;
-    vec2 ts = vec2(textureSize(uEnvMapTexture, 0));
     float sinT = max(sqrt(max(0.0, 1.0 - dir.y * dir.y)), 0.05);
     float du = coneAngle * INV_TAU / sinT * ts.x;
     float dv = coneAngle * INV_PI * ts.y;
     return log2(max(max(du, dv), 1.0));
 }
+float envConeLod(vec3 dir, float coneAngle) { return envConeLodAt(vec2(textureSize(uEnvMapTexture, 0)), dir, coneAngle); }
+
+// ENV OVERLAY (ADR-0144): a texture laid over the ground in the environment's frame, read like the
+// sky image (equirect, mipmapped, the bicubic base filter near LOD 0). Two of them, both written
+// by the render worker (MaterialController, grep ENV OVERLAY): uEnvOverlay is the Sky (rgb
+// premultiplied, a = how much of the ground it covers: 1 above the horizon), uEnvSuns the Sun
+// lights (path tracing only; Direct lights them as directional lights). dirEnv is already in the
+// environment's frame. lod comes back for the caller's rough-end blend.
+vec4 envOverlayTex(sampler2D tex, vec3 dirEnv, float roughness, bool baseFilter, out float lod) {
+    vec2 uv = vec2(atan(dirEnv.z, dirEnv.x) * INV_TAU + 0.5, 1.0 - acos(clamp(dirEnv.y, -1.0, 1.0)) * INV_PI);
+    lod = max(roughness * uEnvOverlayMaxMip, envConeLodAt(vec2(textureSize(tex, 0)), dirEnv, g_envConeAngle));
+    if (baseFilter && lod < 1.0) return mix(sampleTexBicubic(tex, uv), textureLod(tex, uv, 1.0), max(lod, 0.0));
+    return textureLod(tex, uv, max(lod, 0.0));
+}
 
 // Core env sample — shared by GetEnvMap (baseFilter on) and fogRadiance
 // (baseFilter off). Callers MUST pass a constant baseFilter so fxc can DCE.
 vec3 envSampleCore(vec3 dir, float roughness, bool baseFilter) {
-    // Path 0: SOLID sky (uEnvSource 2) — the sky IS a flat colour
-    // (uFogColorLinear, the shared Sky/Fog colour, ADR-0098). Constant in every
-    // direction, so it also acts as a uniform dome light, appears in
-    // reflections, and feeds fogRadiance — all for free through this one exit.
-    if (uEnvSource > 1.5) return uFogColorLinear;
-
     // 1. Into the environment's frame: its Rotation is a full orientation (a fractal has no
     //    down), world -> environment, identity at Rotation 0 (UniformManager, grep envFrame).
     dir = uEnvRotationMatrix * dir;
 
-    vec3 col; // Result variable
+    vec3 col; // The GROUND layer (materials.envSource), then the Sky over it (ADR-0144)
 
-    if (uEnvSource > 0.5) {
+    if (uEnvSource > 1.5) {
+        // Path 0: SOLID (uEnvSource 2) — a flat colour (uFogColorLinear, the shared Sky/Fog
+        // colour, ADR-0098). Constant in every direction, so it also acts as a uniform dome
+        // light, appears in reflections, and feeds fogRadiance.
+        col = uFogColorLinear;
+    }
+    else if (uEnvSource > 0.5) {
         // Path 1: Gradient Texture
         float t = dir.y * 0.5 + 0.5;
         col = texture(uEnvGradient, vec2(t, 0.5)).rgb;
@@ -176,11 +192,37 @@ vec3 envSampleCore(vec3 dir, float roughness, bool baseFilter) {
         col = sky + vec3(1.0) * light * 0.8 * brightness + vec3(0.8, 0.9, 1.0) * rim * brightness;
     }
 
+    // 2. The Sky over the ground (ADR-0144): ground · (1 - a) + sky. Toward the rough end the
+    //    overlay blends, as the image does (ADR-0069), to the solid-angle average of the whole
+    //    composite with a = 1, so a fully rough lookup reads ground and Sky together.
+    if (uEnvOverlayOn > 0.5) {
+        float ovLod;
+        vec4 ov = envOverlayTex(uEnvOverlay, dir, roughness, baseFilter, ovLod);
+        ov = mix(ov, vec4(uEnvOverlayAvg, 1.0), smoothstep(uEnvOverlayMaxMip - 4.0, uEnvOverlayMaxMip, ovLod));
+        col = col * (1.0 - ov.a) + ov.rgb;
+    }
+
     return col;
 }
 
 vec3 GetEnvMap(vec3 dir, float roughness) {
     return envSampleCore(dir, roughness, true);
+}
+
+// The environment as a LIGHT (ADR-0144): ground and Sky scaled by envScale (Environment Light, or
+// Sky Visibility for a camera ray), plus the Sun lights scaled by sunScale — suns are lights, so
+// Environment Light does not dim them, and a camera ray sees them at Sky Visibility like the rest
+// of the sky. They are in the environment only in path tracing: Direct mode lights each Sun as a
+// directional light and draws no disc (UniformManager, grep SUN LIGHTS).
+vec3 envLight(vec3 dir, float roughness, float envScale, float sunScale) {
+    vec3 col = GetEnvMap(dir, roughness) * envScale;
+#ifdef RENDER_MODE_PATHTRACING
+    if (uEnvSunsOn > 0.5) {
+        float sunLod;
+        col += envOverlayTex(uEnvSuns, uEnvRotationMatrix * dir, roughness, true, sunLod).rgb * (uEnvSunsScale * sunScale);
+    }
+#endif
+    return col;
 }
 
 // In-scattered fog radiance for a ray direction (ADR-0097; semantics inverted

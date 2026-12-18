@@ -57,7 +57,15 @@ export interface GradientConfig {
     blendSpace: BlendColorSpace;
 }
 
-export type LightType = 'Point' | 'Directional' | 'Sphere';
+/** 'Sun' (2026-12-18): a light at infinity with an angular size and a Shape, aimed by `rotation`
+ *  exactly as a Directional light and always world-anchored (`fixed` is ignored). The path
+ *  tracer bakes it into the environment; Direct mode lights it as a directional light.
+ *  MUST stay identical in engine-gmt/types/graphics.ts and types/graphics.ts. */
+export type LightType = 'Point' | 'Directional' | 'Sphere' | 'Sun';
+
+/** The look of a Sun light: a disc (Sun, with limb darkening; Moon, lit from the first Sun), a
+ *  rectangle (Softbox, Strip) or a Ring, for daylight and studio setups. */
+export type SunShape = 'Sun' | 'Moon' | 'Softbox' | 'Strip' | 'Ring';
 
 // Monotonic counter for generating stable light IDs
 let _lightIdCounter = 0;
@@ -89,6 +97,7 @@ export interface LightParams {
     // Visible radius in world-space units. 0 = invisible analytical light.
     radius?: number;
     // Soft edge width as a fraction of radius. 0 = hard edge, 1 = fade extends one full radius beyond sphere.
+    // A Sun light: the edge's fade as a fraction of the shape's half-size (a ring's: its half-thickness).
     softness?: number;
     // Hide the visible emitter sphere from the viewport. For Sphere area lights
     // this lets the user keep the physical light radius active for area sampling
@@ -102,4 +111,12 @@ export interface LightParams {
     // rewrite repeating: a Sphere light WITHOUT it is an unconverted old one.
     // Anything that makes a light a Sphere must therefore set it.
     unifiedFalloff?: boolean;
+    // Sun lights only (type 'Sun'; defaults per shape: engine-gmt/features/sunsky/sunShapes.ts).
+    shape?: SunShape;
+    /** Main angular size, degrees: a disc's diameter, a rectangle's height, a ring's outer diameter. */
+    size?: number;
+    /** A rectangle's width / height; a ring's thickness as a fraction of its radius. */
+    aspect?: number;
+    /** Degrees: turns a rectangle about the light's axis. */
+    roll?: number;
 }

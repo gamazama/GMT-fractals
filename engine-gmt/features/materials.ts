@@ -14,7 +14,7 @@ export interface MaterialState {
     rimColor: THREE.Color;
     envStrength: number;
     envBackgroundStrength: number; // UI label 'Sky Visibility'
-    envSource: number; // 0=Sky Image, 1=Gradient, 2=Solid (ADR-0098), -1=Sun & Sky (generated; features/sunsky)
+    envSource: number; // the GROUND layer: 0=Sky Image, 1=Gradient, 2=Solid (ADR-0098, ADR-0144)
     envMapData: string | null;
     envMapColorSpace: number; // 0=sRGB, 1=Linear, 2=ACES
     useEnvMap: boolean;
@@ -23,11 +23,9 @@ export interface MaterialState {
     envRotation: number;
     envRotationX: number;
     envRotationZ: number;
-    sunElevation: number;
-    sunAzimuth: number;
+    /** The Sky layer: the physical atmosphere over the upper half, the ground below (ADR-0144). */
+    skyEnabled: boolean;
     skyTurbidity: number;
-    skyGround: number;
-    sunSize: number;
     envGradientStops: GradientStop[] | GradientConfig;
     emission: number;
     emissionMode: number;
@@ -210,14 +208,12 @@ export const MaterialFeature: FeatureDefinition = {
             shortId: 'eo',
             uniform: 'uEnvSource',
             group: 'env',
-            // Sun & Sky is -1 so every threshold in the shader and the UI already reads it as an
-            // image sky that is not Solid: the worker bakes it into the sky texture
-            // (MaterialController, grep SUN & SKY), and nothing in the shader changes.
+            // The GROUND layer (ADR-0144): the Sky toggle below lays the atmosphere over its upper
+            // half, and Sun lights are drawn over both.
             options: [
                 { label: 'Solid', value: 2.0 },
                 { label: 'Gradient', value: 1.0 },
-                { label: 'Sky Image', value: 0.0 },
-                { label: 'Sun & Sky', value: -1.0 }
+                { label: 'Sky Image', value: 0.0 }
             ],
             description: 'What the sky is — a solid colour, a procedural gradient, or a panorama image. Shared by the backdrop, the environment light, reflections, and the fog Sky Tint.',
             helpId: 'scene.background',
@@ -297,40 +293,10 @@ export const MaterialFeature: FeatureDefinition = {
             min: -2 * Math.PI, max: 2 * Math.PI, step: 0.01, scale: 'pi',
             group: 'env',
             parentId: 'envSource',
-            condition: { lt: 1.5 },
+            // A Solid ground has no direction, but the Sky over it does.
+            condition: { or: [{ lt: 1.5 }, { param: 'skyEnabled', bool: true }] },
             description: 'Turns the whole sky, any way round: a fractal has no down. Align turns its up to the view\'s up.',
             helpId: 'scene.background',
-        },
-        // --- Sun & Sky (envSource -1): Hosek-Wilkie sky + sun, baked by the worker into the sky
-        // texture (engine-gmt/features/sunsky/sunSky.ts). Uniforms only carry the values to the
-        // worker; no shader reads them.
-        sunElevation: {
-            type: 'float', default: 35, label: 'Sun Elevation', shortId: 'se', uniform: 'uSunElevation',
-            min: -5, max: 90, step: 0.1, group: 'env', parentId: 'envSource', condition: { eq: -1.0 },
-            format: (v: number) => `${v.toFixed(1)}°`,
-            description: 'How high the sun stands above the horizon. A low sun is warmer, dimmer and casts long shadows.',
-        },
-        sunAzimuth: {
-            type: 'float', default: 220, label: 'Sun Direction', shortId: 'sa', uniform: 'uSunAzimuth',
-            min: 0, max: 360, step: 0.5, group: 'env', parentId: 'envSource', condition: { eq: -1.0 },
-            format: (v: number) => `${v.toFixed(1)}°`,
-            description: 'Where around the horizon the sun stands, in degrees.',
-        },
-        skyTurbidity: {
-            type: 'float', default: 3, label: 'Haze', shortId: 'sh', uniform: 'uSkyTurbidity',
-            min: 1, max: 10, step: 0.01, group: 'env', parentId: 'envSource', condition: { eq: -1.0 },
-            description: 'Atmospheric turbidity: 1 is a crystal-clear sky, 10 a hazy one with a soft, bright horizon.',
-        },
-        skyGround: {
-            type: 'float', default: 0.3, label: 'Ground', shortId: 'sg', uniform: 'uSkyGround',
-            min: 0, max: 1, step: 0.01, group: 'env', parentId: 'envSource', condition: { eq: -1.0 },
-            description: 'How much light the ground reflects: the brightness of the ground below the horizon, which also lifts the sky near it.',
-        },
-        sunSize: {
-            type: 'float', default: 0.5358, label: 'Sun Size', shortId: 'sz', uniform: 'uSunSize',
-            min: 0.25, max: 10, step: 0.01, scale: 'log', group: 'env', parentId: 'envSource', condition: { eq: -1.0 },
-            format: (v: number) => `${v.toFixed(2)}°`,
-            description: 'Apparent diameter of the sun (the real one: 0.54°). Bigger gives softer shadows; the sunlight stays as strong.',
         },
         envGradientStops: {
             type: 'gradient',
@@ -347,6 +313,20 @@ export const MaterialFeature: FeatureDefinition = {
             condition: { eq: 1.0 },
             description: 'Vertical sky gradient: ground colour to zenith.',
             helpId: 'scene.background',
+        },
+        // --- The Sky layer (ADR-0144): Hosek-Wilkie's atmosphere over the upper half of the
+        // environment, the ground (Source) below, lit by the first visible Sun light. Baked by the
+        // worker into the environment overlay (MaterialController, grep ENV OVERLAY); its
+        // uniforms only carry the values there.
+        skyEnabled: {
+            type: 'boolean', default: false, label: 'Sky', shortId: 'sk', uniform: 'uSkyEnabled', group: 'env',
+            description: 'A physical daylight sky over the upper half, lit by the first Sun light (add one from a light\'s Light Type menu): its height sets the colour and brightness of sky and sunlight. With no sun, or the sun below the horizon, the sky is dark. The Source shows below the horizon.',
+            helpId: 'scene.background',
+        },
+        skyTurbidity: {
+            type: 'float', default: 3, label: 'Haze', shortId: 'sh', uniform: 'uSkyTurbidity',
+            min: 1, max: 10, step: 0.01, group: 'env', parentId: 'skyEnabled', condition: { bool: true },
+            description: 'Atmospheric turbidity: 1 is a crystal-clear sky, 10 a hazy one with a soft, bright horizon and a dimmer, redder sun.',
         },
 
         // --- EMISSION ---
@@ -417,6 +397,20 @@ export const MaterialFeature: FeatureDefinition = {
     // app-gmt/registerFeatures.ts); apps that don't register it (fluid-toy)
     // silently skip the entry — but then have no env upload UI, so register
     // it if the env section is surfaced there.
+    // The environment OVERLAY (ADR-0144), written by the render worker (MaterialController, grep
+    // ENV OVERLAY), read by chunks/lighting/env.ts. Both textures are equirect in the
+    // environment's frame, like the ground: the Sky (rgb premultiplied, a = how much it covers
+    // the ground) and, in path tracing, the Sun lights (stored / uEnvSunsScale to fit half floats).
+    extraUniforms: [
+        { name: 'uEnvOverlay', type: 'sampler2D', default: null },
+        { name: 'uEnvOverlayOn', type: 'float', default: 0 },
+        { name: 'uEnvOverlayMaxMip', type: 'float', default: 10 },
+        // The whole composite's solid-angle average (ground and Sky): rough lookups blend to it.
+        { name: 'uEnvOverlayAvg', type: 'vec3', default: new THREE.Vector3(0, 0, 0) },
+        { name: 'uEnvSuns', type: 'sampler2D', default: null },
+        { name: 'uEnvSunsOn', type: 'float', default: 0 },
+        { name: 'uEnvSunsScale', type: 'float', default: 1 },
+    ],
     customUI: [
         {
             componentId: 'sky-library',

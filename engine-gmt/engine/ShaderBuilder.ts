@@ -376,9 +376,11 @@ float g_missSelfFogCover = 0.0;
 // envScale: the caller's env-strength factor, applied to the SKY SAMPLE ONLY —
 // injected overlays (light spheres) mix in unscaled, physical emitter colour on
 // top, matching the primary-view composite (a light's brightness must not track
-// the env/dome strength slider).
-vec3 sampleMiss(vec3 ro, vec3 rd, float roughness, float envScale) {
-    vec3 env = GetEnvMap(rd, roughness) * envScale;
+// the env/dome strength slider). sunScale: the same for the Sun lights the path
+// tracer keeps in the environment (envLight, env.ts; ADR-0144) — 1 for a bounce,
+// Sky Visibility for a camera ray.
+vec3 sampleMiss(vec3 ro, vec3 rd, float roughness, float envScale, float sunScale) {
+    vec3 env = envLight(rd, roughness, envScale, sunScale);
 
     // --- FEATURE INJECTION: MISS RAY OVERRIDE ---
     ${injectedCode}

@@ -697,7 +697,7 @@ self.onmessage = (e: MessageEvent<MainToWorkerMessage>) => {
                         // Equirect wraps horizontally — Repeat closes the u=0/1
                         // seam for bilinear AND the bicubic base filter's taps.
                         tex.wrapS = THREE.RepeatWrapping;
-                        engine.materials.setEnvImage(tex);   // binds it, unless Sun & Sky is the source
+                        engine.materials.setEnvImage(tex);   // the ground layer's image (MaterialController, grep ENV OVERLAY)
                     }
                     engine.resetAccumulation();
                 } else if (engine && !msg.bitmap) {
@@ -736,7 +736,7 @@ self.onmessage = (e: MessageEvent<MainToWorkerMessage>) => {
                             // Equirect wraps horizontally — Repeat closes the u=0/1
                             // seam for bilinear AND the bicubic base filter's taps.
                             hdrTex.wrapS = THREE.RepeatWrapping;
-                            engine.materials.setEnvImage(hdrTex);   // binds it, unless Sun & Sky is the source
+                            engine.materials.setEnvImage(hdrTex);   // the ground layer's image (MaterialController, grep ENV OVERLAY)
                         }
                         engine.resetAccumulation();
                     }

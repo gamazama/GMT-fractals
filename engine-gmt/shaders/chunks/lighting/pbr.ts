@@ -97,7 +97,10 @@ ${extraInvariants}
         if (calcShadows && uShadows > 0.5 && uLightShadows[i] > 0.5) {
             vec3 shadowL = l;
             float shadowDist = distToLight;
-            float shK = uShadowSoftness;
+            // A Sun light is a directional light with a size: its penumbra comes from its angular
+            // half-width, whose tangent UniformManager packs in uLightRadius (grep SUN LIGHTS; 0 for
+            // a plain Directional light, which keeps the global Hardness).
+            float shK = (isDirectional && uLightRadius[i] > 0.0) ? 2.0 / uLightRadius[i] : uShadowSoftness;
 ${stochasticShadows ? `
             // Stochastic jitter (runtime toggle uAreaLights — no recompile).
             // Perturb the shadow ray within the light's disc and march
@@ -111,7 +114,7 @@ ${stochasticShadows ? `
                 buildTangentBasis(l, ju, jv);
                 float r_jitter = sqrt(samplingSeed);
                 float theta = samplingSeed * TAU * 1.618033;
-                float spread = 2.0 / max(uShadowSoftness, 0.1);
+                float spread = 2.0 / max(shK, 0.1);
                 vec3 offset = (ju * cos(theta) + jv * sin(theta)) * r_jitter * spread;
                 shadowL = normalize(l + offset);
                 if (!isDirectional) {

@@ -7,7 +7,8 @@ import { OpticsState } from '../../features/optics';
 import { LightingState } from '../../features/lighting';
 import { MAX_LIGHTS } from '../../../data/constants';
 import { EngineRenderState } from '../FractalEngine';
-import { sunLight } from '../../features/sunsky/sunSky';
+import { sunIrradiance } from '../../features/sunsky/sunSky';
+import { sunShapeOf, sunHalfAngle, sunUpAxis, type EnvSun } from '../../features/sunsky/sunShapes';
 import type { GeometryState } from '../../features/geometry';
 import type { DerivedRotationSpec } from '../../types/fractal';
 import { mb3dEulerToMat3, mb3dSixPlaneToMat4, sinCosDeg, DEG_TO_RAD } from '../../utils/rotationMath';
@@ -122,14 +123,10 @@ export class UniformManager {
      *   negation. Reversing the convention forces touch-ups in every
      *   chunk.
      */
-    /** The Sun & Sky sun as a light (sunSky.ts sunLight), recomputed only when its params change. */
-    private sunLightCache: { key: string; value: ReturnType<typeof sunLight> } | null = null;
-    private sunLightFor(uv: (k: string, d: number) => number): ReturnType<typeof sunLight> {
-        const p = { elevation: uv('uSunElevation', 35), azimuth: uv('uSunAzimuth', 220), turbidity: uv('uSkyTurbidity', 3), albedo: uv('uSkyGround', 0.3), sunSize: uv('uSunSize', 0.5358) };
-        const key = `${p.elevation},${p.azimuth},${p.turbidity},${p.albedo}`;
-        if (this.sunLightCache?.key !== key) this.sunLightCache = { key, value: sunLight(p) };
-        return this.sunLightCache.value;
-    }
+    /** SUN LIGHTS: the visible Sun lights in the environment's frame, for the environment overlay. */
+    private envSuns: EnvSun[] = [];
+    private sunScratch = new THREE.Vector3();
+    private sunColor = new THREE.Color();
 
     public syncFrame(
         camera: THREE.Camera,
@@ -433,6 +430,15 @@ export class UniformManager {
     
             const count = Math.min(lighting.lights.length, MAX_LIGHTS);
             this.uniforms[Uniforms.LightCount].value = count;
+            const uv = (k: string, d: number) => { const v = this.uniforms[k]?.value; return typeof v === 'number' ? v : d; };
+            const pathTracing = (lighting.renderMode ?? 0) > 0.5;
+            const skyOn = uv('uSkyEnabled', 0) > 0.5;
+            const turbidity = uv('uSkyTurbidity', 3);
+            const worldToEnv = this.uniforms[Uniforms.EnvRotationMatrix]?.value as THREE.Matrix3 | undefined;
+            let firstSunSeen = false;
+            let firstSunSlot = -1;
+            const moonSlots: number[] = [];
+            this.envSuns.length = 0;
 
             for (let i = 0; i < count; i++) {
                 const l = lighting.lights[i];
@@ -446,7 +452,8 @@ export class UniformManager {
                 const dRotY = modulations[`lighting.light${i}_rotY`] || 0;
                 const dRotZ = modulations[`lighting.light${i}_rotZ`] || 0;
 
-                const isDirectional = l.type === 'Directional';
+                const isSun         = l.type === 'Sun';
+                const isDirectional = l.type === 'Directional' || isSun;   // a Sun is aimed exactly as a Directional light
                 const isSphere      = l.type === 'Sphere';
                 typeArr[i] = isDirectional ? 1.0 : (isSphere ? 2.0 : 0.0);
                 // EV→linear conversion: 2^ev. Raw mode passes through unchanged.
@@ -457,6 +464,10 @@ export class UniformManager {
                 if ((colArr[i] as any).isColor) {
                     (colArr[i] as THREE.Color).set(l.color);
                 }
+
+                // A Directional light's radius is read as a Sun's size (pbr.ts shadow penumbra): clear
+                // whatever a previous light in this slot left there.
+                if (isDirectional) radArr[i] = 0;
 
                 // Point-light only uniforms — directional lights ignore these in shader
                 if (!isDirectional) {
@@ -507,40 +518,62 @@ export class UniformManager {
                 
                 this.lightDir.copy(this.defaultForward).applyQuaternion(this.lightQuat);
                 
-                // If Fixed (Headlamp), transform direction by Camera Rotation
-                if (l.fixed) {
+                // If Fixed (Headlamp), transform direction by Camera Rotation. A Sun is always
+                // world-anchored (ADR-0144): it is part of the environment.
+                if (l.fixed && !isSun) {
                     this.lightDir.applyQuaternion(cam.quaternion);
                 }
                 
                 // Negate: store "toward light" in uniform so shaders use it directly
                 // without per-consumer negation (NdotL, shadows, volumetrics all need toward-light)
                 (dirArr[i] as THREE.Vector3).copy(this.lightDir).negate().normalize();
+
+                // SUN LIGHTS (ADR-0144). Path tracing has them in the environment (the overlay the
+                // MaterialController bakes from envSuns), so they leave the analytic light list
+                // (intensity 0: ptActiveLight skips them). Direct mode lights each as this
+                // directional light, its angular size in uLightRadius (pbr.ts shadow penumbra); the
+                // FIRST Sun of shape Sun with the Sky on has the real sun's colour and strength at
+                // its height (sunIrradiance), as in the path tracer's bake.
+                if (isSun && intArr[i] > 0) {
+                    const shape = sunShapeOf(l);
+                    const d = (dirArr[i] as THREE.Vector3);
+                    const toEnv = (v: THREE.Vector3): [number, number, number] => { if (worldToEnv) v.applyMatrix3(worldToEnv); return [v.x, v.y, v.z]; };
+                    const dirEnv = toEnv(this.sunScratch.copy(d));
+                    const upWorld = sunUpAxis([d.x, d.y, d.z]);
+                    const upEnv = toEnv(this.sunScratch.set(upWorld[0], upWorld[1], upWorld[2]));
+                    const c = this.sunColor.set(l.color);
+                    const rgb: [number, number, number] = [c.r * intArr[i], c.g * intArr[i], c.b * intArr[i]];
+                    const physical = skyOn && !firstSunSeen && shape.shape === 'Sun';
+                    if (shape.shape === 'Sun' && !firstSunSeen) { firstSunSeen = true; firstSunSlot = i; }
+                    if (shape.shape === 'Moon') moonSlots.push(i);
+                    this.envSuns.push({ dir: dirEnv, up: upEnv, shape: shape.shape, size: shape.size, aspect: shape.aspect, roll: shape.roll, softness: shape.softness, rgb });
+                    if (pathTracing) {
+                        intArr[i] = 0;
+                    } else {
+                        const e = sunIrradiance(rgb, dirEnv, physical, turbidity);
+                        const peak = Math.max(e[0], e[1], e[2]);
+                        intArr[i] = peak;
+                        if (peak > 0) (colArr[i] as THREE.Color).setRGB(e[0] / peak, e[1] / peak, e[2] / peak);
+                        radArr[i] = Math.tan(sunHalfAngle(shape));
+                    }
+                }
+            }
+            // A Moon in Direct mode: the light its lit part sends, as the path tracer's bake shows it
+            // (sunShapes.ts bakeSun): Lambert's phase function of the angle sun-moon-viewer.
+            if (!pathTracing && firstSunSlot >= 0) {
+                const L = dirArr[firstSunSlot] as THREE.Vector3;
+                for (const m of moonSlots) {
+                    const a = Math.acos(Math.max(-1, Math.min(1, -L.dot(dirArr[m] as THREE.Vector3))));
+                    intArr[m] *= (Math.sin(a) + (Math.PI - a) * Math.cos(a)) / Math.PI;
+                }
             }
             // Slots past the list would keep their last values, and the path tracer picks
             // lights by intensity: a deleted light went on lighting PT renders (2026-12-17).
             for (let i = count; i < MAX_LIGHTS; i++) intArr[i] = 0;
 
-            // SUN & SKY in Direct mode (ADR-0142 update): the sun as one more directional light
-            // after the scene's own. Direct mode's sky is baked without the disc
-            // (MaterialController updateSunSky), so the sun is counted once; the path tracer keeps
-            // the disc in its sky and gets no extra light.
-            // Read from the uniforms the materials feature writes (the `materials` argument here
-            // is the MaterialController, not the feature's state).
-            const uv = (k: string, d: number) => { const v = this.uniforms[k]?.value; return typeof v === 'number' ? v : d; };
-            if (uv('uEnvSource', 1) < -0.5 && (lighting.renderMode ?? 0) < 0.5 && count < MAX_LIGHTS) {
-                const sun = this.sunLightFor(uv);
-                const e = sun.irradiance, peak = Math.max(e[0], e[1], e[2]);
-                if (peak > 0) {
-                    typeArr[count] = 1.0;
-                    intArr[count] = peak * Math.max(0, uv('uEnvStrengthSlider', 1));   // Environment Light, as the sky it came from (unscaled: a real light, as in path tracing)
-                    (colArr[count] as THREE.Color).setRGB(e[0] / peak, e[1] / peak, e[2] / peak);
-                    shaArr[count] = 1.0;
-                    // The sky's Rotation: the shader turns a world direction into the sky's frame
-                    // with uEnvRotationMatrix (env.ts); envFrame is the inverse, sky frame to world.
-                    (dirArr[count] as THREE.Vector3).set(sun.dir[0], sun.dir[1], sun.dir[2]).transformDirection(this.envFrame);
-                    this.uniforms[Uniforms.LightCount].value = count + 1;
-                }
-            }
+            // The environment's suns (MaterialController, grep ENV OVERLAY): it rebakes only when
+            // this changes.
+            (materials as { setEnvSuns?: (s: EnvSun[]) => void } | null)?.setEnvSuns?.(this.envSuns);
         }
 
         // --- 3-STAGE ROTATION MATRIX UPDATE (Branchless via mix) ---

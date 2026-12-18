@@ -39,7 +39,7 @@ vec3 applyEnvFog(vec3 env, vec3 dir) {
 // at full intensity even when they sit right next to the reflector.
 vec3 sampleMissEnv(vec3 ro, vec3 rd, float roughness, vec3 throughput) {
     g_missSelfFogCover = 0.0;
-    vec3 raw = sampleMiss(ro, rd, roughness, uEnvStrength);
+    vec3 raw = sampleMiss(ro, rd, roughness, uEnvStrength, 1.0);
     return mix(applyEnvFog(raw, rd), raw, g_missSelfFogCover) * throughput;
 }
 
@@ -51,7 +51,7 @@ vec3 sampleMissEnv(vec3 ro, vec3 rd, float roughness, vec3 throughput) {
 // (callers replicate applyEnvFog's uFogIntensity/uFogFar gate).
 vec3 sampleMissEnvPre(vec3 ro, vec3 rd, float roughness, vec3 throughput, vec3 fogRad, float fogW) {
     g_missSelfFogCover = 0.0;
-    vec3 raw = sampleMiss(ro, rd, roughness, uEnvStrength);
+    vec3 raw = sampleMiss(ro, rd, roughness, uEnvStrength, 1.0);
     vec3 fogged = mix(raw, fogRad, fogW);
     return mix(fogged, raw, g_missSelfFogCover) * throughput;
 }

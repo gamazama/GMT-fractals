@@ -385,7 +385,9 @@ vec3 sampleProceduralEnv(vec2 seed, out float pdf) {
 // mixture; texture env under PT_ENV_MIS_IS → luminance CDF; otherwise uniform
 // sphere (Marsaglia 1972, pdf = 1/(4π)). Same call sites, runtime-selected.
 vec3 sampleEnvDirection(vec2 seed, out float pdf) {
-    if (uEnvSource < 0.5 && uUseEnvMap < 0.5) return sampleProceduralEnv(seed, pdf);
+    // The procedural sky's own sampler only when it is the whole environment: with the overlay
+    // on (Sky or Sun lights, ADR-0144) the importance map holds the composite, procedural ground included.
+    if (uEnvSource < 0.5 && uUseEnvMap < 0.5 && uEnvOverlayOn < 0.5) return sampleProceduralEnv(seed, pdf);
 #ifdef PT_ENV_MIS_IS
     return sampleEnvImportance(seed, pdf);
 #else
@@ -401,7 +403,7 @@ vec3 sampleEnvDirection(vec2 seed, out float pdf) {
 // the world-space direction the bounce ray escaped along. Must mirror
 // sampleEnvDirection's density branch-for-branch or MIS goes biased.
 float pdfEnvSample(vec3 dir) {
-    if (uEnvSource < 0.5 && uUseEnvMap < 0.5) return pdfProceduralEnv(dir);
+    if (uEnvSource < 0.5 && uUseEnvMap < 0.5 && uEnvOverlayOn < 0.5) return pdfProceduralEnv(dir);
 #ifdef PT_ENV_MIS_IS
     return pdfEnvImportance(dir);
 #else
@@ -622,7 +624,9 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
             float skyBlur = (bounce == 0) ? min(0.85, pow(uDOFStrength, 0.25) * 0.9) : 0.0;
             // skyIntensity scales the sky only (inside sampleMiss) — light-sphere
             // overlays keep their physical brightness regardless of env strength.
-            vec3 env = sampleMiss(currentRo, currentRd, skyBlur, skyIntensity);
+            // Sun lights live in the environment (ADR-0144): a bounce sees them at full
+            // strength, whatever Environment Light is; a camera ray at Sky Visibility.
+            vec3 env = sampleMiss(currentRo, currentRd, skyBlur, skyIntensity, (bounce == 0) ? uEnvBackgroundStrength : 1.0);
             if (bounce == 0 && uFogFar < 1000.0) {
                 float fogFactor = smoothstep(uFogNear, uFogFar, uFogFar * 0.95);
                 env = mix(env, fogRadiance(currentRd), fogFactor * 0.5);
@@ -898,7 +902,9 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
         // mirror surfaces get a full BSDF * Le * NdotL / pdf_env contribution
         // per bounce, not the diffuse-only Lambertian we had before MIS.
         #ifdef PT_ENV_MIS
-        if (uEnvStrength > 0.001) {
+        // Sun lights are in the environment (ADR-0144), so it lights the scene with Environment
+        // Light at 0 too.
+        if (uEnvStrength > 0.001 || uEnvSunsOn > 0.5) {
             vec2 envSeed = qmc2(qmcDim + 3);
             float pdf_env_nee;
             vec3 envDir = sampleEnvDirection(envSeed, pdf_env_nee);
@@ -941,7 +947,7 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
                     // cell and, under the sRGB / inverse-ACES sky profiles, darkened
                     // the light — the profile is not linear. The CDF cells now hold
                     // area averages, so the sharp Le cannot outrun the pdf.)
-                    vec3 envColor = GetEnvMap(envDir, 0.0) * uEnvStrength;
+                    vec3 envColor = envLight(envDir, 0.0, uEnvStrength, 1.0);
                     vec3 brdf_eval = kD_env * albedo * uDiffuse / PI + spec_env;
 
                     // MIS power-heuristic: pdf_env vs pdf_bsdf at envDir.
