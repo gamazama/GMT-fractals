@@ -105,7 +105,18 @@ no migrations; `materials.envRotation` has shipped and needs one.
   the owner's addition: turning the Sky on sets Sky Visibility and Env. Light to 1 where 0
   (skyTurnOn.ts), and "Environment Light" reads "Env. Light". E2 (owner's calls; 18a561fa .. e5899da0):
   night reads at 0 EV (navy, ~190 stars at Stars 1); the Ground gets a Lit switch (colour = albedo x
-  E/pi). Open for the owner: Lit is physical, so a picked grey reads ~1/3 as bright at midday.
+  E/pi). Lit stays physical (owner, 2026-12-18: "it feels right").
+- F. The environment controls overhaul (owner's design, 2026-12-18), building:
+  - **Strength** (default 1) lights the scene and is what you see; **Visible** (default 1) is a
+    multiplier of it for the backdrop (Strength x Visible). His rule: at Strength 0, Visible stays
+    independent (backdrop = Visible), so a background that does not light the fractal survives.
+    Both first in the Environment popup. Off = a black Solid ground.
+  - Old files: migration v11, exact in all three cases (E>0: S=E, V=B/E; E=0,B>0: S=0, V=B;
+    both 0: black Solid, S=1, V=1); built-in data rewritten to the new keys. A user-loaded old
+    scene shows a subtle notice linking to a frozen GMT 0.9.8 (LEGACY_APP_URL); publishing that
+    deployment (a branch push) still needs his word.
+  - Supersedes ADR-0098's independent Sky Visibility: a new ADR when it lands.
+  - The popups are flush (0 px) like the dock (84bd9823).
 - Later: **fold Directional into Sun** as Shape "None" (invisible, sizeless, may follow the
   camera), old scenes loading as that, once a Sun has volumetric scatter and the Cast Shadows
   switch in path tracing. Until then Directional stays: it follows the camera, moves for free
