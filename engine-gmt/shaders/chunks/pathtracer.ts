@@ -1,6 +1,6 @@
 
 import { getVNDFSamplerGLSL } from './vndf';
-import { MAX_SHADOW_STEPS } from './lighting/shadows';
+import { MAX_SHADOW_STEPS, hardMarchStepGLSL } from './lighting/shadows';
 
 export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochasticShadows: boolean = true) => {
 
@@ -587,12 +587,10 @@ const NEERay NEE_NO_RAY = NEERay(vec3(0.0), vec3(0.0, 1.0, 0.0), 0.0, 0, 0.0, fa
 // finish a (measured 2026-12-18: PT ms/spp -12% at the boot scene, same pixels).
 // @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
 //
-// Each ray's march is exactly GetHardShadow's (shadows.ts), the light rays' march until
-// 2026-12-18: the MB3D-faithful dynamics (overstep clamp + RSFmul damper + msDEsub,
-// ADR-0092), so NEE rays converge on the surfaces the primary trace does (no light leaks
-// through thin geometry on over-estimating DEs), and the hit threshold in footprint
-// units with view-depth cone growth (ADR-0093). A ray is visible when it clears maxDist,
-// or when its step budget runs out. Cheaper than routing NEE through tracePTBounce /
+// Each ray's step is GetHardShadow's, the light rays' march until 2026-12-18: both emit
+// hardMarchStepGLSL (shadows.ts), the MB3D-faithful dynamics (ADR-0092) and the
+// footprint hit threshold (ADR-0093), so NEE rays converge on the surfaces the primary
+// trace does. A ray is visible when it clears maxDist, or when its step budget runs out. Cheaper than routing NEE through tracePTBounce /
 // traceSceneLean, which also compute the color, trap, glow and volumetric data NEE then
 // discards. The env-NEE ray is marched whether or not the shadow feature is compiled:
 // GetHardShadow is stubbed to 1.0 then, which would leak the environment straight
@@ -615,26 +613,8 @@ void neeVisibility(NEERay a, NEERay b, float surfEps, out bool visA, out bool vi
         bool done = i >= min(r.limit, ${MAX_SHADOW_STEPS});   // the step budget: visible
         bool vis = true;
         if (!done) {
-            float h = DE_Dist(r.ro + r.rd * t);
-            if (primed) {
-                h = min(h, rLastDE + rLastStep);
-                if (rLastDE > h + 1.0e-30) {
-                    float rT = rLastStep / (rLastDE - h);
-                    rSF = (rT < 1.0) ? max(0.5, rT) : 1.0;
-                } else { rSF = 1.0; }
-            }
-            rLastDE = h;
-            float eps = max(0.1 * surfEps, surfEps + r.epsRate * t);
-            if (h < eps) {                               // hit geometry → occluded
-                done = true;
-                vis = false;
-            } else {
-                float stepW = max(eps * 0.5, (h - uMb3dDEsub * eps) * fudge * rSF);
-                rLastStep = stepW;
-                primed = true;
-                t += stepW;
-                done = t > r.maxDist;                    // cleared it
-            }
+            // Occluded on a hit; visible once it clears maxDist.
+${hardMarchStepGLSL('r.ro + r.rd * t', 'r.epsRate', 'done = true; vis = false;', 'done = t > r.maxDist;')}
             i++;
         }
         if (done) {

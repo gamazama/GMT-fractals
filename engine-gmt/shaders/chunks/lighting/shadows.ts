@@ -9,11 +9,42 @@
 // so bundling them is ~free. The dedicated binary "Hard" march is no longer a
 // Direct path (Direct always uses this soft march; hardness = uShadowSoftness/k);
 // GetHardShadow remains the binary visibility march (volumetric scatter's light
-// shadows); the path tracer's NEE marches with its exact math in neeVisibility
-// (pathtracer.ts), two rays in one loop.
+// shadows); the path tracer's NEE marches with the same step (hardMarchStepGLSL)
+// in neeVisibility (pathtracer.ts), two rays in one loop.
 /** The shadow marches' constant loop bound (the run-time limit is uShadowSteps). The path
  *  tracer's NEE visibility march (pathtracer.ts neeVisibility) shares it. */
 export const MAX_SHADOW_STEPS = 512;
+
+/**
+ * One step of the binary-visibility march. GetHardShadow (below) and the path tracer's NEE march
+ * (pathtracer.ts neeVisibility) both emit this text, so they stay one march. The MB3D-faithful
+ * dynamics (overstep clamp + RSFmul damper + msDEsub, ADR-0092), so a visibility ray converges on
+ * the surfaces the primary trace does and does not tunnel through thin geometry; the hit threshold
+ * in footprint units with view-depth cone growth (ADR-0093).
+ * The caller declares t, fudge (uFudgeFactor), surfEps and the march state (rLastDE, rLastStep,
+ * rSF, primed: 0, 0, 1, false at the ray's start). `pos` is the ray's point at t, `epsRate` its
+ * cone growth; `onHit` runs when the ray is occluded, `onStep` after t has advanced.
+ */
+export const hardMarchStepGLSL = (pos: string, epsRate: string, onHit: string, onStep: string): string => `
+            float h = DE_Dist(${pos});
+            if (primed) {
+                h = min(h, rLastDE + rLastStep);
+                if (rLastDE > h + 1.0e-30) {
+                    float rT = rLastStep / (rLastDE - h);
+                    rSF = (rT < 1.0) ? max(0.5, rT) : 1.0;
+                } else { rSF = 1.0; }
+            }
+            rLastDE = h;
+            float eps = max(0.1 * surfEps, surfEps + ${epsRate} * t);
+            if (h < eps) {
+                ${onHit}
+            } else {
+                float stepW = max(eps * 0.5, (h - uMb3dDEsub * eps) * fudge * rSF);
+                rLastStep = stepW;
+                primed = true;
+                t += stepW;
+                ${onStep}
+            }`;
 
 export const getShadowsGLSL = (enabled: boolean) => {
 
@@ -143,8 +174,7 @@ float GetHardShadow(vec3 ro, vec3 rd, float lightDist, float surfEps, float epsR
     float fudge = uFudgeFactor;
     int limit = uShadowSteps;
 
-    // MB3D-faithful march state (clamp + damper — same dynamics as the primary
-    // trace; the PT binary-visibility ray must not tunnel through thin surfaces).
+    // The march state (hardMarchStepGLSL: the step, shared with the path tracer's NEE march).
     float rLastDE = 0.0;
     float rLastStep = 0.0;
     float rSF = 1.0;
@@ -152,29 +182,7 @@ float GetHardShadow(vec3 ro, vec3 rd, float lightDist, float surfEps, float epsR
 
     for(int i = 0; i < ${MAX_SHADOW_STEPS}; i++) {
         if (i >= limit) break;
-
-        float h = DE_Dist(ro + rd * t);
-
-        if (primed) {
-            h = min(h, rLastDE + rLastStep);
-            if (rLastDE > h + 1.0e-30) {
-                float rT = rLastStep / (rLastDE - h);
-                rSF = (rT < 1.0) ? max(0.5, rT) : 1.0;
-            } else { rSF = 1.0; }
-        }
-        rLastDE = h;
-
-        // View-depth cone threshold (see GetSoftShadow header).
-        float eps = max(0.1 * surfEps, surfEps + epsRate * t);
-
-        if(h < eps) return 0.0;
-
-        float stepW = max(eps * 0.5, (h - uMb3dDEsub * eps) * fudge * rSF);
-        rLastStep = stepW;
-        primed = true;
-        t += stepW;
-
-        if(t > lightDist) return 1.0;
+${hardMarchStepGLSL('ro + rd * t', 'epsRate', 'return 0.0;', 'if (t > lightDist) return 1.0;')}
     }
 
     return 1.0;
