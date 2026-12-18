@@ -48,6 +48,7 @@ Every GMT release, newest first.
 
 ## Unreleased
 
+- **Path tracing is ready sooner.** Switching to path tracing, or changing a setting that rebuilds it, now takes about 9 seconds less to get ready on our test machine (the default scene: 17 s down to 8 s). The picture is the same.
 - **A sharper sky and a real Moon.** The background is now drawn in full detail for every pixel: crisp clouds and stars, and Sun lights with clean edges in both render modes. A Sun near the horizon flattens as a setting sun does, and a Moon shows its face, lit by your Sun or by a **Phase** you set yourself. Changing the sky no longer makes the picture stutter, and path tracing catches up with it within a moment.
 - **Direct lights with the whole environment.** Direct mode lit the fractal with a third of the environment's light; it now uses all of it, as path tracing does, so the Ground and the Sky light a scene alike in both modes. Your saved scenes and links keep the environment's brightness they were made with, in the mode they were made in: one made in Direct opens with Strength lowered to what it showed and Visible raised to keep its background, and so do the built-in presets.
 - **Ambient occlusion shades the sky's light only.** In Direct mode, AO darkens the light that comes from the environment and its reflection, as a crevice sees less of the sky; your lights, Self-Illumination and Rim Light are no longer darkened by it. Scenes with strong AO come out brighter where lights reach into crevices.

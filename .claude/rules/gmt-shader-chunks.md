@@ -54,6 +54,11 @@ integrand as the final image — no cheaper motion path in `ray.ts`, `trace.ts` 
   `engine-gmt/shaders/ggxAlbedoTable.ts` (multiple-scattering compensation) is measured from
   that sampler — regenerate it with `python -I debug/pt-lab/ggx-albedo.py` if it changes.
   `test:pt-furnace`'s metal and dielectric rows see either going wrong.
+- **A loop counted with `uOpaqueZero` stays a loop.** In the path tracer, repeated calls
+  go through one call site in a loop fxc cannot unroll (Layer 3 taps, `GetNormal`, a
+  bounce's `qmc2`), exclusive calls join at one call (`envLight`), and NEE's two marches
+  share one loop (`neeVisibility`). Writing them back out as straight calls, or the
+  uniform as 0, costs seconds of cold compile. `chunks/opaque_loop.ts`, ADR-0149.
 - **These are strings, so a typo is a runtime compile error, not a type error.**
   `typecheck` cannot see inside them.
 

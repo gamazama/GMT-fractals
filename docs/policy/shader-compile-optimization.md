@@ -7,6 +7,13 @@ backlog. Execution sessions update the backlog status and append measured
 results. **No shader code was changed in session 1** — this doc exists to make
 the execution sessions efficient.
 
+> **Session 6 (2026-12-18) corrected the cost model for the path tracer:** inside
+> its bounce loop straight-line code is NOT a fxc no-op, and fxc does not unroll
+> these loops (a `[loop]` attribute changes nothing). The lever it found, one call
+> site in an opaque loop, took the boot scene's cold PT compile from 14.8 to 7.2 s
+> (§8 L9). Notes marked *Corrected 2026-12-18* say what it superseded below; the
+> June text is left as it was.
+
 This is the single authoritative compile-time doc. It folds in: the session-1
 diagnostics + numbers, `profiles.ts` (`estCompileMs`/`estimateCompileTime`),
 `CompileScheduler.ts`, ADRs 0040/0043/0044/0050/0055, the recent PT ADRs
@@ -49,6 +56,13 @@ measurement (§5.3). "Make the shader compile faster" means **algorithmic +
 structural** change (less emitted code, cheaper-to-translate constructs), not
 hand-hoisting expressions ANGLE/fxc already optimizes (§4.3).
 
+> **Corrected 2026-12-18 (Session 6):** true where code sits outside loops (most of
+> Direct); false inside the path tracer's bounce loop. There a block costs fxc about
+> 2.5x what it costs outside the loop, and 5-14x what the same block costs in Direct
+> (Layer 3 noise 5.5 s vs 0.4 s, env sampling 5.3 s vs 1.0 s; QMC 3.0 s), and 87 % of
+> the PT shader's inlined code sits in loops. The unit of cost there is any inline in
+> the loop, and the structural lever is fewer inlines of one body: §8 L9.
+
 ---
 
 ## 1. The compile pipeline model
@@ -87,6 +101,15 @@ render and has no isolated unfold phase.
 > `gpu=` (compileAsync), not deferred to first draw. **Practical consequence:**
 > `gpu=` is the honest, complete cold-compile cost — optimize against it; don't
 > chase first-draw.
+
+> **Corrected 2026-12-18 (Session 6):** on the owner's machine `gpu=` runs above the
+> bare compile of the same source: the boot scene's PT `gpu=` read 16.9 s against a
+> bare cold compile of 15.0 s (shader-bench, a fresh headed Chrome per compile), and
+> 7.7-8.0 s against 7.2 s after Session 6 — about 8-12 %, scaling with the compile, not
+> a fixed cost. Pausing the render loop does not change it, nothing else compiles in
+> the window, and three's 10 ms readiness polling and its source wrapping (+0.08 s)
+> do not explain it; the rest is unattributed. Attribute with the bare paired compile
+> (§5.2.1), confirm with `gpu=`.
 
 ### 1.2 The two-stage strategy (ADR-0040)
 
@@ -539,6 +562,16 @@ violates one is out.
    hoists/conditional-wraps/constant-lowering are **no-ops**. Only *algorithmic*
    changes (early-outs, function swaps, IR shrinkage) and *removing emitted code*
    move the needle. ~4 of ~18 audited items were real wins.
+
+   > **Corrected 2026-12-18 (Session 6):** two parts of item 3 are wrong. (a) ANGLE
+   > emits `[loop]` (HLSL `LOOP`) only on a loop whose call graph has a gradient op;
+   > in the PT shader no loop has one since 38555856 (the GPU sky bake), and before
+   > that only the bounce loop did. fxc does not unroll these loops either way (the
+   > DXBC keeps every `loop`), and adding `[loop]` measured +0.10 ± 0.02 s (bounce
+   > loop) and -0.28 ± 0.32 s (every loop): not a lever. (b) Hoists and CSE are fxc's
+   > job outside loops; inside the PT bounce loop the number of inlines of a body is
+   > the cost, and routing repeated calls through one call site is the biggest
+   > structural win found (§8 L9).
 4. **Benchmark on the real GPU (`--gpu`/headed Chrome + `--use-angle=d3d11`),
    not headless SwiftShader.** (`feedback_gpu_over_cpu_render_tests`.) CPU adds
    hours; relative metrics are identical but absolute compile timing is
@@ -744,6 +777,13 @@ the field confirms the §0 insight: **the cache is the lever.**
   with the only confirmed wins being IR shrinkage / dead-code removal, not
   hand-hoisting.
 
+> **Corrected 2026-12-18 (Session 6):** "our define-bounded loops are already
+> `[loop]`-emitted" is wrong as stated (§4.3's note): ANGLE emits `[loop]` only where a
+> gradient op forces it, and fxc does not unroll the PT loops anyway, so the unroll
+> literature above does not apply to them. The register-allocation half does: fxc's
+> cost for code inside the PT bounce loop grows with what is inlined there
+> (`dcl_temps 149` at the 2026-12-18 HEAD), which is what §8 L9 cuts.
+
 ### 7.4 Net research conclusion
 
 Two independent literature threads, with two different implications:
@@ -780,6 +820,9 @@ These take the measured hogs (§2.3) and rewrite the GLSL so fxc translates it
 faster — **feature set unchanged**. The win class is **algorithmic + structural
 only** (§4.3): cheaper-to-translate constructs, less work for fxc — never hand-
 hoisting expressions ANGLE/fxc already optimizes.
+
+> **Corrected 2026-12-18 (Session 6):** inside the PT bounce loop, the count of
+> inlines is the structure that matters most: L9.
 
 - 🟡 **L5 — Rewrite the biggest PT chunks to compile faster, hog-first.** Ordered
   by measured marginal cost: **Env MIS+IS (+2579ms)** → **Area lights (+2027ms)**
@@ -1064,6 +1107,69 @@ hoisting expressions ANGLE/fxc already optimizes.
   out-of-scope §8-Appendix levers (default/load-order changes). **L4/L5 closed
   for structural wins.** **Payoff: none remaining at this level.**
 
+  > **Superseded 2026-12-18 (Session 6):** the shader was not compile-tight. The
+  > bounce loop's repeated inlines were the cost, and L9 took 7.6 s off the boot
+  > scene's 14.8 s; the "every loop is already `[loop]`" reading above was wrong
+  > too (§4.3's note). The two June A/Bs stand as measurements: rebounding a loop
+  > on a runtime count changes nothing, because fxc never unrolled it.
+
+- ✅ **L9 — One call site in an opaque loop (Session 6, 2026-12-18; ADR-0149).**
+  **The cost model, corrected** (investigation in `debug/scratch/pt-compile/report.md`):
+  fxc inlines every call and does not unroll the PT loops, but code inside the
+  bounce loop costs it about 2.5x the same code outside (the loop's bound 8 -> 1,
+  same body: 15.3 -> 6.3 s), and 87 % of the PT shader's inlined code sits in loops
+  (76 % in the bounce loop; Direct has 82 % at loop depth 0). So the unit of cost is
+  one inline inside the bounce loop: a function called four times there is compiled
+  four times. The June "~2 s per `map()` inline" was this cost for `map()`.
+  **The lever:** route the repeated calls through ONE call site, inside a loop whose
+  trip count fxc cannot fold (`k < 4 + uOpaqueZero`; `uOpaqueZero` is an int uniform
+  that is always 0, declared by path-tracing programs only). Calls on exclusive paths
+  join at one call; a value read on two branches is read once. Each call keeps its
+  arguments and order, so the output is unchanged. `chunks/opaque_loop.ts` explains
+  it once and lists the sites; each site `@see`s ADR-0149.
+  **Measured** (boot scene, paired cold compile of the emitted frag, a fresh headed
+  Chrome per compile, d3d11, no shader disk cache, interleaved, n = 4-5, mean ± SEM;
+  each run's control within ±0.11 s; output: 16 accumulated frames vs the commit
+  before):
+
+  | rewrite (commit) | saving | output |
+  |---|---|---|
+  | Layer 3 value + 3 bump taps -> one `getLayer3Noise` (29ee630b) | -3.75 ± 0.06 s | identical; Layer 3 on, 1 bounce: 4 channels <= 3/255 (turbulence's float rounding) |
+  | a bounce's QMC samples -> one `qmc2` (4dfcb6f3) | -1.34 ± 0.02 s | identical (each decision keeps its dimension) |
+  | a miss ray's `fogRadiance` read once (63cdfb80) | -0.99 ± 0.02 s | identical, light spheres in fog too |
+  | `GetNormal`'s 4 taps -> one `DE_Dist` (f1861582) | -0.44 ± 0.00 s | identical |
+  | one `envLight` per bounce: miss ray or env-NEE (bd98539b) | -0.79 ± 0.01 s | identical, visible backdrop + DoF too |
+  | NEE's two visibility marches in one loop (32233e72) | -0.25 ± 0.02 s | identical; PT_NEE_ALL_LIGHTS + sphere lights: 1 channel 1/255 |
+  | **all six** | **14.83 -> 7.20 s, -7.63 ± 0.04 s (-51 %)** | |
+
+  The app's own PT `gpu=`: 16.9 s (one sample) -> 7.7 / 8.0 s. Direct: 2.77 -> 2.77 s
+  (0.00 ± 0.01, n = 5): every rewrite is path-tracing code or under
+  `#ifdef RENDER_MODE_PATHTRACING`, so Direct's program is the same after the
+  preprocessor; Direct `gpu=` 2.90 -> 2.89-2.93 s. PT ms/draw (1280x720, boot scene):
+  unchanged through the first five (8.26 vs 8.26, n = 10), then -12 % from the shared
+  NEE march (8.25 -> 7.24, n = 8): a lane done with the shadow ray starts the env ray
+  instead of idling while its neighbours finish. **PT Lab** (full run on 32233e72,
+  then 2 rounds interleaved against f9866e07 on its own Vite): the lab's cold PT
+  compile 18.9 / 19.3 -> 8.3 / 8.6 s (history row 23.3 -> 8.4 s), Direct 2.9 s on both;
+  accuracy vs Mitsuba within its noise (chrome-ball, the noisiest, reads -0.9 to
+  +1.6 % here and +0.8 / +1.5 % on the baseline; every other scene within 0.07 % of the
+  last row); hero means identical; hero ms/spp unchanged within about 1 % (bonetower
+  15.7 / 15.9 -> 16.0 / 16.0, metallonian 16.0 / 16.3 -> 16.2 / 16.4): the shared march
+  pays where a light's shadow ray and the env-NEE ray both march, as at the boot scene.
+  **Measured and dropped:** NEE's rays as iterations of one loop with their set-up and
+  contribution inside it (+0.61 ± 0.02 s: code moved to loop depth 2 costs more than
+  the march it saves); a 2-trip opaque loop around a one-ray march (-0.07 s: the march
+  at depth 3); skipping a bounce's unread QMC samples at run time (+0.21 ± 0.02 s of
+  compile for no measurable ms/spp).
+  **Next options (not built; estimates from the investigation's ablations):** fog
+  radiance from a small baked map, `fogRadiance` becoming one lookup (the rest of
+  fog's 3.1 s, est. -1.5 to -1.9 s in PT and some in Direct; risk: the bake's
+  resolution, small since fog is a maximally blurred env read); the camera ray traced
+  inside the bounce loop, dropping `traceScene`'s `map()` (est. up to -1.5 s; medium
+  risk: glow / volumetric accumulation on the camera ray, shared with Direct's
+  `renderPixel`). Outside §0: multi-pass PT with no bounce loop (the loop alone is
+  -9 s of the June-model cost) and compiling PT in the background during Direct.
+
 ### Tier B — measurement + hygiene (enables Tier A)
 
 - ✅ **L7 — Instrument the first-draw/"unfold" phase.** *(Done 2026-06-19.)*
@@ -1149,6 +1255,10 @@ hoisting expressions ANGLE/fxc already optimizes.
    after session 5 — nothing shipped; the §2.3 marginals stand. Note the session-5
    machine baselined ~1.8× faster, so its absolute marginals aren't comparable to
    §2.3's — only its within-run deltas are.)*
+6. ✅ **Session 6 (2026-12-18):** corrected the cost model (inside the PT bounce loop
+   the unit of cost is an inline; fxc does not unroll; `[loop]` is not a lever) and
+   shipped L9, one call site in an opaque loop, in six commits: boot scene cold PT
+   compile 14.83 -> 7.20 s (-51 %), Direct unchanged, PT -12 % ms/spp. ADR-0149.
 
 ### Appendix — out of scope (do NOT pursue under the current scope decision §0)
 
