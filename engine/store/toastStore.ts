@@ -17,10 +17,17 @@ import { nanoid } from 'nanoid';
 
 export type ToastTone = 'success' | 'warning' | 'error' | 'info';
 
+/** A link at the end of a toast, opened in a new tab (the toast stays dismissible). */
+export interface ToastLink {
+    label: string;
+    href: string;
+}
+
 export interface AppToast {
     id: string;
     message: string;
     tone: ToastTone;
+    link?: ToastLink;
 }
 
 interface ToastState {
@@ -43,13 +50,15 @@ export const TOAST_DEFAULT_MS = 2600;
 /**
  * Fire a transient toast from anywhere — React-free. Auto-dismisses
  * after `durationMs` (the user can also click it to dismiss early).
+ * `link` ends the message with a link that opens in a new tab.
  */
 export function showToast(
     message: string,
     tone: ToastTone = 'success',
     durationMs: number = TOAST_DEFAULT_MS,
+    link?: ToastLink,
 ): void {
     const id = nanoid();
-    useToastStore.getState()._push({ id, message, tone });
+    useToastStore.getState()._push({ id, message, tone, ...(link ? { link } : {}) });
     setTimeout(() => useToastStore.getState().dismiss(id), durationMs);
 }

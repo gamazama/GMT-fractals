@@ -24,6 +24,10 @@
  * every export with a toast and the shell-tier host drew them UNDER it —
  * an export finished or failed without a word (EW-01).
  *
+ * A toast with a `link` is a row of two controls, not one button (a link
+ * inside a button is invalid HTML): the message dismisses as any toast does,
+ * the link opens its page in a new tab and dismisses too.
+ *
  * The container is as wide as its widest toast, up to 90 vw
  * (`w-max max-w-[90vw]`). Centred with `left-1/2`, a shrink-to-fit box
  * only had the half of the viewport right of centre to fill, so a toast
@@ -59,22 +63,35 @@ export const ToastHost: React.FC<{ tier?: Extract<Tier, 'shellToast' | 'toast'> 
         >
             {toasts.map((t) => {
                 const c = TONE[t.tone];
-                return (
-                    <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => dismiss(t.id)}
-                        title="Dismiss"
-                        // ENTERS, so a toast at the bottom edge is noticed rather than just being
-                        // there (owner, 2026-09-24, 8c): index.css's `fade-in-up`, at 150 ms
-                        // rather than its 300 (the inline duration wins over the class's
-                        // shorthand). No exit: a dismissed toast simply goes.
-                        className={`pointer-events-auto flex items-center gap-2 px-3.5 py-2 bg-surface-sunken/95 border ${c.border} rounded-lg shadow-xl backdrop-blur-md max-w-[90vw] animate-fade-in-up`}
-                        style={{ animationDuration: '150ms' }}
-                    >
+                // ENTERS, so a toast at the bottom edge is noticed rather than just being
+                // there (owner, 2026-09-24, 8c): index.css's `fade-in-up`, at 150 ms
+                // rather than its 300 (the inline duration wins over the class's
+                // shorthand). No exit: a dismissed toast simply goes.
+                const pill = `pointer-events-auto flex items-center gap-2 px-3.5 py-2 bg-surface-sunken/95 border ${c.border} rounded-lg shadow-xl backdrop-blur-md max-w-[90vw] animate-fade-in-up`;
+                const body = (
+                    <>
                         <span className={`w-1.5 h-1.5 rounded-full ${c.dot} shrink-0`} />
                         <span className={`text-[11px] font-semibold ${c.text} whitespace-pre-wrap text-left`}>{t.message}</span>
-                    </button>
+                    </>
+                );
+                if (!t.link) {
+                    return (
+                        <button key={t.id} type="button" onClick={() => dismiss(t.id)} title="Dismiss"
+                            className={pill} style={{ animationDuration: '150ms' }}>
+                            {body}
+                        </button>
+                    );
+                }
+                return (
+                    <div key={t.id} role="status" className={pill} style={{ animationDuration: '150ms' }}>
+                        <button type="button" onClick={() => dismiss(t.id)} title="Dismiss" className="flex items-center gap-2">
+                            {body}
+                        </button>
+                        <a href={t.link.href} target="_blank" rel="noopener noreferrer" onClick={() => dismiss(t.id)}
+                            className="text-[11px] font-semibold text-accent-300 hover:text-accent-200 underline underline-offset-2 whitespace-nowrap">
+                            {t.link.label}
+                        </a>
+                    </div>
                 );
             })}
         </Layer>

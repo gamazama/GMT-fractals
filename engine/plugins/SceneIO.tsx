@@ -34,6 +34,7 @@ import { topbar } from './TopBar';
 import { menu } from './Menu';
 import { shortcuts } from './Shortcuts';
 import { showToast } from '../store/toastStore';
+import { migrateUserScene } from '../migrations';
 import { useAutosaveSettings } from '../store/autosaveStore';
 import { claimSceneFiles } from './SceneFileClaims';
 
@@ -492,7 +493,7 @@ const LoadSceneMenuItem: React.FC<{ close: () => void }> = ({ close }) => {
         // app's parseScene has just registered the formula def + emitted
         // REGISTER_FORMULA; loadScene's CONFIG_DONE flushes the compile
         // so the worker picks up the new shader.
-        loadScene({ preset });
+        loadScene({ preset: migrateUserScene(preset, { kind: 'file' }) });
     };
 
     return (

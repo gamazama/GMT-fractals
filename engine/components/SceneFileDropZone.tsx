@@ -32,6 +32,7 @@ import { useEngineStore } from '../../store/engineStore';
 import { loadSceneFile } from '../plugins/SceneIO';
 import { claimSceneFiles, sceneFileClaimHints } from '../plugins/SceneFileClaims';
 import { showToast } from '../store/toastStore';
+import { migrateUserScene } from '../migrations';
 import { DropScrim } from '../../components/ui/DropScrim';
 
 const SCENE_EXT = /\.(png|gmf|json)$/i;
@@ -94,8 +95,8 @@ export const SceneFileDropZone: React.FC = () => {
                     showToast(`Couldn't read a scene from "${file.name}"`, 'error', 3500);
                     return;
                 }
-                useEngineStore.getState().loadScene({ preset });
                 showToast(`Loaded "${file.name}"`, 'success');
+                useEngineStore.getState().loadScene({ preset: migrateUserScene(preset, { kind: 'file' }) });
             } catch (err) {
                 console.error('[SceneFileDropZone] load failed', err);
                 showToast(`Failed to load "${file.name}" — see console`, 'error', 3500);
