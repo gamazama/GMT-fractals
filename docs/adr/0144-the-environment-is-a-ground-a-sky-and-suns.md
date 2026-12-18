@@ -1,5 +1,10 @@
 # ADR-0144: The environment is a ground, a sky and suns that are lights
 
+> **Update 2026-12-18 (partly superseded by ADR-0145):** the rule that the first Sun of shape Sun
+> alone lights the atmosphere is replaced: with the Sky on, every Sun light lights it, whatever its
+> Shape (grep `skySuns`). ADR-0145 also adds Horizon, Clouds, the Sky toggle adding a Sun when
+> there is none, and the synchronous frame's own bake. The rest of this ADR stands.
+
 > **Update 2026-12-18 (Stage C, where the controls are; decision unchanged):** the Ground and the Sky
 > moved out of the Scene tab into a square Environment slot, first in the light bar (owner's call;
 > engine-gmt/topbar/EnvironmentSlot.tsx). Its popup opens on click, not hover, because it holds a

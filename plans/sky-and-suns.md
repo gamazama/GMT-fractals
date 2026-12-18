@@ -87,7 +87,9 @@ no migrations; `materials.envRotation` has shipped and needs one.
   default). On a phone (landscape) the bar's gap drops to gap-4 to fit, and the controls now touch.
 - D. Clouds, plus a Horizon control under Sky (the owner's idea, 2026-12-18: the line where the sky
   meets the ground, -30..+30 deg, level; the sky's horizon band, the sun's setting and the clouds
-  follow it; the Ground does not move). Building.
+  follow it; the Ground does not move). DONE (fbfdaa5e .. f1ffe0f1); D2 below DONE
+  (3e634219 .. ff05242b) with the export fix (an exported frame bakes its own sky, full size).
+  ADR-0145.
 - D2. The owner's calls, 2026-12-18 (my recommendations, agreed):
   - **Every Sun light lights the sky, whatever its shape**: the Sky toggle is the outdoors/studio
     switch. With the Sky on, each Sun scatters in the atmosphere (the sky is the sum, which is
