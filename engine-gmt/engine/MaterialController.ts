@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { ShaderConfig, ShaderFactory } from './ShaderFactory';
 import { createUniforms } from './UniformSchema';
 import { createGGXAlbedoTexture } from '../shaders/ggxAlbedoTable';
-import { bakeSky, sunIrradiance } from '../features/sunsky/sunSky';
+import { bakeSky, cloudSunlight, sunIrradiance } from '../features/sunsky/sunSky';
 import { bakeSun, skySuns, type EnvSun } from '../features/sunsky/sunShapes';
 import { bakeClouds, cloudParamsFrom, cloudTransmittance } from '../features/sunsky/clouds';
 import { groundPixels, groundFromImage, groundAlbedo, averageRGB, composeEnvironment, asEnvImageSource, inverseACES, type GroundSpec } from '../features/sunsky/environment';
@@ -564,7 +564,7 @@ export class MaterialController {
         if (!skyOn) clouds.cover = 0;                      // clouds are in the Sky
         const envStrength = this.num('uEnvStrengthSlider', 1);
         const ground = this.groundSpec();
-        const base = JSON.stringify([pt, skyOn, skyOn ? turbidity : 0, ground.key, lit.map((s) => [s.dir, s.rgb]),
+        const base = JSON.stringify([pt, skyOn, skyOn ? turbidity : 0, ground.key, lit.map((s) => [s.dir, s.rgb, s.shape]),
             pt ? this.envSunsKey : '', pt ? envStrength : 0, horizon, clouds.cover > 0 ? clouds : null]);
         if (!(this.overlayOn && this.envKey === base) && !full) this.settleEnv();
         const key = full || (this.overlayOn && this.envKey === base) ? base : base + ' small';
@@ -577,7 +577,7 @@ export class MaterialController {
             : new Float32Array(W * H * 4);
         if (clouds.cover > 0) {
             bakeClouds(overlay, W, H, { clouds, horizon, turbidity,
-                suns: lit.map((s) => ({ dir: s.dir, irradiance: sunIrradiance(s.rgb, s.dir, true, turbidity, horizon) })) });
+                suns: lit.map((s) => ({ dir: s.dir, irradiance: cloudSunlight(s.rgb, s.dir, turbidity, horizon) })) });
         }
         let sunsImg: Float32Array | null = null;
         if (suns.length) {

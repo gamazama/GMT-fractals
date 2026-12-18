@@ -35,6 +35,10 @@
  * The same field dims the suns (`cloudTransmittance`): a Sun light behind cloud loses its direct
  * light in the path tracer's baked suns and in Direct mode's directional light alike.
  *
+ * Twilight: a Sun just below the line still lights the layer (it is 1.5 km up, so it sees about
+ * 1.2 deg further down; sunSky.ts `cloudSunlight`, the caller's light), then the clouds have only
+ * the twilight sky's ambient, and at night the night floor's.
+ *
  * @assumption the look (white at noon, golden undersides at sunset, silver edges toward the sun,
  *   grey cores when thick) is tuned by eye; nothing here is checked against a reference.
  */
@@ -235,7 +239,7 @@ export interface CloudBake {
     /** Haze: sets how fast distance fades the clouds into the sky. */
     turbidity: number;
     /** The Suns lighting the atmosphere (`skySuns`): direction toward each, environment frame, and
-     *  its light (sunIrradiance with `physical`); none = the clouds take only the sky's light. */
+     *  its light on the layer (sunSky.ts `cloudSunlight`); none = the clouds take only the sky's light. */
     suns: readonly { dir: ArrayLike<number>; irradiance: ArrayLike<number> }[];
 }
 

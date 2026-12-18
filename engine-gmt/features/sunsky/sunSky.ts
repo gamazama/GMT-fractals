@@ -18,6 +18,10 @@
  * horizon. Every elevation the atmosphere uses, a view direction's or a sun's, is counted from
  * that line through `aboveHorizon`, so a sun on the line sets.
  *
+ * Below the line (Stage E): each sun's share has a twilight down to 18° (`twilightOf`), the night
+ * floor comes in as the last sun sets (NIGHT_FLOOR). Sky that has a Sun above the line is
+ * bit-identical to the sky before twilight existed.
+ *
  * Units (SKY_UNIT): the sun overhead in the clearest air (elevation 90°, turbidity 1) delivers
  * irradiance 1, the scale a Directional light of Power 1 has. A Sun light's Power is on that
  * scale; with the Sky on, a Sun's light is that of the real sun at its height
@@ -26,6 +30,7 @@
  * sky. A 45° sun in a clear sky (turbidity 3) gives a horizontal irradiance of 0.83.
  */
 import { SKY_PARAMS, SKY_RAD, SKY_SCALE, SUN_RAD, SUN_ELEV_STEP, SUN_HALF_APERTURE } from './hosekData';
+import type { SunShape } from '../../types/graphics';
 
 export type V3 = [number, number, number];
 
@@ -112,7 +117,7 @@ export function physicalSun(elevationDeg: number, turbidity: number): V3 {
  * Elevation above the Sky's horizon line, degrees, from an elevation above the environment's
  * horizon: e' = 90 (e - h) / (90 - h), for the Horizon control `materials.skyHorizon` = h. It keeps
  * the zenith overhead and puts the atmosphere's horizon (its bright band, sunset colours, the
- * night fade, the clouds' far edge) on the line. THE one place the Horizon enters the atmosphere:
+ * twilight, the clouds' far edge) on the line. THE one place the Horizon enters the atmosphere:
  * the sky's view directions (bakeSky), the clouds' (clouds.ts) and every sun's height
  * (`elevationOf`) go through it.
  */
@@ -146,8 +151,87 @@ export function sunIrradiance(rgb: ArrayLike<number>, dirEnv: ArrayLike<number>,
     return [rgb[0] * p[0], rgb[1] * p[1], rgb[2] * p[2]];
 }
 
-/** Below this the sky is night: it fades out from the horizon to here (twilight comes later). */
-const NIGHT_DEG = -6;
+const smoothstep = (a: number, b: number, x: number) => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+};
+
+/** Astronomical twilight's end: a sun this far below the line (degrees) leaves no light in the sky. */
+const TWILIGHT_END_DEG = 18;
+
+/**
+ * The night sky's floor (airglow and starlight's haze), RGB radiance in SKY_UNIT over the whole
+ * sky: a very dark blue-black, near black at default exposure and a deep navy at +6 EV. It comes in
+ * as the last Sun sets (`nightFloorWeight`), so a sky with a Sun above the line is unchanged.
+ * Not physical in scale: the real floor is about 1e-7 of the day sky, which no exposure that also
+ * shows a day sky could show; this is about 1e-2 of a clear day's zenith.
+ * @assumption tuned by eye (the brief's two exposures).
+ */
+export const NIGHT_FLOOR: V3 = [1.6e-4, 2.6e-4, 7e-4];
+
+/**
+ * Twilight: one Sun's share of the sky while it is `d` degrees below the line (0 to
+ * TWILIGHT_END_DEG), as factors on its Hosek-Wilkie sky with the sun on the line (the sky the
+ * moment it sets), so at d = 0 every factor is 1 and the sky is exactly the sunset's.
+ * - **Brightness** falls about two orders of magnitude per 6 deg (`dim`, x10^(-d/3) at the zenith),
+ *   and the whole share tapers out between 12 and 18 deg (`end`).
+ * - **The blue hour**: ozone (the Chappuis band) takes the red and some green out of light that
+ *   crossed the atmosphere's top on its long grazing path, more overhead (`ozone`, per channel).
+ * - **The afterglow**: a warm band low toward the sun's azimuth (within ~40 deg of it, `glowH` deg
+ *   tall) fades more slowly (`glow`, x10^(-d/5)) and goes orange to red (`glowTint`).
+ * - **Earth's shadow and the Belt of Venus**, opposite the sun: a dark blue band up to `shadowTop`
+ *   deg with a pink band above it, rising with d and gone by 10 deg (`antisolar`).
+ * A Moon has the brightness and the blue hour only: no warm band, no shadow, no belt.
+ * @assumption the model is tuned by eye (the look: a blue zenith, an orange-to-red glow toward the
+ *   set sun, a pink belt over a blue shadow opposite); nothing checks it against a reference.
+ */
+function twilightOf(d: number, moon: boolean) {
+    const end = 1 - smoothstep(12, TWILIGHT_END_DEG, d);
+    const oz = 2 * smoothstep(0, 6, d);
+    return {
+        dim: Math.pow(10, -d / 3) * end,
+        glow: moon ? 0 : Math.pow(10, -d / 5) * end,
+        ozone: [oz * 1.0, oz * 0.5, 0] as V3,
+        glowTint: [1, Math.exp(-0.1 * d), Math.exp(-0.25 * d)] as V3,
+        glowH: Math.max(4, 10 - 0.4 * d),
+        antisolar: moon ? 0 : smoothstep(0, 1.5, d) * (1 - smoothstep(4, 10, d)),
+        shadowTop: d,
+    };
+}
+/** Earth's shadow takes this much of each channel (dark blue), the Belt of Venus adds this (pink). */
+const SHADOW_RGB: V3 = [0.55, 0.45, 0.2];
+const BELT_RGB: V3 = [0.9, 0.1, 0.7];
+
+/**
+ * How much of NIGHT_FLOOR the sky has: 0 while any Sun (not a Moon) is at or above the line, so
+ * daytime skies are untouched; 1 once every one is 6 deg below it, or with none.
+ */
+export function nightFloorWeight(suns: readonly SkySun[], horizonDeg: number): number {
+    let w = 1;
+    for (const s of suns) if (s.shape !== 'Moon') w = Math.min(w, smoothstep(0, 6, -elevationOf(s.dir, horizonDeg)));
+    return w;
+}
+
+/** The cloud layer's height (km; clouds.ts LAYER_KM) and how far below the line it still sees a
+ *  sun: the dip of its own horizon, acos(R / (R + H)), about 1.24 deg. */
+const CLOUD_DIP_DEG = Math.acos(6371 / (6371 + 1.5)) / RAD;
+
+/**
+ * The sunlight the cloud layer gets from a Sun (sunIrradiance's `physical` light): the same while
+ * the Sun is at or above the line; below it, the clouds 1.5 km up still see it until it is
+ * CLOUD_DIP_DEG down, so they keep the setting sun's light, reddening and fading over that
+ * depression, and then have only the twilight sky's light (clouds.ts ambient). The pink clouds
+ * after sunset.
+ * @assumption the reddening below the line is tuned by eye.
+ */
+export function cloudSunlight(rgb: ArrayLike<number>, dirEnv: ArrayLike<number>, turbidity: number, horizonDeg: number): V3 {
+    const el = elevationOf(dirEnv, horizonDeg);
+    if (el >= 0) return sunIrradiance(rgb, dirEnv, true, turbidity, horizonDeg);
+    const t = -el / CLOUD_DIP_DEG;
+    if (t >= 1) return [0, 0, 0];
+    const p = physicalSun(0, turbidity), k = 1 - smoothstep(0.5, 1, t);
+    return [rgb[0] * p[0] * k, rgb[1] * p[1] * k * Math.exp(-0.6 * t), rgb[2] * p[2] * k * Math.exp(-1.5 * t)];
+}
 
 /**
  * Row j of an H-row equirect against the Sky's horizon line at `horizonDeg`: how much of the row
@@ -166,6 +250,8 @@ export interface SkySun {
     dir: ArrayLike<number>;
     /** Its colour x Power (linear RGB), before the physical factor: [1, 1, 1] is the real sun. */
     rgb: ArrayLike<number>;
+    /** Its Shape: a Moon below the line has no afterglow, and does not hold the night back. */
+    shape?: SunShape;
 }
 
 export interface SkyParams {
@@ -187,35 +273,66 @@ export interface SkyParams {
  * of Power 1 is the model's sky exactly, a Moon at Power 0.05 a dim blue moonlit one). Above the
  * line the model is evaluated at the remapped elevation (`aboveHorizon`); the angle to a sun is
  * the true one, so the glow round it stays round. No disc: suns are lights (sunShapes.ts bakes
- * them). A sun below the line dims its share to black by NIGHT_DEG; with no sun the sky is black.
- * Clouds are laid over it afterwards (clouds.ts). Cost: one sky's worth per sun.
+ * them). A sun below the line gives its share a twilight (`twilightOf`) down to TWILIGHT_END_DEG,
+ * and as the last one sets the night floor comes in (NIGHT_FLOOR, `nightFloorWeight`); with no sun
+ * the sky is the night floor. Clouds are laid over
+ * it afterwards (clouds.ts). Cost: one sky's worth per sun.
  */
 export function bakeSky(p: SkyParams, W: number, H: number): Float32Array {
     const out = new Float32Array(W * H * 4);
     const rows: { cover: number; elevation: number }[] = [];
+    const floorW = nightFloorWeight(p.suns, p.horizon);
     for (let j = 0; j < H; j++) {
         const r = skyRow(j, H, p.horizon);
         if (r.cover <= 0) break;
         rows.push(r);
-        for (let i = 0; i < W; i++) out[(j * W + i) * 4 + 3] = r.cover;
+        for (let i = 0; i < W; i++) {
+            const o = (j * W + i) * 4;
+            out[o + 3] = r.cover;
+            if (floorW > 0) for (let ch = 0; ch < 3; ch++) out[o + ch] = NIGHT_FLOOR[ch] * floorW * r.cover;
+        }
     }
-    for (const { dir: sun, rgb } of p.suns) {
+    for (const { dir: sun, rgb, shape } of p.suns) {
         const el = elevationOf(sun, p.horizon);
-        const fade = el >= 0 ? 1 : Math.max(0, 1 - el / NIGHT_DEG);
-        if (fade <= 0 || !(rgb[0] + rgb[1] + rgb[2] > 0)) continue;
+        if (el <= -TWILIGHT_END_DEG || !(rgb[0] + rgb[1] + rgb[2] > 0)) continue;
         const cfg = skyConfig(p.turbidity, p.albedo, Math.max(0, el) * RAD);
+        // Twilight (a sun below the line): its factors, and the sun's horizontal bearing.
+        const tw = el < 0 ? twilightOf(-el, shape === 'Moon') : null;
+        const sh = Math.hypot(sun[0], sun[2]) || 1, shx = sun[0] / sh, shz = sun[2] / sh;
+        const f = [1, 1, 1], oz = [1, 1, 1];
         for (let j = 0; j < rows.length; j++) {
-            const e = rows[j].elevation;
-            const cosT = Math.sin(Math.max(0, aboveHorizon(e, p.horizon)) * RAD);   // to the zenith, remapped
+            const e = rows[j].elevation, ep = Math.max(0, aboveHorizon(e, p.horizon));
+            const cosT = Math.sin(ep * RAD);                                      // to the zenith, remapped
             const y = Math.sin(e * RAD), sinT = Math.cos(e * RAD);                // the true direction
-            const k = SKY_UNIT * fade * rows[j].cover;
+            const k = SKY_UNIT * rows[j].cover;
+            let low = 0, shadow = 0, belt = 0;
+            if (tw) {
+                const over = 0.5 + 0.5 * cosT;                                    // the blue hour, more overhead
+                for (let ch = 0; ch < 3; ch++) oz[ch] = Math.exp(-tw.ozone[ch] * over);
+                low = tw.glow > 0 ? Math.exp(-ep / tw.glowH) : 0;
+                if (tw.antisolar > 0) {
+                    shadow = tw.antisolar * (1 - smoothstep(tw.shadowTop - 1.5, tw.shadowTop + 1.5, ep));
+                    const b = (ep - tw.shadowTop - 6) / 5;
+                    belt = tw.antisolar * Math.exp(-b * b);
+                }
+            }
             for (let i = 0; i < W; i++) {
                 const phi = ((i + 0.5) / W - 0.5) * 2 * Math.PI;     // atan2(z, x)
-                const dx = Math.cos(phi) * sinT, dz = Math.sin(phi) * sinT;
+                const cp = Math.cos(phi), sp = Math.sin(phi);
+                const dx = cp * sinT, dz = sp * sinT;
                 const o = (j * W + i) * 4;
                 const cosG = Math.min(1, Math.max(-1, dx * sun[0] + y * sun[1] + dz * sun[2]));
                 const gamma = Math.acos(cosG);
-                for (let ch = 0; ch < 3; ch++) out[o + ch] += Math.max(0, skyRadiance(cosT, gamma, cfg, ch)) * k * rgb[ch];
+                if (tw) {
+                    const cosA = cp * shx + sp * shz;                // to the sun's bearing, horizontally
+                    const L = low > 0 ? Math.pow(0.5 + 0.5 * cosA, 6) * low : 0;
+                    const anti = shadow + belt > 0 ? (0.25 - 0.25 * cosA) * (1 - cosA) : 0;   // ((1 - cosA) / 2)^2
+                    for (let ch = 0; ch < 3; ch++) {
+                        f[ch] = (tw.dim * oz[ch] * (1 - L) + tw.glow * tw.glowTint[ch] * L)
+                            * (1 - anti * shadow * SHADOW_RGB[ch] + anti * belt * BELT_RGB[ch]);
+                    }
+                }
+                for (let ch = 0; ch < 3; ch++) out[o + ch] += Math.max(0, skyRadiance(cosT, gamma, cfg, ch)) * k * f[ch] * rgb[ch];
             }
         }
     }
