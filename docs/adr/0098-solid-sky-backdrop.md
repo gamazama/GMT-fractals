@@ -1,5 +1,10 @@
 # ADR-0098: The backdrop IS the sky — Solid sky source, Sky Visibility = brightness
 
+> **Update 2026-12-18 (partly superseded by ADR-0146):** Sky Visibility as an independent
+> backdrop brightness is replaced. The environment has a Strength (it lights the scene and is
+> seen) and a Visible (backdrop = Strength x Visible; independent only at Strength 0). The rest
+> stands: the backdrop is the sky, and Solid is a Source.
+
 > **Update 2026-12-18 (the controls moved; decision unchanged):** Source, the Solid colour and Sky
 > Visibility now live in the popup of the light bar's Environment square (engine-gmt/panels.ts,
 > grep `ENVIRONMENT_ITEMS`), not the Scene tab's Background & Sky section. The Solid colour reads
