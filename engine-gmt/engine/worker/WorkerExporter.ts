@@ -483,9 +483,10 @@ export class WorkerExporter {
         this.engine.pipeline.resize(sess.renderWidth, sess.renderHeight);
 
         this.engine.syncFrame(this.camera, { clock: { elapsedTime: time } });
-        // The sky of THIS frame's inputs, at full size, before its samples: the environment's timed
-        // bakes are worker tasks and cannot run inside the synchronous frame below.
-        this.engine.materials.flushEnvironment();
+        // The sky of THIS frame's inputs, with its readbacks and importance map, before its samples:
+        // the environment's asynchronous work cannot run inside the synchronous frame below. What it
+        // changed for the lights (Direct mode's cloud dimming) is synced again.
+        if (this.engine.materials.flushEnvironment(this.renderer)) this.engine.syncFrame(this.camera, { clock: { elapsedTime: time } });
     }
 
     /**

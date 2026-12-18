@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { ShaderConfig, ShaderFactory } from './ShaderFactory';
 import { createUniforms } from './UniformSchema';
 import { createGGXAlbedoTexture } from '../shaders/ggxAlbedoTable';
-import { bakeSky, cloudSunlight, elevationOf, starVisibility, sunIrradiance, type V3 } from '../features/sunsky/sunSky';
-import { bakeSun, skySuns, type EnvSun } from '../features/sunsky/sunShapes';
-import { bakeClouds, cloudParamsFrom, cloudTransmittance, type CloudParams } from '../features/sunsky/clouds';
-import { groundPixels, groundFromImage, groundAlbedo, averageRGB, composeEnvironment, asEnvImageSource, inverseACES, skyIrradianceUp, type GroundSpec } from '../features/sunsky/environment';
+import { cloudSunlight, elevationOf, packSky, starVisibility, sunIrradiance, type V3 } from '../features/sunsky/sunSky';
+import { packSuns, skySuns, sunsPeak, type EnvSun, type SunBake } from '../features/sunsky/sunShapes';
+import { cloudParamsFrom, fieldStatsFrom, packClouds, type CloudParams, type FieldStats } from '../features/sunsky/clouds';
+import { groundPixels, groundFromImage, groundAlbedo, inverseACES, type GroundSpec } from '../features/sunsky/environment';
+import { EnvironmentPasses, ENV_W, ENV_H } from './EnvironmentPasses';
 import { Uniforms, UniformName } from './UniformNames';
 import { updateModularUniforms } from '../utils/GraphCompiler';
 import { generateGradientTextureBuffer } from '../../utils/colorUtils';
@@ -17,7 +18,8 @@ import { FractalEvents, FRACTAL_EVENTS } from './FractalEvents';
 import { featureRegistry } from './FeatureSystem';
 import { LightingState } from '../features/lighting';
 import { createBlueNoiseTexture } from '../../data/BlueNoiseData';
-import { buildEnvCDF, extractEnvImageSource, type EnvCDFTextures, type EnvImageSource } from '../features/reflections/env_cdf';
+import { buildEnvCDF, cdfTexturesOf, extractEnvImageSource, type EnvCDFData, type EnvCDFTextures, type EnvImageSource } from '../features/reflections/env_cdf';
+import { buildEnvCDFData } from '../features/reflections/env_cdf_build';
 
 const cloneUniforms = (src: { [key: string]: THREE.IUniform }) => {
     const clone: { [key: string]: THREE.IUniform } = {};
@@ -47,6 +49,24 @@ const cyrb53 = (str: string, seed = 0) => {
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
     return 4294967296 * (2097151 & h2) + (h1 >>> 0);
 };
+
+/** What a bake drew (MaterialController, grep ENV OVERLAY): its readbacks are read against it. */
+interface BakedEnv {
+    gen: number;
+    pt: boolean;
+    skyOn: boolean;
+    groundLit: boolean;
+    /** The visible Sun lights, in the order the GPU packed them. */
+    suns: EnvSun[];
+    /** Those with the real sun's light (sunShapes.ts skySuns, with the Sky on). */
+    physical: Set<EnvSun>;
+    /** Those lighting the atmosphere. */
+    lit: EnvSun[];
+    turbidity: number;
+    horizon: number;
+    clouds: CloudParams;
+    envStrength: number;
+}
 
 export class MaterialController {
     // We maintain two main materials to allow instant switching
@@ -402,44 +422,54 @@ export class MaterialController {
     // The environment is three layers (ADR-0144). The GROUND is materials.envSource (Solid,
     // Gradient, or the loaded sky image, which stays bound to uEnvMapTexture). The SKY
     // (materials.skyEnabled: Hosek-Wilkie's atmosphere, lit by the Suns skySuns picks, with its
-    // Horizon and its Clouds, features/sunsky/clouds.ts) and the SUN lights are baked here into
-    // the overlay textures env.ts lays over the ground (uEnvOverlay, uEnvSuns), in the
-    // environment's frame. Clouds in front of a Sun dim it (cloudTransmittance). Path tracing
-    // keeps the suns there and samples them through the importance map, built from the same
-    // composite the shader forms (features/sunsky/environment.ts); Direct mode lights them as
-    // directional lights (UniformManager, grep SUN LIGHTS) and bakes only the sky.
+    // Horizon and its Clouds) and the SUN lights are drawn on the GPU by the environment's own
+    // program (EnvironmentPasses, Stage G) into the overlay textures env.ts lays over the ground
+    // (uEnvOverlay, uEnvSuns), 1024 x 512 in the environment's frame, on EVERY change, at once: no
+    // small bake, no settle. This side keeps what must be CPU: each sun's Hosek-Wilkie coefficients
+    // and light, the night factor, the clouds' threshold (the features/sunsky pack* functions), the
+    // Sky's ground albedo, and the ground light. Path tracing keeps the suns in the overlay and samples
+    // them through the importance map, built from the GPU's own composite (CDF WORKER below); Direct
+    // mode lights them as directional lights (UniformManager, grep SUN LIGHTS), dimmed by the clouds
+    // in front of them as the GPU drew them (STATS: `sunTransmittance`, read back).
+    // READBACKS: a bake's STATS (each sun's cloud transmittance; the Sky's light on a level surface;
+    // the ground's and the Sky's averages) come back asynchronously, a frame or so later; then the
+    // ground light and the rough-reflection average are set and, in path tracing, the composite is
+    // rendered and read back for the importance map. `flushEnvironment` does all of it at once.
     // NIGHT (Stage E): the bake also sets how visible the stars are (uEnvNight, sunSky.ts
-    // starVisibility) and, while that is above 0, the clouds' opacity per texel (uEnvCloudAlpha,
-    // R8, the overlay's size and frame); the shader draws the stars (env.ts envStars).
+    // starVisibility); the clouds' opacity per texel is the suns texture's alpha (uEnvCloudAlpha).
     // GROUND LIGHT: a Lit ground (materials.groundLit) is a reflectance lit by the suns and the Sky
     // on a level surface: uGroundLight = E / pi, (1, 1, 1) while Lit is off; the shader (env.ts)
-    // and the composite here (composeEnvironment) both multiply the ground by it.
-    //
-    // envSettle: a change bakes at 256 x 128 at once (~15 ms; 1024 x 512 with the importance map
-    // cost the worker ~190 ms, measured 2026-12-18, so a drag stalled the render; Clouds 0.3 to 1
-    // add 4 to 7 ms small and 55 to 105 ms full), and at full size once the inputs have been still
-    // for 200 ms. A drag is a run of changes; no interaction flag is needed (the worker's goes
-    // stale when the render loop idles).
+    // and the composite both multiply the ground by it.
     private envImage: THREE.Texture | null = null;
     /** The image's own importance map, kept so the overlay's can replace it and give it back. */
     private envImageCDF: EnvCDFTextures | null = null;
-    /** The image resampled to 1024 x 512 RGB (raw), for the CPU composite: read once per image. */
+    /** The image resampled to GROUND_SIZE RGB (raw), for the Sky's ground albedo: read once per image. */
     private envGround: { tex: THREE.Texture; rgb: Float32Array } | null = null;
-    private overlayTex: THREE.DataTexture | null = null;
-    private sunsTex: THREE.DataTexture | null = null;
-    private cloudAlphaTex: THREE.DataTexture | null = null;
     private overlayCDF: EnvCDFTextures | null = null;
     private overlayOn = false;
     private envKey = '';
-    private envTimer: ReturnType<typeof setTimeout> | null = null;
-    private envSettle: ReturnType<typeof setTimeout> | null = null;
+    private envDirty = true;
     /** The visible Sun lights, environment frame, light order (setEnvSuns). */
     private envSuns: EnvSun[] = [];
     private envSunsKey = '';
+    private passes: EnvironmentPasses | null = null;
+    private renderer: THREE.WebGLRenderer | null = null;
+    /** What the last bake drew: its readbacks belong to it. */
+    private baked: BakedEnv | null = null;
+    private bakeGen = 0;
+    /** Each baked sun's cloud transmittance (STATS), for Direct mode's lights. */
+    private sunT: number[] = [];
+    private fieldStats: FieldStats | null = null;
+    /** Path tracing wants a new importance map (the stats of a newer bake have landed). */
+    private compositeWanted = false;
+    private cdfWorker: Worker | null = null;
+    private cdfBusy = false;
+    private cdfGen = 0;
+    private pollTimer: ReturnType<typeof setTimeout> | null = null;
     /** Uniforms whose CHANGE can change the overlay (config syncs re-send every value). */
     private static readonly ENV_UNIFORMS = new Set(['uEnvSource', 'uUseEnvMap', 'uEnvMapColorSpace', 'uSkyEnabled', 'uSkyTurbidity', 'uEnvStrengthSlider', 'uFogColor', 'uEnvGradient',
         'uSkyHorizon', 'uCloudCover', 'uCloudSize', 'uCloudDensity', 'uCloudDrift', 'uGroundLit']);
-    private static readonly GROUND_SIZE = [1024, 512] as const;
+    private static readonly GROUND_SIZE = [256, 128] as const;
     /** Set by FractalEngine: a new sky invalidates the accumulated image. */
     public onEnvChanged: (() => void) | null = null;
 
@@ -464,37 +494,77 @@ export class MaterialController {
      */
     public setEnvSuns(suns: EnvSun[]) {
         let key = '';
-        for (const s of suns) key += `${s.shape} ${s.size} ${s.aspect} ${s.roll} ${s.softness} ${s.dir} ${s.up} ${s.rgb};`;
+        for (const s of suns) key += `${s.shape} ${s.size} ${s.aspect} ${s.roll} ${s.softness} ${s.dir} ${s.up} ${s.rgb} ${s.phase} ${s.moonLight};`;
         if (key === this.envSunsKey) return;
         this.envSunsKey = key;
-        this.envSuns = suns.map((s) => ({ ...s, dir: [...s.dir], up: [...s.up], rgb: [...s.rgb] }));
+        this.envSuns = suns.map((s) => ({ ...s, dir: [...s.dir], up: [...s.up], rgb: [...s.rgb], moonLight: s.moonLight ? [...s.moonLight] : null }));
         this.scheduleEnv();
     }
 
-    private scheduleEnv() {
-        if (!this.envTimer) this.envTimer = setTimeout(() => this.updateEnvironment(), 0);
+    /** Each visible Sun light's cloud transmittance, as the GPU drew the clouds (STATS readback; a
+     *  frame late while things change, exact after flushEnvironment). 1 before the first. */
+    public sunTransmittance(index: number): number {
+        return this.sunT[index] ?? 1;
     }
 
-    private settleEnv() {
-        if (this.envSettle) clearTimeout(this.envSettle);
-        this.envSettle = setTimeout(() => {
-            this.envSettle = null;
-            this.updateEnvironment(true);
-        }, 200);
+    private scheduleEnv() {
+        this.envDirty = true;
     }
 
     /**
-     * Bake the environment NOW, at full size (and its importance map in path tracing), for the
-     * inputs as they stand: no small bake, no 200 ms settle. For a frame rendered synchronously
-     * after its state is applied (WorkerExporter renderFrame, GmtBucketHost beginRender): the
-     * timed bakes are worker tasks that cannot run inside it, so without this an exported frame
-     * showed the previous frame's sky from the small bake (measured 2026-12-18 with Drift
-     * keyframed). A no-op when the full bake is already current.
+     * The environment's work for this frame, before its render (FractalEngine.compute): a bake on
+     * any change, and in path tracing the composite for a new importance map once a bake's stats
+     * have landed.
      */
-    public flushEnvironment() {
-        if (this.envTimer) { clearTimeout(this.envTimer); this.envTimer = null; }
-        if (this.envSettle) { clearTimeout(this.envSettle); this.envSettle = null; }
-        this.updateEnvironment(true);
+    public renderEnvironment(renderer: THREE.WebGLRenderer) {
+        this.renderer = renderer;
+        if (this.envDirty) this.updateEnvironment(renderer, false);
+        this.stepComposite(renderer, false);
+    }
+
+    /**
+     * Bake the environment NOW, for the inputs as they stand, and wait for everything a frame reads
+     * from it: the stats (ground light, Direct's cloud dimming) and in path tracing the importance
+     * map, built on this thread. For a frame rendered synchronously after its state is applied
+     * (WorkerExporter renderFrame, GmtBucketHost beginRender): its timed work cannot run inside it.
+     * Returns whether anything a light reads changed (the caller re-syncs its lights). A no-op when
+     * all of it is current.
+     */
+    public flushEnvironment(renderer: THREE.WebGLRenderer | null = this.renderer): boolean {
+        if (!renderer) return false;
+        this.renderer = renderer;
+        let changed = false;
+        if (this.envDirty) changed = this.updateEnvironment(renderer, true);
+        const passes = this.passes;
+        if (passes?.statsRead.pending) {
+            const tag = passes.statsRead.tag;
+            const data = passes.statsRead.collect(renderer, true);
+            if (data && this.baked && tag === this.baked.gen) { this.applyStats(data, this.baked); changed = true; }
+        }
+        if (this.baked?.pt && this.overlayOn && (this.compositeWanted || passes?.compositeRead.pending || this.cdfBusy)) {
+            passes?.compositeRead.cancel(renderer);
+            this.cdfGen++;                    // a CDF still in the worker is dropped when it lands
+            this.cdfBusy = false;
+            this.compositeWanted = true;
+            this.stepComposite(renderer, true);
+            changed = true;
+        }
+        return changed;
+    }
+
+    /**
+     * The environment as the main shader returns it as light (env.ts envLight at roughness 0, at
+     * Strength, the suns in it in path tracing), 1024 x 512 RGBA float, rows from straight down,
+     * after a flush. Null while there is no Sky and no baked Sun. For debug tools and the PT Lab,
+     * which hands Mitsuba this very picture.
+     */
+    public captureEnvironment(renderer: THREE.WebGLRenderer): { width: number; height: number; data: Float32Array } | null {
+        this.flushEnvironment(renderer);
+        const passes = this.passes, baked = this.baked;
+        if (!passes || !baked || !this.overlayOn) return null;
+        const gl = this.mainUniforms['uGroundLight']?.value as THREE.Vector3;
+        const data = passes.composite(renderer, gl, this.num('uEnvStrengthSlider', 1), baked.pt && baked.suns.length > 0, baked.gen, true);
+        return data ? { width: ENV_W, height: ENV_H, data } : null;
     }
 
     private num(key: string, fallback: number): number {
@@ -502,7 +572,7 @@ export class MaterialController {
         return typeof v === 'number' ? v : typeof v === 'boolean' ? (v ? 1 : 0) : fallback;
     }
 
-    /** The ground layer as the CPU composite needs it, and a key that changes when it does. */
+    /** The ground layer as the CPU needs it (the Sky's albedo), and a key that changes when it does. */
     private groundSpec(): { key: string; spec: () => GroundSpec } {
         const source = this.num('uEnvSource', 1);
         if (source > 1.5) {
@@ -535,178 +605,223 @@ export class MaterialController {
         };
     }
 
+    private ensurePasses(): EnvironmentPasses {
+        if (!this.passes) {
+            this.passes = new EnvironmentPasses(this.mainUniforms);
+            // A program came in: bake what waited for it (and wake an idle render loop).
+            this.passes.onReady = () => { this.envDirty = true; this.onEnvChanged?.(); };
+        }
+        return this.passes;
+    }
+
     /**
-     * Rebake the overlay after a burst of changes (the Sky's inputs, the ground, the suns, the
-     * render mode). Acts only on a real change of what it bakes: every config update re-syncs every
-     * uniform, so anything less rebuilt the importance map and reset accumulation on every bloom
-     * or grading tweak.
+     * Bake for the inputs as they stand (the Sky's inputs, the ground, the suns, the render mode).
+     * Acts only on a real change of what it bakes: every config update re-syncs every uniform, so
+     * anything less re-baked and reset accumulation on every bloom or grading tweak. Returns whether
+     * it baked.
      */
-    private updateEnvironment(full = false) {
-        this.envTimer = null;
+    private updateEnvironment(renderer: THREE.WebGLRenderer, sync: boolean): boolean {
+        this.envDirty = false;
         const pt = this.currentMode === 'PathTracing';
         const skyOn = this.num('uSkyEnabled', 0) > 0.5;
         const groundLit = this.num('uGroundLit', 0) > 0.5;
-        const suns = pt ? this.envSuns : [];
-        if (!skyOn && !suns.length) {
-            // No Sky: a Lit ground has only the Sun lights' light (studio colours, no clouds).
-            this.setGroundLight(groundLit ? this.sunsOnGround([], 3, 0, null) : null);
-            if (this.overlayOn) {
-                this.overlayOn = false;
-                this.setUniform('uEnvOverlayOn', 0);
-                this.setUniform('uEnvSunsOn', 0);
-                this.setUniform('uEnvNight', 0);
-                if (this.overlayCDF) {
-                    this.applyCDF(this.envImageCDF);
-                    this.disposeCDF(this.overlayCDF);
-                    this.overlayCDF = null;
-                }
-                this.onEnvChanged?.();
-            }
-            this.envKey = '';
-            return;
-        }
+        const suns = this.envSuns;
+        const sunsInBake = pt && suns.length > 0;
+        const overlay = skyOn || sunsInBake;
         // With the Sky on, the Suns skySuns picks (every one) light the atmosphere and the clouds and
-        // have the real sun's light; a Moon is lit by the first Sun of shape Sun.
-        const lit = skyOn ? skySuns(this.envSuns) : [];
-        const first = this.envSuns.find((s) => s.shape === 'Sun') ?? null;
+        // have the real sun's light.
+        const physical = new Set(skyOn ? skySuns(suns) : []);
+        const lit = [...physical];
         const turbidity = this.num('uSkyTurbidity', 3);
         const horizon = skyOn ? this.num('uSkyHorizon', 0) : 0;
         const clouds = cloudParamsFrom((k, d) => this.num(k, d));
         if (!skyOn) clouds.cover = 0;                      // clouds are in the Sky
         const envStrength = this.num('uEnvStrengthSlider', 1);   // Strength (materials.envIntensity)
         const ground = this.groundSpec();
-        const base = JSON.stringify([pt, skyOn, skyOn ? turbidity : 0, ground.key, lit.map((s) => [s.dir, s.rgb, s.shape]),
-            pt ? this.envSunsKey : '', pt ? envStrength : 0, horizon, clouds.cover > 0 ? clouds : null,
-            groundLit]);
-        if (!(this.overlayOn && this.envKey === base) && !full) this.settleEnv();
-        const key = full || (this.overlayOn && this.envKey === base) ? base : base + ' small';
-        if (this.overlayOn && key === this.envKey) return;
-
-        const W = key === base ? 1024 : 256, H = W / 2;
-        const groundRGB = groundPixels(ground.spec(), W, H);
-        const overlay = skyOn
-            ? bakeSky({ suns: lit, turbidity, albedo: groundAlbedo(groundRGB, W, H), horizon }, W, H)
-            : new Float32Array(W * H * 4);
-        // The stars' visibility, and the clouds' opacity for them while they show.
-        const night = skyOn ? starVisibility(lit, horizon) : 0;
-        const cloudAlpha = night > 0 ? new Uint8Array(W * H) : undefined;
-        if (clouds.cover > 0) {
-            bakeClouds(overlay, W, H, { clouds, horizon, turbidity, opacityOut: cloudAlpha,
-                suns: lit.map((s) => ({ dir: s.dir, irradiance: cloudSunlight(s.rgb, s.dir, turbidity, horizon) })) });
+        const key = JSON.stringify([pt, skyOn, skyOn ? turbidity : 0, ground.key, this.envSunsKey, pt ? envStrength : 0,
+            horizon, clouds.cover > 0 ? clouds : null, groundLit]);
+        if (key === this.envKey) return false;
+        // The environment's programs compile in the background at their first use; the change waits
+        // for them (a synchronous frame compiles them now).
+        if ((overlay || suns.length) && !this.ensurePasses().ready(renderer, clouds.cover > 0, sync)) {
+            this.envDirty = true;
+            return false;
         }
-        let sunsImg: Float32Array | null = null;
-        if (suns.length) {
-            sunsImg = new Float32Array(W * H * 4);
-            for (const s of suns) {
-                // A Sun behind cloud loses its direct light (as Direct mode's, UniformManager).
-                const e = sunIrradiance(s.rgb, s.dir, lit.includes(s), turbidity, horizon);
-                const T = cloudTransmittance(s.dir, clouds, horizon);
-                bakeSun(sunsImg, W, H, { ...s, irradiance: [e[0] * T, e[1] * T, e[2] * T],
-                    lightDir: s.shape === 'Moon' && first ? first.dir : null });
-            }
-        }
-        // A Lit ground's light: the suns' (behind their clouds) and the Sky's on a level surface.
-        const groundLight = groundLit ? this.sunsOnGround(lit, turbidity, horizon, clouds) : null;
-        if (groundLight && skyOn) {
-            const e = skyIrradianceUp(overlay, W, H);
-            for (let c = 0; c < 3; c++) groundLight[c] += e[c] / Math.PI;
-        }
-        this.setGroundLight(groundLight);
-        // Rough lookups blend to the average of ground and Sky together (env.ts).
-        const avg = averageRGB(composeEnvironment(groundRGB, overlay, null, W, H, 1, 0, groundLight), 4, W, H);
-
-        this.overlayTex = this.replaceEnvTexture('uEnvOverlay', this.overlayTex, overlay, W, H, 1);
-        this.setUniform('uEnvOverlayMaxMip', Math.log2(W));
-        this.setUniform('uEnvOverlayAvg', new THREE.Vector3(avg[0], avg[1], avg[2]));
-        if (sunsImg) {
-            // A small sun is very bright (the real one: ~15000 per unit of Power): stored scaled
-            // to fit half floats, scaled back by the shader.
-            let peak = 0;
-            for (let k = 0; k < sunsImg.length; k++) if ((k & 3) !== 3 && sunsImg[k] > peak) peak = sunsImg[k];
-            const scale = peak > 60000 ? peak / 60000 : 1;
-            this.sunsTex = this.replaceEnvTexture('uEnvSuns', this.sunsTex, sunsImg, W, H, 1 / scale);
-            this.setUniform('uEnvSunsScale', scale);
-        }
-        this.setUniform('uEnvSunsOn', sunsImg ? 1 : 0);
-        this.setUniform('uEnvOverlayOn', 1);
-        if (cloudAlpha) {
-            // Read per pixel at the base level only (no mips), laid out as the overlay (flipY).
-            const tex = new THREE.DataTexture(cloudAlpha, W, H, THREE.RedFormat, THREE.UnsignedByteType);
-            tex.minFilter = THREE.LinearFilter;
-            tex.magFilter = THREE.LinearFilter;
-            tex.wrapS = THREE.RepeatWrapping;
-            tex.generateMipmaps = false;
-            tex.unpackAlignment = 1;
-            tex.flipY = true;
-            tex.needsUpdate = true;
-            this.assignTexture('uEnvCloudAlpha', tex);
-            this.cloudAlphaTex?.dispose();
-            this.cloudAlphaTex = tex;
-        }
-        this.setUniform('uEnvNight', night);
-        // The importance map (path tracing only): the light the shader returns,
-        // (ground · (1 - a) + sky) · Strength + suns.
-        if (pt) {
-            const old = this.overlayCDF;
-            this.overlayCDF = buildEnvCDF(asEnvImageSource(composeEnvironment(groundRGB, overlay, sunsImg, W, H, envStrength, 1, groundLight), W, H));
-            this.applyCDF(this.overlayCDF);
-            this.disposeCDF(old);
-        } else if (this.overlayCDF) {
-            this.applyCDF(this.envImageCDF);
-            this.disposeCDF(this.overlayCDF);
-            this.overlayCDF = null;
-        }
-        this.overlayOn = true;
         this.envKey = key;
+        const gen = ++this.bakeGen;
+
+        if (!overlay && !suns.length) {
+            // No Sky and no Sun light: a Lit ground has no light at all.
+            this.baked = null;
+            this.sunT = [];
+            this.passes?.clear();
+            this.setGroundLight(groundLit ? [0, 0, 0] : null);
+            this.setOverlayOff();
+            this.onEnvChanged?.();
+            return true;
+        }
+        const passes = this.ensurePasses();
+        const albedo: V3 = skyOn ? (() => { const g = ground.spec(); const [W, H] = g.kind === 'image' ? [g.width, g.height] : [128, 64]; return groundAlbedo(groundPixels(g, W, H), W, H); })() : [0, 0, 0];
+        const night = skyOn ? starVisibility(lit, horizon) : 0;
+        passes.setSky(packSky({ suns: lit, turbidity, albedo, horizon }), skyOn, horizon, night);
+        if (clouds.cover > 0 && !this.fieldStats) this.fieldStats = fieldStatsFrom(passes.fieldSamples(renderer));
+        passes.setClouds(packClouds(clouds, horizon, turbidity,
+            lit.map((s) => ({ dir: s.dir, irradiance: cloudSunlight(s.rgb, s.dir, turbidity, horizon) })), this.fieldStats));
+        // Each Sun's light (a Moon's when full: its lit profile has its phase), before its clouds.
+        const bakes: SunBake[] = suns.map((s) => ({ ...s, irradiance: sunIrradiance(s.rgb, s.dir, physical.has(s), turbidity, horizon), lightDir: s.moonLight }));
+        passes.setSuns(packSuns(bakes, ENV_W, ENV_H));
+        // A small sun is very bright (the real one: ~18000 per unit of Power): stored scaled to fit
+        // half floats, scaled back by the shader.
+        if (sunsInBake) { const peak = sunsPeak(bakes); this.setUniform('uEnvSunsScale', peak > 30000 ? peak / 30000 : 1); }
+        this.baked = { gen, pt, skyOn, groundLit, suns: suns.slice(), physical, lit, turbidity, horizon, clouds, envStrength };
+        const stats = passes.bake(renderer, { sky: skyOn, suns: suns.length > 0, overlay, sunsInBake, gen, sync });
+        this.setUniform('uEnvNight', night);
+        if (overlay) {
+            this.assignTexture('uEnvOverlay', passes.overlayTexture);
+            this.assignTexture('uEnvSuns', passes.sunsTexture);
+            this.assignTexture('uEnvCloudAlpha', passes.sunsTexture);
+            this.setUniform('uEnvOverlayMaxMip', Math.log2(ENV_W));
+            this.setUniform('uEnvSunsOn', sunsInBake ? 1 : 0);
+            this.setUniform('uEnvOverlayOn', 1);
+            this.overlayOn = true;
+            if (!pt) this.dropOverlayCDF();
+            if (stats) this.applyStats(stats, this.baked);
+            else this.pollSoon();
+        } else {
+            // Direct mode, Sun lights, no Sky: no clouds, so no dimming; the ground light is the suns'.
+            this.sunT = suns.map(() => 1);
+            this.setGroundLight(groundLit ? this.sunsOnGround(this.baked, this.sunT) : null);
+            this.setOverlayOff();
+        }
+        this.onEnvChanged?.();
+        return true;
+    }
+
+    private setOverlayOff() {
+        if (!this.overlayOn) return;
+        this.overlayOn = false;
+        this.setUniform('uEnvOverlayOn', 0);
+        this.setUniform('uEnvSunsOn', 0);
+        this.setUniform('uEnvNight', 0);
+        this.dropOverlayCDF();
+    }
+
+    /** Give the image's own importance map back (no overlay, or not path tracing). */
+    private dropOverlayCDF() {
+        if (!this.overlayCDF) return;
+        this.applyCDF(this.envImageCDF);
+        this.disposeCDF(this.overlayCDF);
+        this.overlayCDF = null;
+    }
+
+    /**
+     * A bake's STATS landed: each sun's cloud transmittance (Direct's lights), the Sky's light on a
+     * level surface (the Lit ground's), and the solid-angle averages of the uncovered ground and of
+     * the Sky (rough reflections blend to their sum, env.ts uEnvOverlayAvg). Rows of 16 RGBA: row 0
+     * per sun (T, total); rows 1-3 per band of the overlay's 64 x 32 mip.
+     */
+    private applyStats(data: Float32Array, baked: BakedEnv) {
+        this.sunT = baked.suns.map((_, k) => (k < 8 ? data[k * 4] : 1));
+        const sum = (row: number): V3 => {
+            const out: V3 = [0, 0, 0];
+            for (let x = 0; x < 16; x++) for (let c = 0; c < 3; c++) out[c] += data[(row * 16 + x) * 4 + c];
+            return out;
+        };
+        const skyUp = sum(1), ground = sum(2), sky = sum(3);
+        let w = 0;
+        for (let jj = 0; jj < 32; jj++) w += 64 * Math.sin((jj + 0.5) / 32 * Math.PI);
+        const light = baked.groundLit ? this.sunsOnGround(baked, this.sunT) : null;
+        if (light && baked.skyOn) for (let c = 0; c < 3; c++) light[c] += skyUp[c] / Math.PI;
+        this.setGroundLight(light);
+        const gl = light ?? [1, 1, 1];
+        this.setUniform('uEnvOverlayAvg', new THREE.Vector3((gl[0] * ground[0] + sky[0]) / w, (gl[1] * ground[1] + sky[1]) / w, (gl[2] * ground[2] + sky[2]) / w));
+        if (baked.pt) this.compositeWanted = true;
+        this.onEnvChanged?.();
+    }
+
+    /** Collect whatever readback has landed; come back while one is pending. */
+    private pollSoon() {
+        if (!this.pollTimer) this.pollTimer = setTimeout(() => this.poll(), 2);
+    }
+
+    private poll() {
+        this.pollTimer = null;
+        const r = this.renderer, passes = this.passes;
+        if (!r || !passes) return;
+        let again = false;
+        if (passes.statsRead.pending) {
+            const tag = passes.statsRead.tag;
+            const data = passes.statsRead.collect(r);
+            if (!data) again = true;
+            else if (this.baked && tag === this.baked.gen) this.applyStats(data, this.baked);
+        }
+        if (passes.compositeRead.pending) {
+            const data = passes.compositeRead.collect(r);
+            if (!data) again = true;
+            else if (this.overlayOn && this.currentMode === 'PathTracing') this.buildCDF(data);
+        }
+        if (again) this.pollSoon();
+    }
+
+    /** In path tracing, once a bake's stats are in: render the composite and read it back (one at a
+     *  time; the importance map is built from it off this thread, or here with `sync`). */
+    private stepComposite(renderer: THREE.WebGLRenderer, sync: boolean) {
+        const passes = this.passes, baked = this.baked;
+        if (!passes || !baked?.pt || !this.overlayOn || !this.compositeWanted) return;
+        if (!sync && (this.cdfBusy || passes.compositeRead.pending)) return;
+        this.compositeWanted = false;
+        const gl = this.mainUniforms['uGroundLight']?.value as THREE.Vector3;
+        const data = passes.composite(renderer, gl, baked.envStrength, baked.suns.length > 0, baked.gen, sync);
+        if (data) this.applyCDFData(buildEnvCDFData({ data, width: ENV_W, height: ENV_H, channels: 4, isByteData: false }));
+        else this.pollSoon();
+    }
+
+    // CDF WORKER: the importance map's tables are built in a helper worker (features/reflections/
+    // envCdfWorker.ts), so the render thread never stalls on them; the previous map keeps sampling
+    // until they land (unbiased: the pdf the path tracer evaluates is always the map it samples).
+    private buildCDF(data: Float32Array) {
+        if (!this.cdfWorker) {
+            this.cdfWorker = new Worker(new URL('../features/reflections/envCdfWorker.ts', import.meta.url), { type: 'module' });
+            this.cdfWorker.onmessage = (e: MessageEvent<{ id: number; cdf: EnvCDFData }>) => {
+                if (e.data.id !== this.cdfGen) return;
+                this.cdfBusy = false;
+                if (this.overlayOn && this.currentMode === 'PathTracing') this.applyCDFData(e.data.cdf);
+            };
+        }
+        this.cdfBusy = true;
+        this.cdfWorker.postMessage({ id: ++this.cdfGen, data, width: ENV_W, height: ENV_H }, [data.buffer]);
+    }
+
+    private applyCDFData(d: EnvCDFData) {
+        const old = this.overlayCDF;
+        this.overlayCDF = cdfTexturesOf(d);
+        this.applyCDF(this.overlayCDF);
+        this.disposeCDF(old);
         this.onEnvChanged?.();
     }
 
     /**
      * GROUND LIGHT: the Sun lights' light on a level surface facing the environment's up, / pi
      * (radiance per unit reflectance): each one's light as the rest of the renderer has it
-     * (sunIrradiance; `lit` = the Suns with the Sky's physical light), behind its clouds
-     * (cloudTransmittance), x the sine of its height above the Horizon line; a Moon also by its
-     * phase from the first Sun, as Direct mode lights it (UniformManager). The caller adds the Sky's.
+     * (sunIrradiance; with the Sky on, the real sun's light), behind its clouds (`T`, the GPU's),
+     * x the sine of its height above the Horizon line; a Moon also by its phase, as Direct mode
+     * lights it (UniformManager). The caller adds the Sky's.
      */
-    private sunsOnGround(lit: EnvSun[], turbidity: number, horizon: number, clouds: CloudParams | null): V3 {
+    private sunsOnGround(b: BakedEnv, T: readonly number[]): V3 {
         const out: V3 = [0, 0, 0];
-        const first = this.envSuns.find((s) => s.shape === 'Sun') ?? null;
-        for (const s of this.envSuns) {
-            const up = Math.sin(elevationOf(s.dir, horizon) * Math.PI / 180);
-            if (!(up > 0)) continue;
-            let k = up / Math.PI * (clouds ? cloudTransmittance(s.dir, clouds, horizon) : 1);
-            if (s.shape === 'Moon' && first) {
-                const a = Math.acos(Math.max(-1, Math.min(1, -(first.dir[0] * s.dir[0] + first.dir[1] * s.dir[1] + first.dir[2] * s.dir[2]))));
-                k *= (Math.sin(a) + (Math.PI - a) * Math.cos(a)) / Math.PI;
-            }
-            const e = sunIrradiance(s.rgb, s.dir, lit.includes(s), turbidity, horizon);
-            for (let c = 0; c < 3; c++) out[c] += e[c] * k;
-        }
+        b.suns.forEach((s, k) => {
+            const up = Math.sin(elevationOf(s.dir, b.horizon) * Math.PI / 180);
+            if (!(up > 0)) return;
+            const f = up / Math.PI * (T[k] ?? 1) * s.phase;
+            const e = sunIrradiance(s.rgb, s.dir, b.physical.has(s), b.turbidity, b.horizon);
+            for (let c = 0; c < 3; c++) out[c] += e[c] * f;
+        });
         return out;
     }
 
     /** uGroundLight: a Lit ground's light, or exactly (1, 1, 1) (`light` null) while Lit is off. */
     private setGroundLight(light: ArrayLike<number> | null) {
         this.setUniform('uGroundLight', light ? new THREE.Vector3(light[0], light[1], light[2]) : new THREE.Vector3(1, 1, 1));
-    }
-
-    /** Upload an RGBA float equirect (rows from +Y down) as a half-float sky texture, laid out like
-     *  an .hdr upload (flipY), mipmapped, and assign it (not through setUniform: its
-     *  dispose-on-replace is done here, after the swap). */
-    private replaceEnvTexture(name: string, old: THREE.DataTexture | null, data: Float32Array, W: number, H: number, mul: number): THREE.DataTexture {
-        const half = new Uint16Array(data.length);
-        for (let i = 0; i < data.length; i++) half[i] = THREE.DataUtils.toHalfFloat(Math.min(65000, data[i] * mul));
-        const tex = new THREE.DataTexture(half, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
-        tex.mapping = THREE.EquirectangularReflectionMapping;
-        tex.minFilter = THREE.LinearMipmapLinearFilter;
-        tex.magFilter = THREE.LinearFilter;
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.generateMipmaps = true;
-        tex.flipY = true;
-        tex.needsUpdate = true;
-        this.assignTexture(name, tex);
-        old?.dispose();
-        return tex;
     }
 
     /** Point a sampler uniform at a texture in every uniform map, without disposing what it held. */

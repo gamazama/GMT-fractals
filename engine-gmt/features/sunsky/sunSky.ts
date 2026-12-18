@@ -1,9 +1,11 @@
 /**
  * The physical atmosphere: Hosek & Wilkie's (2012) sky, and their (2013) sun table for the colour
  * and strength of the sunlight that reaches the ground. The sky is the environment's Sky layer
- * (`materials.skyEnabled`), baked by the render worker into the environment overlay
- * (MaterialController, grep ENV OVERLAY) and lit by every visible Sun light (ADR-0144; the
- * model and the bake's traps: ADR-0142).
+ * (`materials.skyEnabled`), drawn on the GPU (chunks/lighting/sky.ts skyClear, by the
+ * environment's own passes: EnvironmentPasses, MaterialController grep ENV OVERLAY) and lit by
+ * every visible Sun light (ADR-0144; the model and the bake's traps: ADR-0142). This file is its
+ * CPU half: each sun's Hosek-Wilkie coefficients and twilight factors (`packSky`), the sunlight
+ * (`physicalSun`, `sunIrradiance`), the night (`nightWeight`, `starVisibility`).
  *
  * Model data: hosekData.ts (generated from Mitsuba 3's copy of the Hosek-Wilkie tables). The sky
  * is evaluated exactly as Mitsuba's `sunsky` emitter does (debug/pt-lab checks the two against
@@ -41,7 +43,7 @@ const lum = (c: ArrayLike<number>) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c
 
 /** The model's 9 coefficients and radiance scale per RGB channel, for one sun elevation; the
  *  ground albedo is per channel (the ground layer's colour below the horizon). */
-function skyConfig(turbidity: number, albedo: ArrayLike<number>, elevation: number) {
+export function skyConfig(turbidity: number, albedo: ArrayLike<number>, elevation: number) {
     const t = Math.min(10, Math.max(1, turbidity)) - 1;          // 0..9, linear between levels
     const t0 = Math.floor(t), t1 = Math.min(9, t0 + 1), ft = t - t0;
     const x = Math.cbrt(Math.max(0, Math.min(1, elevation / (Math.PI / 2))));   // Hosek's elevation parameter
@@ -65,16 +67,6 @@ function skyConfig(turbidity: number, albedo: ArrayLike<number>, elevation: numb
         }
     }
     return { params, rad };
-}
-
-/** Sky radiance for one channel (Mitsuba's eval_sky): cosTheta to the zenith, gamma to the sun. */
-function skyRadiance(cosTheta: number, gamma: number, cfg: ReturnType<typeof skyConfig>, ch: number): number {
-    const p = cfg.params, o = ch * 9;
-    const cosG = Math.cos(gamma), cosG2 = cosG * cosG;
-    const c1 = 1 + p[o] * Math.exp(p[o + 1] / (cosTheta + 0.01));
-    const chi = (1 + cosG2) / Math.pow(1 + p[o + 8] * p[o + 8] - 2 * p[o + 8] * cosG, 1.5);
-    const c2 = p[o + 2] + p[o + 3] * Math.exp(p[o + 4] * gamma) + p[o + 5] * cosG2 + p[o + 6] * chi + p[o + 7] * Math.sqrt(Math.max(0, cosTheta));
-    return c1 * c2 * cfg.rad[ch] * SKY_SCALE;   // in the sun table's units
 }
 
 /** The sun disc's radiance (RGB) at an elevation, for the standard aperture, in the table's units. */
@@ -144,7 +136,7 @@ export const elevationOf = (dirEnv: ArrayLike<number>, horizonDeg: number): numb
  * extinction at its height above the Horizon (`physicalSun`), so white is the physical colour.
  * One function for both render modes: Direct lights with it (UniformManager), path tracing bakes
  * it into the environment (MaterialController); the clouds take their light from it. Cloud cover
- * in front of the sun is a separate factor (clouds.ts `cloudTransmittance`).
+ * in front of the sun is a separate factor (its cloud transmittance: chunks/envPasses.ts CLOUD).
  */
 export function sunIrradiance(rgb: ArrayLike<number>, dirEnv: ArrayLike<number>, physical: boolean, turbidity: number, horizonDeg: number): V3 {
     if (!physical) return [rgb[0], rgb[1], rgb[2]];
@@ -209,9 +201,9 @@ function twilightOf(d: number, moon: boolean) {
         shadowTop: d,
     };
 }
-/** Earth's shadow takes this much of each channel (dark blue), the Belt of Venus adds this (pink). */
-const SHADOW_RGB: V3 = [0.55, 0.45, 0.2];
-const BELT_RGB: V3 = [0.9, 0.1, 0.7];
+/** Earth's shadow takes this much of each channel (dark blue), the Belt of Venus adds this (pink).
+ *  The GPU's sky reads them from here (chunks/lighting/sky.ts). */
+export const SKY_GLSL_CONSTS = { SHADOW_RGB: [0.55, 0.45, 0.2] as V3, BELT_RGB: [0.9, 0.1, 0.7] as V3 };
 
 /**
  * How much of NIGHT_SKY the sky has: 0 while any Sun (not a Moon) is at or above the line, so
@@ -269,17 +261,6 @@ export function cloudSunlight(rgb: ArrayLike<number>, dirEnv: ArrayLike<number>,
     return [rgb[0] * p[0] * k, rgb[1] * p[1] * k * Math.exp(-0.6 * t), rgb[2] * p[2] * k * Math.exp(-1.5 * t)];
 }
 
-/**
- * Row j of an H-row equirect against the Sky's horizon line at `horizonDeg`: how much of the row
- * the sky covers (0 to 1; the line can cross a row) and the elevation (above the environment's
- * horizon, degrees) in the middle of the covered part. At Horizon 0 every row is whole.
- */
-export function skyRow(j: number, H: number, horizonDeg: number): { cover: number; elevation: number } {
-    const dE = 180 / H, top = 90 - j * dE, bottom = top - dE;
-    const cover = Math.min(1, Math.max(0, (top - horizonDeg) / dE));
-    return { cover, elevation: (top + Math.max(bottom, horizonDeg)) / 2 };
-}
-
 /** A Sun light as the sky sees it: where it is and how strong. */
 export interface SkySun {
     /** Unit direction TOWARD it, environment frame. */
@@ -301,75 +282,51 @@ export interface SkyParams {
     horizon: number;
 }
 
+/** The Sky's uniforms (chunks/lighting/sky.ts): per sun its direction, Hosek-Wilkie A..I per
+ *  channel, radiance scale and twilight factors; and the night. Arrays sized for `max` suns. */
+export interface SkyPack {
+    count: number;
+    dir: Float32Array;
+    hosek: Float32Array;
+    scale: Float32Array;
+    tw0: Float32Array;
+    tw1: Float32Array;
+    tw2: Float32Array;
+    night: V3;
+}
+
 /**
- * The Sky layer as RGBA, W x H, rows from +Y down, in SKY_UNIT: rgb is the sky's radiance
- * (premultiplied) and a how much of the ground it covers: 1 above the Horizon line, 0 below,
- * where the ground shows. The sky is the SUM over the suns of each one's Hosek-Wilkie sky, at its
- * own height, scaled by its colour x Power relative to the real sun at Power 1 (so one white Sun
- * of Power 1 is the model's sky exactly, a Moon at Power 0.05 a dim blue moonlit one). Above the
- * line the model is evaluated at the remapped elevation (`aboveHorizon`); the angle to a sun is
- * the true one, so the glow round it stays round. No disc: suns are lights (sunShapes.ts bakes
- * them). A sun below the line gives its share a twilight (`twilightOf`) down to TWILIGHT_END_DEG,
- * and as the twilight fades the night sky comes in (NIGHT_SKY, `nightWeight`); with no sun the sky
- * is the night sky (the stars are the shader's, env.ts envStars). Clouds are laid over
- * it afterwards (clouds.ts). Cost: one sky's worth per sun.
+ * The Sky layer's CPU half, for the GPU to draw (chunks/lighting/sky.ts skyClear): the radiance
+ * is the SUM over the suns of each one's Hosek-Wilkie sky, at its own height, scaled by its colour x
+ * Power relative to the real sun at Power 1 (so one white Sun of Power 1 is the model's sky exactly,
+ * a Moon at Power 0.05 a dim blue moonlit one). Above the Horizon line the model is evaluated at
+ * the remapped elevation (`aboveHorizon`); the angle to a sun is the true one, so the glow round it
+ * stays round. No disc: suns are lights (sunShapes.ts). A sun below the line gives its share a
+ * twilight (`twilightOf`) down to TWILIGHT_END_DEG, and as the twilight fades the night sky comes in
+ * (NIGHT_SKY, `nightWeight`); with no sun the sky is the night sky (the stars are the backdrop's).
+ * Clouds are laid over it (clouds.ts). Cost on the GPU: one sky's worth per sun.
  */
-export function bakeSky(p: SkyParams, W: number, H: number): Float32Array {
-    const out = new Float32Array(W * H * 4);
-    const rows: { cover: number; elevation: number }[] = [];
+export function packSky(p: SkyParams, max = 8): SkyPack {
+    const out: SkyPack = {
+        count: 0, dir: new Float32Array(max * 3), hosek: new Float32Array(max * 27), scale: new Float32Array(max * 3),
+        tw0: new Float32Array(max * 4), tw1: new Float32Array(max * 4), tw2: new Float32Array(max * 3), night: [0, 0, 0],
+    };
     const nightW = nightWeight(p.suns, p.horizon);
-    for (let j = 0; j < H; j++) {
-        const r = skyRow(j, H, p.horizon);
-        if (r.cover <= 0) break;
-        rows.push(r);
-        for (let i = 0; i < W; i++) {
-            const o = (j * W + i) * 4;
-            out[o + 3] = r.cover;
-            if (nightW > 0) for (let ch = 0; ch < 3; ch++) out[o + ch] = NIGHT_SKY[ch] * nightW * r.cover;
-        }
-    }
+    out.night = [NIGHT_SKY[0] * nightW, NIGHT_SKY[1] * nightW, NIGHT_SKY[2] * nightW];
     for (const { dir: sun, rgb, shape } of p.suns) {
+        if (out.count >= max) break;
         const el = elevationOf(sun, p.horizon);
         if (el <= -TWILIGHT_END_DEG || !(rgb[0] + rgb[1] + rgb[2] > 0)) continue;
         const cfg = skyConfig(p.turbidity, p.albedo, Math.max(0, el) * RAD);
-        // Twilight (a sun below the line): its factors, and the sun's horizontal bearing.
-        const tw = el < 0 ? twilightOf(-el, shape === 'Moon') : null;
-        const sh = Math.hypot(sun[0], sun[2]) || 1, shx = sun[0] / sh, shz = sun[2] / sh;
-        const f = [1, 1, 1], oz = [1, 1, 1];
-        for (let j = 0; j < rows.length; j++) {
-            const e = rows[j].elevation, ep = Math.max(0, aboveHorizon(e, p.horizon));
-            const cosT = Math.sin(ep * RAD);                                      // to the zenith, remapped
-            const y = Math.sin(e * RAD), sinT = Math.cos(e * RAD);                // the true direction
-            const k = SKY_UNIT * rows[j].cover;
-            let low = 0, shadow = 0, belt = 0;
-            if (tw) {
-                const over = 0.5 + 0.5 * cosT;                                    // the blue hour, more overhead
-                for (let ch = 0; ch < 3; ch++) oz[ch] = Math.exp(-tw.ozone[ch] * over);
-                low = tw.glow > 0 ? Math.exp(-ep / tw.glowH) : 0;
-                if (tw.antisolar > 0) {
-                    shadow = tw.antisolar * (1 - smoothstep(tw.shadowTop - 1.5, tw.shadowTop + 1.5, ep));
-                    const b = (ep - tw.shadowTop - 6) / 5;
-                    belt = tw.antisolar * Math.exp(-b * b);
-                }
-            }
-            for (let i = 0; i < W; i++) {
-                const phi = ((i + 0.5) / W - 0.5) * 2 * Math.PI;     // atan2(z, x)
-                const cp = Math.cos(phi), sp = Math.sin(phi);
-                const dx = cp * sinT, dz = sp * sinT;
-                const o = (j * W + i) * 4;
-                const cosG = Math.min(1, Math.max(-1, dx * sun[0] + y * sun[1] + dz * sun[2]));
-                const gamma = Math.acos(cosG);
-                if (tw) {
-                    const cosA = cp * shx + sp * shz;                // to the sun's bearing, horizontally
-                    const L = low > 0 ? Math.pow(0.5 + 0.5 * cosA, 6) * low : 0;
-                    const anti = shadow + belt > 0 ? (0.25 - 0.25 * cosA) * (1 - cosA) : 0;   // ((1 - cosA) / 2)^2
-                    for (let ch = 0; ch < 3; ch++) {
-                        f[ch] = (tw.dim * oz[ch] * (1 - L) + tw.glow * tw.glowTint[ch] * L)
-                            * (1 - anti * shadow * SHADOW_RGB[ch] + anti * belt * BELT_RGB[ch]);
-                    }
-                }
-                for (let ch = 0; ch < 3; ch++) out[o + ch] += Math.max(0, skyRadiance(cosT, gamma, cfg, ch)) * k * f[ch] * rgb[ch];
-            }
+        const k = out.count++;
+        out.dir.set([sun[0], sun[1], sun[2]], k * 3);
+        for (let i = 0; i < 9; i++) for (let ch = 0; ch < 3; ch++) out.hosek[(k * 9 + i) * 3 + ch] = cfg.params[ch * 9 + i];
+        for (let ch = 0; ch < 3; ch++) out.scale[k * 3 + ch] = cfg.rad[ch] * SKY_SCALE * SKY_UNIT * rgb[ch];
+        if (el < 0) {
+            const tw = twilightOf(-el, shape === 'Moon');
+            out.tw0.set([1, tw.dim, tw.glow, tw.glowH], k * 4);
+            out.tw1.set([tw.ozone[0], tw.ozone[1], tw.antisolar, tw.shadowTop], k * 4);
+            out.tw2.set(tw.glowTint, k * 3);
         }
     }
     return out;

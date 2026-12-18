@@ -82,6 +82,7 @@ export type MainToWorkerMessage =
     | { type: 'CAPTURE_SNAPSHOT'; id: string }
     | { type: 'CAPTURE_ENV_MAP'; id: string; maxEdge?: number }
     | { type: 'CAPTURE_LINEAR'; id: string }
+    | { type: 'CAPTURE_ENVIRONMENT'; id: string }
     | { type: 'TEXTURE'; textureType: 'color' | 'env'; bitmap: ImageBitmap | null }
     | { type: 'TEXTURE_HDR'; textureType: 'color' | 'env'; buffer: ArrayBuffer }
     | { type: 'PICK_WORLD_POSITION'; id: string; x: number; y: number; fast?: boolean }
@@ -136,6 +137,7 @@ export type WorkerToMainMessage =
     | { type: 'SNAPSHOT_RESULT'; id: string; blob: Blob }
     | { type: 'ENV_MAP_RESULT'; id: string; blob: Blob | null }
     | { type: 'LINEAR_RESULT'; id: string; result: { width: number; height: number; data: Float32Array } | null }
+    | { type: 'ENVIRONMENT_RESULT'; id: string; result: { width: number; height: number; data: Float32Array } | null }
     | { type: 'BOOTED'; gpuInfo?: string; halfFloatAlphaSupport?: boolean }
     | { type: 'PICK_RESULT'; id: string; position: [number, number, number] | null }
     | { type: 'FOCUS_RESULT'; id: string; distance: number }

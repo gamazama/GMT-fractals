@@ -125,6 +125,28 @@ export const GLSL_MATH_CONSTANTS = `
 const float phi = 1.61803398875;
 `;
 
+/** The inverse ACES curve and the texture colour profiles: shared by the main shader and the
+ *  environment's own programs (chunks/envPasses.ts), which read the same Ground. */
+export const TEXTURE_PROFILE_GLSL = `
+vec3 InverseACESFilm(vec3 x) {
+    float a = 2.51; float b = 0.03; float c = 2.43; float d = 0.59; float e = 0.14;
+    vec3 y = clamp(x, 0.0, 0.99);
+    vec3 A = c * y - a; vec3 B = d * y - b; vec3 C = e * y;
+    vec3 D = sqrt(max(vec3(0.0), B*B - 4.0*A*C));
+    return (-B - D) / (2.0 * A);
+}
+
+// Applies Color Profile to Texture Lookup
+// 0=sRGB, 1=Linear, 2=ACES
+vec3 applyTextureProfile(vec3 col, float mode) {
+    switch(int(mode + 0.1)) {
+    case 0: return pow(max(col, vec3(0.0)), vec3(2.2)); // sRGB -> Linear
+    case 2: return InverseACESFilm(col);                 // ACES Inverse -> Linear
+    default: return col;                                  // Linear (Pass-through)
+    }
+}
+`;
+
 export const getMathGLSL = (useRotation: boolean) => {
 
     const rotationLogic = !useRotation ? `
@@ -258,24 +280,7 @@ float snoise(vec3 v) {
 }
 #endif // LAYER3_ENABLED
 
-vec3 InverseACESFilm(vec3 x) {
-    float a = 2.51; float b = 0.03; float c = 2.43; float d = 0.59; float e = 0.14;
-    vec3 y = clamp(x, 0.0, 0.99);
-    vec3 A = c * y - a; vec3 B = d * y - b; vec3 C = e * y;
-    vec3 D = sqrt(max(vec3(0.0), B*B - 4.0*A*C));
-    return (-B - D) / (2.0 * A);
-}
-
-// Applies Color Profile to Texture Lookup
-// 0=sRGB, 1=Linear, 2=ACES
-vec3 applyTextureProfile(vec3 col, float mode) {
-    switch(int(mode + 0.1)) {
-    case 0: return pow(max(col, vec3(0.0)), vec3(2.2)); // sRGB -> Linear
-    case 2: return InverseACESFilm(col);                 // ACES Inverse -> Linear
-    default: return col;                                  // Linear (Pass-through)
-    }
-}
-
+${TEXTURE_PROFILE_GLSL}
 ${GLSL_SPHERE_FOLD}
 ${GLSL_BOX_FOLD}
 

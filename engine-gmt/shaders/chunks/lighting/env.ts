@@ -106,8 +106,8 @@ float envConeLodAt(vec2 ts, vec3 dir, float coneAngle) {
 float envConeLod(vec3 dir, float coneAngle) { return envConeLodAt(vec2(textureSize(uEnvMapTexture, 0)), dir, coneAngle); }
 
 // ENV OVERLAY (ADR-0144): a texture laid over the ground in the environment's frame, read like the
-// sky image (equirect, mipmapped, the bicubic base filter near LOD 0). Two of them, both written
-// by the render worker (MaterialController, grep ENV OVERLAY): uEnvOverlay is the Sky (rgb
+// sky image (equirect, mipmapped, the bicubic base filter near LOD 0). Two of them, both drawn
+// by the environment's own GPU pass (MaterialController, grep ENV OVERLAY): uEnvOverlay is the Sky (rgb
 // premultiplied, a = how much of the ground it covers: 1 above the horizon), uEnvSuns the Sun
 // lights (path tracing only; Direct lights them as directional lights). dirEnv is already in the
 // environment's frame. lod comes back for the caller's rough-end blend.
@@ -136,7 +136,7 @@ vec3 envSampleCore(vec3 dir, float roughness, bool baseFilter) {
     else if (uEnvSource > 0.5) {
         // Path 1: Gradient Texture
         float t = dir.y * 0.5 + 0.5;
-        col = texture(uEnvGradient, vec2(t, 0.5)).rgb;
+        col = textureLod(uEnvGradient, vec2(t, 0.5), 0.0).rgb;   // no mips: an explicit LOD costs nothing and keeps fxc off derivatives in loops
     }
     else if (uUseEnvMap > 0.5) {
         // Path 2: EnvMap Texture (Flattened else-if for compiler safety)
@@ -199,13 +199,17 @@ vec3 envSampleCore(vec3 dir, float roughness, bool baseFilter) {
 
     // 2. The Sky over the ground (ADR-0144): ground · (1 - a) + sky. Toward the rough end the
     //    overlay blends, as the image does (ADR-0069), to the solid-angle average of the whole
-    //    composite with a = 1, so a fully rough lookup reads ground and Sky together.
+    //    composite with a = 1, so a fully rough lookup reads ground and Sky together. Left out of
+    //    the environment's own programs (ENV_GROUND_ONLY, chunks/envPasses.ts): the Sky is what
+    //    they draw.
+#ifndef ENV_GROUND_ONLY
     if (uEnvOverlayOn > 0.5) {
         float ovLod;
         vec4 ov = envOverlayTex(uEnvOverlay, dir, roughness, baseFilter, ovLod);
         ov = mix(ov, vec4(uEnvOverlayAvg, 1.0), smoothstep(uEnvOverlayMaxMip - 4.0, uEnvOverlayMaxMip, ovLod));
         col = col * (1.0 - ov.a) + ov.rgb;
     }
+#endif
 
     return col;
 }
@@ -242,7 +246,8 @@ vec3 envLight(vec3 dir, float roughness, float envScale, float sunScale) {
 // growing and keeps its energy, so it never reaches past its cell.
 // Seen as far as the sky is dark (uEnvNight, set by the bake: MaterialController, grep NIGHT), the
 // Sky covers the direction (the overlay's alpha: none below the Horizon line, so the Ground hides
-// them) and the clouds let it through (uEnvCloudAlpha). Stars (materials.skyStars) scales them.
+// them) and the clouds let it through (uEnvCloudAlpha: the suns texture's alpha). Stars
+// (materials.skyStars) scales them.
 // Zero work while either is 0 (all of daytime); none in an orthographic view (one direction).
 // @assumption the field's density, brightness and colours are tuned by eye (at Stars 1 and default
 //   exposure, a 1280 x 720 view 15 deg up shows well over 100 stars on the navy night sky).
@@ -291,7 +296,7 @@ vec3 envStars(vec3 rdWorld) {
     col /= dot(col, vec3(0.2126, 0.7152, 0.0722));
     // Seen where the Sky covers and the clouds are clear.
     vec2 uv = vec2(atan(d.z, d.x) * INV_TAU + 0.5, 1.0 - acos(clamp(d.y, -1.0, 1.0)) * INV_PI);
-    float seen = textureLod(uEnvOverlay, uv, 0.0).a * (1.0 - textureLod(uEnvCloudAlpha, uv, 0.0).r);
+    float seen = textureLod(uEnvOverlay, uv, 0.0).a * (1.0 - textureLod(uEnvCloudAlpha, uv, 0.0).a);
     return col * (flux * g * keep * STAR_PEAK * uSkyStars * uEnvNight * seen);
 }
 

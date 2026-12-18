@@ -645,6 +645,10 @@ export class FractalEngine {
         
         const now = performance.now();
 
+        // The environment's GPU work first (MaterialController, grep ENV OVERLAY): a sky change bakes
+        // now and resets the accumulation, before this tick decides how to render.
+        if (!this.state.isBucketRendering) this.materials.renderEnvironment(renderer);
+
         // Idle-pause early-return. ADR-0061 migrates this by COMPOSITION, not
         // replacement: keepAwake is `session-active OR recently-woke`, where
         // recentlyWoke (`lastInteractionTime` within 1s) is the EXISTING WAKE /
@@ -1065,6 +1069,12 @@ export class FractalEngine {
      * bloom (those live in the display pass). Rows bottom-up, as GL reads them.
      * For measurement tools (debug/pt-lab); not a user-facing export.
      */
+    /** The environment's light as the main shader returns it (MaterialController
+     *  captureEnvironment): 1024 x 512 RGBA float, rows from straight down. Debug tools, the PT Lab. */
+    public captureEnvironment(): { width: number; height: number; data: Float32Array } | null {
+        return this.renderer ? this.materials.captureEnvironment(this.renderer) : null;
+    }
+
     public captureLinear(): { width: number; height: number; data: Float32Array } | null {
         const tex = this.pipeline.getOutputTexture();
         if (!tex || !tex.image) return null;

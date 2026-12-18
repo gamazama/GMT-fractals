@@ -99,10 +99,9 @@ export class GmtBucketHost implements BucketRenderHost {
 
         this.engine.pipeline.setBucketRendering(true);
 
-        // The environment at full size for the scene as it stands, now: a render started within
-        // 200 ms of a sky change would otherwise begin on the small bake and have the full one
-        // land part-way through (MaterialController flushEnvironment).
-        this.engine.materials.flushEnvironment();
+        // The environment for the scene as it stands, now, with its readbacks and importance map:
+        // they would otherwise land part-way through the render (MaterialController flushEnvironment).
+        this.engine.materials.flushEnvironment(gl);
 
         // Seed full-output resolution (constant across all image tiles).
         const fullRes = this.engine.mainUniforms[Uniforms.FullOutputResolution]?.value as THREE.Vector2 | undefined;

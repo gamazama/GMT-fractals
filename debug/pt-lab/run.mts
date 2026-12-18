@@ -36,9 +36,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as THREE from 'three';
 import { SCENES, SUN_DIR, CHART_SRGB, type LabScene, type HeroScene, type Scene, type V3, type SunSky } from './scenes.mts';
-import { bakeSky, sunIrradiance } from '../../engine-gmt/features/sunsky/sunSky';
-import { bakeSun, sunUpAxis } from '../../engine-gmt/features/sunsky/sunShapes';
-import { groundPixels, composeEnvironment, inverseACES } from '../../engine-gmt/features/sunsky/environment';
+import { inverseACES } from '../../engine-gmt/features/sunsky/environment';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const LAB = path.join(ROOT, 'debug/pt-lab');
@@ -79,11 +77,6 @@ function aimAt(dir: V3) {
     const check = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(rot.x, rot.y, 0, 'YXZ'));
     if (check.distanceTo(new THREE.Vector3(...f)) > 1e-6) throw new Error('lab: sun rotation does not reproduce its direction');
     return rot;
-}
-/** The direction toward a light as the worker computes it from its rotation (UniformManager). */
-function towardLight(rot: { x: number; y: number; z: number }): V3 {
-    const d = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(rot.x, rot.y, rot.z, 'YXZ'))).negate().normalize();
-    return [d.x, d.y, d.z];
 }
 const sunSkyDir = (p: SunSky): V3 => {
     const el = p.elevation * Math.PI / 180, az = p.azimuth * Math.PI / 180;
@@ -386,42 +379,6 @@ for (const s of labScenes) {
     fs.writeFileSync(path.join(OUT, `${s.id}.gmf`), `${labGmf}\n<Scene>\n${JSON.stringify(withSky, null, 1)}\n</Scene>\n`);
 }
 if (process.argv.includes('--scenes-only')) process.exit(0);
-const mitsubaScenes = labScenes.filter((s) => !s.shape || s.shape === 'sphere');
-if (mitsubaScenes.length) {
-    // GMT's own sky reaches Mitsuba as an environment map of the very composite the worker makes
-    // (features/sunsky/environment.ts): the Solid ground, the Sky over it, the Sun light in it.
-    const sunskyFile = (p: SunSky) => {
-        const name = `gmt-sky-${[p.elevation, p.azimuth, p.turbidity, p.ground, p.sunSize, p.sunPower].join('_')}.pfm`;
-        const file = path.join(CACHE, name);
-        if (!fs.existsSync(file)) {
-            const W = 1024, H = 512;
-            const g = solidGround(p.ground).value;
-            const dir = towardLight(aimAt(sunSkyDir(p)));   // the environment's frame is the world's (Rotation 0)
-            const ground = groundPixels({ kind: 'solid', color: [g, g, g] }, W, H);
-            const overlay = bakeSky({ suns: [{ dir, rgb: [p.sunPower, p.sunPower, p.sunPower] }], turbidity: p.turbidity, albedo: [g, g, g], horizon: 0 }, W, H);
-            const suns = new Float32Array(W * H * 4);
-            bakeSun(suns, W, H, { dir, up: sunUpAxis(dir), shape: 'Sun', size: p.sunSize, aspect: 1, roll: 0, softness: 0,
-                irradiance: sunIrradiance([p.sunPower, p.sunPower, p.sunPower], dir, true, p.turbidity, 0) });
-            const data = composeEnvironment(ground, overlay, suns, W, H, 1, 1);
-            const rgb = new Float32Array(W * H * 3);   // PFM: bottom row first
-            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++)
-                rgb[((H - 1 - y) * W + x) * 3 + c] = data[(y * W + x) * 4 + c];
-            writePfm(file, { w: W, h: H, px: rgb });
-        }
-        return name;
-    };
-    const specs = mitsubaScenes.map((s) => {
-        if (s.sky && 'sunsky' in s.sky && s.sky.strength !== 1) throw new Error(`lab: ${s.id}: GMT's own sky needs strength 1 (Strength scales the sky but not its suns)`);
-        return { ...s, material: { ...s.material, albedoEff: prepared.get(s.id)!.albedoEff },
-            ...(s.sky && 'sunsky' in s.sky ? { sky: { file: sunskyFile(s.sky.sunsky), strength: s.sky.strength } } : {}),
-            // A Sun light's reference: the directional emitter of the same irradiance (a 0.54° disc
-            // and a direction differ by far less than the noise).
-            ...(s.sunLight ? { sun: { dir: s.sunLight.dir, irradiance: s.sunLight.irradiance } } : {}) };
-    });
-    fs.writeFileSync(path.join(CACHE, 'scenes.json'), JSON.stringify(specs, null, 1));
-    execFileSync('python', ['-I', path.join(LAB, 'mitsuba.py'), 'refs', path.join(CACHE, 'scenes.json'), path.join(OUT, 'refs')], { stdio: 'inherit' });
-}
-
 const browser = await chromium.launch({
     channel: 'chrome', headless: false,
     args: ['--use-angle=d3d11', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-gpu-shader-disk-cache',
@@ -464,6 +421,42 @@ const prevOf = (cur: { formula: string } | null, prev?: { formula: string; gpuMs
 console.log(`[lab] compile, cold (${compile.direct?.formula ?? '?'}): Direct ${secs(compile.direct)}${prevOf(compile.direct, prevLine?.compile?.direct)}`
     + `  PT ${secs(compile.pt)}${prevOf(compile.pt, prevLine?.compile?.pt)}`);
 const prevMs = (id: string) => { const v = prevLine?.scenes?.[id]?.msPerSample; return typeof v === 'number' ? ` (prev ${v.toFixed(1)})` : ''; };
+
+const mitsubaScenes = labScenes.filter((s) => !s.shape || s.shape === 'sphere');
+if (mitsubaScenes.length) {
+    // GMT's own sky reaches Mitsuba as an environment map of the very picture GMT lights with:
+    // the scene loaded in GMT, its environment read back from the GPU (proxy.captureEnvironment:
+    // the Solid ground, the Sky over it, the Sun light in it, 1024 x 512, the environment's frame =
+    // the world's at Rotation 0), cached by the sky's parameters.
+    const skyFiles = new Map<string, string>();
+    for (const s of mitsubaScenes) {
+        if (!s.sky || !('sunsky' in s.sky)) continue;
+        const p = s.sky.sunsky;
+        const name = `gmt-sky-gpu-${[p.elevation, p.azimuth, p.turbidity, p.ground, p.sunSize, p.sunPower].join('_')}.pfm`;
+        skyFiles.set(s.id, name);
+        const file = path.join(CACHE, name);
+        if (fs.existsSync(file)) continue;
+        const prep = prepared.get(s.id)!;
+        await loadScene(page, gmfFor(s), prep.preset, prep.skyUrl, s.size);
+        const env = await page.evaluate(`window.__gmtProxy.captureEnvironment().then(r => { if (!r) return null; const u8 = new Uint8Array(r.data.buffer); let t = ''; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return { w: r.width, h: r.height, b64: btoa(t) }; })`) as { w: number; h: number; b64: string } | null;
+        if (!env) throw new Error(`lab: ${s.id}: GMT returned no environment`);
+        const buf = Buffer.from(env.b64, 'base64');
+        const data = new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
+        const rgb = new Float32Array(env.w * env.h * 3);   // PFM: bottom row first; GMT's rows run from straight down too
+        for (let k = 0; k < env.w * env.h; k++) for (let c = 0; c < 3; c++) rgb[k * 3 + c] = data[k * 4 + c];
+        writePfm(file, { w: env.w, h: env.h, px: rgb });
+    }
+    const specs = mitsubaScenes.map((s) => {
+        if (s.sky && 'sunsky' in s.sky && s.sky.strength !== 1) throw new Error(`lab: ${s.id}: GMT's own sky needs strength 1 (Strength scales the sky but not its suns)`);
+        return { ...s, material: { ...s.material, albedoEff: prepared.get(s.id)!.albedoEff },
+            ...(s.sky && 'sunsky' in s.sky ? { sky: { file: skyFiles.get(s.id)!, strength: s.sky.strength } } : {}),
+            // A Sun light's reference: the directional emitter of the same irradiance (a 0.54° disc
+            // and a direction differ by far less than the noise).
+            ...(s.sunLight ? { sun: { dir: s.sunLight.dir, irradiance: s.sunLight.irradiance } } : {}) };
+    });
+    fs.writeFileSync(path.join(CACHE, 'scenes.json'), JSON.stringify(specs, null, 1));
+    execFileSync('python', ['-I', path.join(LAB, 'mitsuba.py'), 'refs', path.join(CACHE, 'scenes.json'), path.join(OUT, 'refs')], { stdio: 'inherit' });
+}
 
 const results: any[] = [];
 for (const s of scenes) {

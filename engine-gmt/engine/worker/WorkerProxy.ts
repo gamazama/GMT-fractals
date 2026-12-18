@@ -105,6 +105,7 @@ export class WorkerProxy implements AccumulationController {
     private _pendingSnapshots: Map<string, (blob: Blob) => void> = new Map();
     private _pendingEnvMaps: Map<string, (blob: Blob | null) => void> = new Map();
     private _pendingLinear: Map<string, (r: { width: number; height: number; data: Float32Array } | null) => void> = new Map();
+    private _pendingEnvironment: Map<string, (r: { width: number; height: number; data: Float32Array } | null) => void> = new Map();
     private _pendingPicks: Map<string, (pos: THREE.Vector3 | null) => void> = new Map();
     private _pendingFocusPicks: Map<string, (distance: number) => void> = new Map();
     private _pendingHistograms: Map<string, (data: Float32Array) => void> = new Map();
@@ -408,6 +409,9 @@ export class WorkerProxy implements AccumulationController {
                 break;
             case 'ENV_MAP_RESULT':
                 this._resolveRequest(msg.id, this._pendingEnvMaps, msg.blob);
+                break;
+            case 'ENVIRONMENT_RESULT':
+                this._resolveRequest(msg.id, this._pendingEnvironment, msg.result);
                 break;
             case 'LINEAR_RESULT':
                 this._resolveRequest(msg.id, this._pendingLinear, msg.result);
@@ -982,6 +986,13 @@ export class WorkerProxy implements AccumulationController {
     captureLinear(): Promise<{ width: number; height: number; data: Float32Array } | null> {
         return this._pendingRequest(this._pendingLinear,
             id => ({ type: 'CAPTURE_LINEAR', id }), null, 10000);
+    }
+
+    /** The environment's light as the main shader returns it, 1024 x 512 RGBA float, rows from
+     *  straight down (FractalEngine.captureEnvironment); null with no Sky and no baked Sun. */
+    captureEnvironment(): Promise<{ width: number; height: number; data: Float32Array } | null> {
+        return this._pendingRequest(this._pendingEnvironment,
+            id => ({ type: 'CAPTURE_ENVIRONMENT', id }), null, 10000);
     }
 
     captureEnvMap(maxEdge: number = 1024): Promise<Blob | null> {
