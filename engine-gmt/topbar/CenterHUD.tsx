@@ -349,13 +349,14 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
             grabDX = startX - existing.x;
             grabDY = startY - existing.y;
         } else {
-            // Anchor where the hover popup's card sits. The popup root is inset
-            // by the Popover's p-3, so back off 12px to land the floating card
-            // over the same pixels (keeps the handle under the cursor).
+            // Anchor where the hover popup's card sits. Both popups are flush
+            // (Popover padding "flush"), so the content's box IS the card's: the
+            // floating card lands over the same pixels (the handle stays under
+            // the cursor).
             const popupEl = (e.currentTarget as HTMLElement).closest('[data-light-popup], [data-env-popup]') as HTMLElement | null;
             const r = popupEl?.getBoundingClientRect();
-            const left = (r ? r.left : startX - 120) - 12;
-            const top = (r ? r.top : startY - 12) - 12;
+            const left = r ? r.left : startX - 120;
+            const top = r ? r.top : startY - 12;
             grabDX = startX - left;
             grabDY = startY - top;
             setDetachedPanels(prev => ({ ...prev, [id]: { x: left, y: top } }));
@@ -491,7 +492,7 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                     onContextMenu={(e) => handleContextMenu(e, ['scene.background'])}
                 />
                 {envOpen && !detachedPanels[ENV_PANEL_KEY] && (
-                    <Popover width={ENV_PANEL_WIDTH} align="start" padding="thin">
+                    <Popover width={ENV_PANEL_WIDTH} align="start" padding="flush">
                         <EnvironmentContent onHandlePointerDown={(e) => beginLightPanelDrag(ENV_PANEL_KEY, e)} />
                     </Popover>
                 )}
@@ -607,9 +608,9 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                 draggable={false}
                 showClose={false}
                 className={`glass-panel flex flex-col overflow-hidden rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] ${ENV_PANEL_WIDTH}`}
-                // A thin outline, as the popup's (Popover padding "thin"): the cards and rows inside
-                // carry their own padding.
-                bodyClassName="p-1 overflow-y-auto overflow-x-hidden custom-scroll flex-1"
+                // Flush, as the popup (Popover padding "flush"): the cards and rows inside carry their
+                // own padding.
+                bodyClassName="p-0 overflow-y-auto overflow-x-hidden custom-scroll flex-1"
             >
                 <EnvironmentContent
                     detached
@@ -634,7 +635,8 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                     draggable={false}
                     showClose={false}
                     className="glass-panel flex flex-col overflow-hidden rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] w-52"
-                    bodyClassName="p-3 overflow-y-auto overflow-x-hidden custom-scroll flex-1"
+                    // Flush, as the anchored popup (Popover padding "flush").
+                    bodyClassName="p-0 overflow-y-auto overflow-x-hidden custom-scroll flex-1"
                 >
                     <LightSettingsContent
                         index={idx}

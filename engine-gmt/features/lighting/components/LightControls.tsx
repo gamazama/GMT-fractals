@@ -413,7 +413,7 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
         };
         return (
             <div className="space-y-1">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between px-2">
                     <label className="text-xs text-fg-muted font-medium">Visible Sphere</label>
                     <button
                         onClick={onToggle}
@@ -455,11 +455,11 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
     };
 
     return (
-            <div className="relative space-y-3" data-light-popup>
+            <div className="relative space-y-3 pb-2" data-light-popup>
                 <div
                     className={detached
-                        ? "flex items-center justify-between gap-2 px-2 py-1.5 -mx-3 -mt-3 bg-surface-header border-b border-line/10 rounded-t-xl select-none cursor-move touch-none"
-                        : "flex items-center justify-between border-b border-line/10 pb-2"}
+                        ? "flex items-center justify-between gap-2 px-2 py-1.5 bg-surface-header border-b border-line/10 rounded-t-xl select-none cursor-move touch-none"
+                        : "flex items-center justify-between border-b border-line/10 px-2 pt-2 pb-1.5"}
                     // Detached: the whole heading drags the panel (like a normal
                     // floating panel), minus the action buttons so they still click.
                     onPointerDown={detached && onHandlePointerDown
@@ -521,7 +521,7 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                 </div>
 
                 {light.type === 'Sphere' && (renderMode !== 1.0 || !ptAreaLights) && (
-                    <div className="text-[10px] text-warn bg-warn/15 border border-warn/30 rounded px-2 py-1 leading-tight space-y-1">
+                    <div className="mx-2 text-[10px] text-warn bg-warn/15 border border-warn/30 rounded px-2 py-1 leading-tight space-y-1">
                         <div>
                             Sphere area lights need Path Tracing mode + True Area Lights. Currently rendering as a Point at the sphere center.
                         </div>
@@ -546,7 +546,7 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                 <div className="space-y-1">
                     {/* Add Direction Control for Sun Lights */}
                     {isDirectionalType(light.type) && (
-                        <div className="mb-2">
+                        <div className="mb-2 px-2">
                             <LightDirectionControl 
                                 index={index}
                                 value={light.rotation}
@@ -614,7 +614,7 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                     {isSun && renderSunShapeSection()}
                 </div>
 
-                <div className="pt-2 border-t border-line/10 space-y-2">
+                <div className="pt-2 px-2 border-t border-line/10 space-y-2">
                     {/* Color/Temperature Toggle - Color first */}
                     <div className="flex items-center gap-1 mb-2">
                         <button
@@ -731,7 +731,7 @@ export const LightSettingsPopup = ({ index, onClose, onHandlePointerDown, onMous
     // onMouseEnter/Leave forward to the portalled panel: the popup is hover-driven
     // by the orb wrapper, but the panel is no longer a DOM descendant of it, so
     // hovering the panel must re-fire the orb's enter/leave to keep it open (ADR-0082).
-    <Popover width="w-52" onClose={onClose} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}>
+    <Popover width="w-52" padding="flush" onClose={onClose} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}>
         <LightSettingsContent index={index} onClose={onClose} onHandlePointerDown={onHandlePointerDown} />
     </Popover>
 );

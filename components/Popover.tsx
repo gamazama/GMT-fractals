@@ -18,10 +18,10 @@ interface PopoverProps {
     tutAnchor?: string;
     /** Padding. 'default' = p-3 (matches the original baked-in spacing).
      *  'none' = no horizontal padding (py-3) — for popovers whose inner rows
-     *  want flush alignment with the popover edge. 'thin' = p-1, a thin outline
-     *  round content whose own cards and rows carry their padding (the light
-     *  bar's Environment popup). */
-    padding?: 'default' | 'none' | 'thin';
+     *  want flush alignment with the popover edge. 'flush' = p-0, for content
+     *  whose cards and rows carry their own padding, as the dock's panels do
+     *  (the light bar's Environment and light popups). */
+    padding?: 'default' | 'none' | 'flush';
     /** Forwarded to the portalled panel. REQUIRED for hover-driven triggers:
      *  the panel is a body portal, not a DOM descendant of the trigger wrapper,
      *  so the wrapper's `onMouseLeave` fires when the cursor reaches the panel.
@@ -143,7 +143,7 @@ export const Popover: React.FC<PopoverProps> = ({
                     // max-h:80dvh + overflow scroll keeps content inside the viewport on
                     // mobile (the Light Studio popup has unbounded internal layout).
                     className={`${width} max-h-[80dvh] overflow-y-auto mobile-scroll bg-surface border border-line/20 rounded-xl ${
-                        padding === 'none' ? 'py-3' : padding === 'thin' ? 'p-1' : 'p-3'
+                        padding === 'none' ? 'py-3' : padding === 'flush' ? 'p-0' : 'p-3'
                     } shadow-2xl ${className}`}
                     onClick={(e) => e.stopPropagation()}
                     onMouseEnter={onMouseEnter}
