@@ -239,12 +239,12 @@ vec3 envLight(vec3 dir, float roughness, float envScale, float sunScale) {
 // Sky covers the direction (the overlay's alpha: none below the Horizon line, so the Ground hides
 // them) and the clouds let it through (uEnvCloudAlpha). Stars (materials.skyStars) scales them.
 // Zero work while either is 0 (all of daytime); none in an orthographic view (one direction).
-// @assumption the field's density, brightness and colours are tuned by eye (STAR_PEAK: at Stars 1
-//   the brightest read near white at default exposure).
+// @assumption the field's density, brightness and colours are tuned by eye (at Stars 1 and default
+//   exposure, a 1280 x 720 view 15 deg up shows well over 100 stars on the navy night sky).
 const float STAR_CELLS = 90.0;
 const float STAR_FILL = 0.75;          // the share of cells with a star
-const float STAR_FAINT = 6.0e-4;       // the faintest star's flux, the brightest's = 1 (8 magnitudes)
-const float STAR_PEAK = 1.5;           // the brightest star's peak radiance at Stars 1
+const float STAR_FAINT = 2.5e-3;       // the faintest star's flux, the brightest's = 1 (6.5 magnitudes)
+const float STAR_PEAK = 3.0;           // the brightest star's peak radiance at Stars 1
 const float STAR_SIGMA_MAX = 0.05 * 1.5707963 / STAR_CELLS;   // 3 sigma inside the jitter's margin
 
 uvec3 starHash(uvec3 v) {    // pcg3d (Jarzynski & Olano 2020)

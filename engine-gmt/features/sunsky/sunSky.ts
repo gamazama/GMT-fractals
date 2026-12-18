@@ -19,9 +19,9 @@
  * that line through `aboveHorizon`, so a sun on the line sets.
  *
  * Below the line (Stage E): each sun's share has a twilight down to 18° (`twilightOf`), the night
- * floor comes in as the last sun sets (NIGHT_FLOOR), and the stars are the shader's, shown as far
- * as `starVisibility` says (chunks/lighting/env.ts envStars). Sky that has a Sun above the line is
- * bit-identical to the sky before twilight existed.
+ * sky comes in as the twilight fades (NIGHT_SKY, `nightWeight`), and the stars are the shader's,
+ * shown as far as `starVisibility` says (chunks/lighting/env.ts envStars). Sky that has a Sun above
+ * the line is bit-identical to the sky before twilight existed.
  *
  * Units (SKY_UNIT): the sun overhead in the clearest air (elevation 90°, turbidity 1) delivers
  * irradiance 1, the scale a Directional light of Power 1 has. A Sun light's Power is on that
@@ -161,21 +161,31 @@ const smoothstep = (a: number, b: number, x: number) => {
 const TWILIGHT_END_DEG = 18;
 
 /**
- * The night sky's floor (airglow and starlight's haze), RGB radiance in SKY_UNIT over the whole
- * sky: a very dark blue-black, near black at default exposure and a deep navy at +6 EV. It comes in
- * as the last Sun sets (`nightFloorWeight`), so a sky with a Sun above the line is unchanged.
- * Not physical in scale: the real floor is about 1e-7 of the day sky, which no exposure that also
- * shows a day sky could show; this is about 1e-2 of a clear day's zenith.
- * @assumption tuned by eye (the brief's two exposures).
+ * The night sky (airglow and starlight's haze, as a photograph of the night shows it), RGB radiance
+ * in SKY_UNIT over the whole sky: a navy that reads as night at default exposure (the owner's call,
+ * 2026-12-18: night reads at normal exposure, as the day does). It comes in as the twilight fades
+ * (`nightWeight`), so a sky with a Sun above the line is unchanged. Not physical in scale: the real
+ * night is about 1e-7 of the day sky; this is about a sixth of a clear day's zenith (sun at 45°),
+ * and about 1.35x the zenith at sunset, so overhead the sky brightens a little into the night's
+ * navy while the rest of it darkens into it.
+ * @assumption tuned by eye (the navy of the night cells, `nightWeight`'s exponent with it).
  */
-export const NIGHT_FLOOR: V3 = [1.6e-4, 2.6e-4, 7e-4];
+export const NIGHT_SKY: V3 = [2.6e-3, 4.2e-3, 1.12e-2];
+/** How fast the night comes in against the twilight's brightness (`nightWeight`): above 1 so the
+ *  sky never dips below the night on the way down. */
+const NIGHT_RISE = 1.5;
+
+/** A setting sun's twilight brightness, d degrees below the line: x10^(-d/3) at the zenith (about two
+ *  orders of magnitude per 6 deg), tapering out between 12 and 18 deg. 1 at d <= 0. */
+const twilightDim = (d: number) => (d <= 0 ? 1 : Math.pow(10, -d / 3) * (1 - smoothstep(12, TWILIGHT_END_DEG, d)));
 
 /**
  * Twilight: one Sun's share of the sky while it is `d` degrees below the line (0 to
  * TWILIGHT_END_DEG), as factors on its Hosek-Wilkie sky with the sun on the line (the sky the
  * moment it sets), so at d = 0 every factor is 1 and the sky is exactly the sunset's.
  * - **Brightness** falls about two orders of magnitude per 6 deg (`dim`, x10^(-d/3) at the zenith),
- *   and the whole share tapers out between 12 and 18 deg (`end`).
+ *   and the whole share tapers out between 12 and 18 deg (`twilightDim`); the night sky comes in
+ *   as it goes (`nightWeight`).
  * - **The blue hour**: ozone (the Chappuis band) takes the red and some green out of light that
  *   crossed the atmosphere's top on its long grazing path, more overhead (`ozone`, per channel).
  * - **The afterglow**: a warm band low toward the sun's azimuth (within ~40 deg of it, `glowH` deg
@@ -190,7 +200,7 @@ function twilightOf(d: number, moon: boolean) {
     const end = 1 - smoothstep(12, TWILIGHT_END_DEG, d);
     const oz = 2 * smoothstep(0, 6, d);
     return {
-        dim: Math.pow(10, -d / 3) * end,
+        dim: twilightDim(d),
         glow: moon ? 0 : Math.pow(10, -d / 5) * end,
         ozone: [oz * 1.0, oz * 0.5, 0] as V3,
         glowTint: [1, Math.exp(-0.1 * d), Math.exp(-0.25 * d)] as V3,
@@ -204,12 +214,21 @@ const SHADOW_RGB: V3 = [0.55, 0.45, 0.2];
 const BELT_RGB: V3 = [0.9, 0.1, 0.7];
 
 /**
- * How much of NIGHT_FLOOR the sky has: 0 while any Sun (not a Moon) is at or above the line, so
- * daytime skies are untouched; 1 once every one is 6 deg below it, or with none.
+ * How much of NIGHT_SKY the sky has: 0 while any Sun (not a Moon) is at or above the line, so
+ * daytime skies are untouched; for a set Sun, 1 - twilightDim^NIGHT_RISE of its depression, so the
+ * night comes in as its twilight goes, with no dip on the way: checked from 0 to 18 deg at Haze 1,
+ * 3 and 10 (a scratch bake, 2026-12-18), the sky 30 deg up toward and away from the sun
+ * falls steadily to the night's, never below it; overhead, darker than the night at sunset, it
+ * rises steadily into it (by 2 deg, at most 2% past it);
+ * 1 with every Sun 18 deg down, or none. A Moon does not hold the night back.
  */
-export function nightFloorWeight(suns: readonly SkySun[], horizonDeg: number): number {
+export function nightWeight(suns: readonly SkySun[], horizonDeg: number): number {
     let w = 1;
-    for (const s of suns) if (s.shape !== 'Moon') w = Math.min(w, smoothstep(0, 6, -elevationOf(s.dir, horizonDeg)));
+    for (const s of suns) {
+        if (s.shape === 'Moon') continue;
+        const el = elevationOf(s.dir, horizonDeg);
+        w = Math.min(w, el >= 0 ? 0 : 1 - Math.pow(twilightDim(-el), NIGHT_RISE));
+    }
     return w;
 }
 
@@ -291,14 +310,14 @@ export interface SkyParams {
  * line the model is evaluated at the remapped elevation (`aboveHorizon`); the angle to a sun is
  * the true one, so the glow round it stays round. No disc: suns are lights (sunShapes.ts bakes
  * them). A sun below the line gives its share a twilight (`twilightOf`) down to TWILIGHT_END_DEG,
- * and as the last one sets the night floor comes in (NIGHT_FLOOR, `nightFloorWeight`); with no sun
- * the sky is the night floor (the stars are the shader's, env.ts envStars). Clouds are laid over
+ * and as the twilight fades the night sky comes in (NIGHT_SKY, `nightWeight`); with no sun the sky
+ * is the night sky (the stars are the shader's, env.ts envStars). Clouds are laid over
  * it afterwards (clouds.ts). Cost: one sky's worth per sun.
  */
 export function bakeSky(p: SkyParams, W: number, H: number): Float32Array {
     const out = new Float32Array(W * H * 4);
     const rows: { cover: number; elevation: number }[] = [];
-    const floorW = nightFloorWeight(p.suns, p.horizon);
+    const nightW = nightWeight(p.suns, p.horizon);
     for (let j = 0; j < H; j++) {
         const r = skyRow(j, H, p.horizon);
         if (r.cover <= 0) break;
@@ -306,7 +325,7 @@ export function bakeSky(p: SkyParams, W: number, H: number): Float32Array {
         for (let i = 0; i < W; i++) {
             const o = (j * W + i) * 4;
             out[o + 3] = r.cover;
-            if (floorW > 0) for (let ch = 0; ch < 3; ch++) out[o + ch] = NIGHT_FLOOR[ch] * floorW * r.cover;
+            if (nightW > 0) for (let ch = 0; ch < 3; ch++) out[o + ch] = NIGHT_SKY[ch] * nightW * r.cover;
         }
     }
     for (const { dir: sun, rgb, shape } of p.suns) {
