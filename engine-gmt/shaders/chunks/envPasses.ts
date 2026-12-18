@@ -13,7 +13,7 @@
  *   0 AMB       128 x 2: the clear sky over the line, per column, weighted as a level cloud deck sees
  *               it (row 0) and by solid angle (row 1): the clouds' ambient (clouds.ts).
  *   1 TOTALS    64 x 8: each Sun's full profile summed over the texels its bounding box covers,
- *               every 64th row per column (sunShapes.ts bakeSun's energy total).
+ *               every 64th row per column (the energy total the shape is normalised by).
  *   2 REDUCE    8 x 2: the two ambients (row 0) and per Sun (total, cloud transmittance) (row 1):
  *               uEnvConst.
  *   3 OVERLAY   W x H: the Sky with its clouds (premultiplied, alpha = cover); a second target holds
@@ -85,7 +85,7 @@ vec4 passAmb(ivec2 p) {
     return acc;
 }
 
-// Sun k's texel bounding box (sunShapes.ts bakeSun): rows j0..j1 from +Y, columns from iFrom, iCount.
+// Sun k's texel bounding box: rows j0..j1 from +Y, columns from iFrom, iCount.
 void sunBox(int k, out int j0, out int j1, out int iFrom, out int iCount) {
     vec3 d = uSnDir[k];
     float dT = PI / uEnvSize.y, dP = TAU / uEnvSize.x;

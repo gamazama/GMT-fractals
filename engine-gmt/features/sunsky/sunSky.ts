@@ -22,7 +22,7 @@
  *
  * Below the line (Stage E): each sun's share has a twilight down to 18° (`twilightOf`), the night
  * sky comes in as the twilight fades (NIGHT_SKY, `nightWeight`), and the stars are the shader's,
- * shown as far as `starVisibility` says (chunks/lighting/env.ts envStars). Sky that has a Sun above
+ * shown as far as `starVisibility` says (chunks/lighting/sky.ts envStars). Sky that has a Sun above
  * the line is bit-identical to the sky before twilight existed.
  *
  * Units (SKY_UNIT): the sun overhead in the clearest air (elevation 90°, turbidity 1) delivers
@@ -111,7 +111,7 @@ export function physicalSun(elevationDeg: number, turbidity: number): V3 {
  * horizon: e' = 90 (e - h) / (90 - h), for the Horizon control `materials.skyHorizon` = h. It keeps
  * the zenith overhead and puts the atmosphere's horizon (its bright band, sunset colours, the
  * twilight, the clouds' far edge) on the line. THE one place the Horizon enters the atmosphere:
- * the sky's view directions (bakeSky), the clouds' (clouds.ts) and every sun's height
+ * the sky's view directions (sky.ts skyClear), the clouds' (sky.ts cloudsOver) and every sun's height
  * (`elevationOf`) go through it.
  */
 export function aboveHorizon(elevationDeg: number, horizonDeg: number): number {

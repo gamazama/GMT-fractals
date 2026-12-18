@@ -12,9 +12,9 @@
  * environment's horizon and turned into heights above the Sky's Horizon line by `skyAbove`
  * (sunSky.ts aboveHorizon), units SKY_UNIT.
  *
- * The models are the CPU's, line for line (the 2026-12-18 CPU bake: sunSky.ts bakeSky, clouds.ts
- * bakeClouds and cloudTransmittance, sunShapes.ts bakeSun): the noise hashes the same integer lattice
- * with the same 32-bit arithmetic, so the clouds are the same clouds.
+ * The models are the CPU bake's they replaced, line for line (bakeSky, bakeClouds, cloudTransmittance,
+ * bakeSun; in git before 38555856, checked against them to 0.02% of the mean): the noise hashes the
+ * same integer lattice with the same 32-bit arithmetic, so the clouds are the same clouds.
  * @see docs/adr/0145-every-sun-lights-the-sky.md
  */
 import { CLOUD_GLSL } from '../../../features/sunsky/clouds';
@@ -31,7 +31,7 @@ export const SKY_GLSL = `
 #define ENV_SUNS 8
 const float SKY_RAD = 0.017453292519943295;
 
-// The Sky: the suns that light the atmosphere (sunSky.ts bakeSky), each one's Hosek-Wilkie
+// The Sky: the suns that light the atmosphere (sunSky.ts packSky), each one's Hosek-Wilkie
 // coefficients A..I per channel (9 per sun) and radiance scale (x colour x Power, SKY_UNIT).
 uniform float uSkOn;                     // the Sky layer is on
 uniform float uSkLine;                   // the Horizon line, degrees (0 with the Sky off)
@@ -92,7 +92,7 @@ vec3 skyDirAt(float e, vec2 h) {
 // Loops run to uniform bounds, never to a constant with a break: fxc unrolls a constant loop, and
 // unrolled over the suns and the samples these programs compiled for seconds.
 
-// ---- the clear sky (sunSky.ts bakeSky) ----
+// ---- the clear sky (sunSky.ts packSky's model) ----
 
 // Hosek-Wilkie's sky (Mitsuba's eval_sky) for sun k, before its radiance scale.
 vec3 hosekSky(int k, float cosTheta, float gamma) {
@@ -223,7 +223,7 @@ vec2 clPoint(float rho, vec2 h) {
     return vec2(r * h.x - uClK2.y, r * h.y - CL_DRIFT_Z * uClK2.y);
 }
 
-// Lay the clouds over the clear sky of direction d (clouds.ts bakeClouds, one direction): sky is
+// Lay the clouds over the clear sky of direction d (the model clouds.ts describes): sky is
 // premultiplied by cover; e the elevation the sky was evaluated at, [bottom, top] the span the
 // texel or pixel covers (bottom already at or above the line), azWidth its width across, as an
 // angle at the layer's horizontal distance (the bake's azimuth step; a pixel's angle / cos e').
@@ -317,7 +317,7 @@ float sunEdge(float sd, float w, float aa) {
     return t * t * (3.0 - 2.0 * t);
 }
 
-// Sun k's brightness toward v (sunShapes.ts bakeSun shapeAt): x as lit, y when full. Positions are
+// Sun k's brightness toward v (sunShapes.ts): x as lit, y when full. Positions are
 // gnomonic (tangent-plane) coordinates about its direction, which keep float precision across a
 // 0.5 deg disc where acos(dot) would not. squash < 1 flattens a disc vertically (the Sky's
 // vertical): refraction near the horizon, in camera only.

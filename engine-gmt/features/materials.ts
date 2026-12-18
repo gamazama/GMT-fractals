@@ -37,7 +37,7 @@ export interface MaterialState {
     cloudSize: number;
     cloudDensity: number;
     cloudDrift: number;
-    /** The stars' brightness in a night sky (env.ts envStars): 0 none, 1 natural, 2 bright. */
+    /** The stars' brightness in a night sky (chunks/lighting/sky.ts envStars): 0 none, 1 natural, 2 bright. */
     skyStars: number;
     envGradientStops: GradientStop[] | GradientConfig;
     emission: number;
