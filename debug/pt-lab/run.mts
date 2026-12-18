@@ -31,7 +31,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as THREE from 'three';
 import { SCENES, SUN_DIR, CHART_SRGB, type LabScene, type HeroScene, type Scene, type V3, type SunSky } from './scenes.mts';
-import { bakeSunSky } from '../../engine-gmt/features/sunsky/sunSky';
+import { bakeSky, sunIrradiance } from '../../engine-gmt/features/sunsky/sunSky';
+import { bakeSun, sunUpAxis } from '../../engine-gmt/features/sunsky/sunShapes';
+import { groundPixels, composeEnvironment, inverseACES } from '../../engine-gmt/features/sunsky/environment';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const LAB = path.join(ROOT, 'debug/pt-lab');
@@ -64,6 +66,35 @@ function bakeChannel(target: number): { byte: number; value: number } {
 }
 const hex = (bytes: number[]) => '#' + bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
 
+// ── GMT's own sky (ADR-0144): a Sky layer, Sun lights and a Solid ground ──
+/** GMT aims a light along (0,0,-1) turned by Euler YXZ(x = pitch, y = yaw); `dir` points TOWARD it. */
+function aimAt(dir: V3) {
+    const f = dir.map((v) => -v) as V3;
+    const rot = { x: Math.asin(f[1]), y: Math.atan2(-f[0], -f[2]), z: 0 };
+    const check = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(rot.x, rot.y, 0, 'YXZ'));
+    if (check.distanceTo(new THREE.Vector3(...f)) > 1e-6) throw new Error('lab: sun rotation does not reproduce its direction');
+    return rot;
+}
+/** The direction toward a light as the worker computes it from its rotation (UniformManager). */
+function towardLight(rot: { x: number; y: number; z: number }): V3 {
+    const d = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(rot.x, rot.y, rot.z, 'YXZ'))).negate().normalize();
+    return [d.x, d.y, d.z];
+}
+const sunSkyDir = (p: SunSky): V3 => {
+    const el = p.elevation * Math.PI / 180, az = p.azimuth * Math.PI / 180;
+    return [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)];
+};
+/** The Sky/Fog colour (sRGB hex) whose Solid ground comes closest to a linear albedo, and the exact
+ *  value the worker makes of it (THREE.Color's sRGB decode, then uFogColorLinear's inverse ACES). */
+function solidGround(albedo: number): { hex: string; value: number } {
+    let best = { hex: '#000000', value: 0 };
+    for (let b = 0; b < 256; b++) {
+        const v = inverseACES(new THREE.Color(hex([b, b, b])).r);
+        if (Math.abs(v - albedo) < Math.abs(best.value - albedo)) best = { hex: hex([b, b, b]), value: v };
+    }
+    return best;
+}
+
 // ── the GMT preset for a lab scene ──
 // The firefly clamp is a deliberate bias (ADR-0071); truth tests measure the integrator without
 // it. Its slider stops at 200, far below a real sun's ~60000, so the lab sets it past the range.
@@ -83,19 +114,21 @@ function labPreset(s: LabScene) {
     const noLight = { type: 'Point', position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, color: '#ffffff', intensity: 0,
         falloff: 0, falloffType: 'Quadratic', fixed: false, visible: false, castShadow: true, radius: 0, softness: 0, useTemperature: false };
     const lights = [0, 1, 2].map((i) => ({ ...noLight, id: `lab${i}` }));
-    if (s.sun) {
-        // GMT aims a light along (0,0,-1) turned by Euler YXZ(x = pitch, y = yaw); s.sun.dir points TOWARD the light.
-        const f = s.sun.dir.map((v) => -v) as V3;
-        const rot = { x: Math.asin(f[1]), y: Math.atan2(-f[0], -f[2]), z: 0 };
-        const check = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(rot.x, rot.y, 0, 'YXZ'));
-        if (check.distanceTo(new THREE.Vector3(...f)) > 1e-6) throw new Error('lab: sun rotation does not reproduce its direction');
-        lights[0] = { ...lights[0], type: 'Directional', rotation: rot, intensity: s.sun.irradiance, visible: true };
-    }
-    const sky = !s.sky ? { envSource: 2, useEnvMap: false, envStrength: 0, envBackgroundStrength: 0 }
+    if (s.sun) lights[0] = { ...lights[0], type: 'Directional', rotation: aimAt(s.sun.dir), intensity: s.sun.irradiance, visible: true };
+    const sunLight = (dir: V3, power: number, size: number) => ({ ...lights[0], type: 'Sun', shape: 'Sun', size, aspect: 1, roll: 0, softness: 0,
+        rotation: aimAt(dir), intensity: power, visible: true });
+    if (s.sunLight) lights[0] = sunLight(s.sunLight.dir, s.sunLight.irradiance, s.sunLight.size);
+    let fogColor = '#000000';
+    const sky = !s.sky ? { envSource: 2, useEnvMap: false, envStrength: 0, envBackgroundStrength: 0, skyEnabled: false }
         : 'sunsky' in s.sky
-        ? { envSource: -1, envRotation: 0, sunElevation: s.sky.sunsky.elevation, sunAzimuth: s.sky.sunsky.azimuth, skyTurbidity: s.sky.sunsky.turbidity,
-            skyGround: s.sky.sunsky.albedo, sunSize: s.sky.sunsky.sunSize, envStrength: s.sky.strength, envBackgroundStrength: s.sky.strength }
-        : { envSource: 0, useEnvMap: true, envMapColorSpace: 1, envRotation: 0, envStrength: s.sky.strength, envBackgroundStrength: s.sky.strength };
+        ? (() => {
+            const p = s.sky.sunsky;
+            lights[0] = sunLight(sunSkyDir(p), p.sunPower, p.sunSize);
+            fogColor = solidGround(p.ground).hex;
+            return { envSource: 2, useEnvMap: false, envRotation: 0, envRotationX: 0, envRotationZ: 0, skyEnabled: true, skyTurbidity: p.turbidity,
+                envStrength: s.sky.strength, envBackgroundStrength: s.sky.strength };
+        })()
+        : { envSource: 0, useEnvMap: true, envMapColorSpace: 1, envRotation: 0, envStrength: s.sky.strength, envBackgroundStrength: s.sky.strength, skyEnabled: false };
     const oven = s.shape === 'oven', chart = s.shape === 'chart';
     // The chart's colours are its own: CHART_SRGB as 24 step stops, physical (linear) by default.
     const gradient = chart
@@ -117,7 +150,7 @@ function labPreset(s: LabScene) {
             // Oven: Self-illumination 1 on Full Surface = emission equal to the albedo.
             materials: { diffuse: 1, reflection: s.material.metal, specular: s.material.specular, roughness: s.material.roughness,
                 emission: oven ? 1 : 0, emissionMode: 0, rim: 0, ...sky },
-            atmosphere: { fogColor: '#000000', fogIntensity: 0, fogDensity: 0, glowIntensity: 0 },
+            atmosphere: { fogColor, fogIntensity: 0, fogDensity: 0, glowIntensity: 0 },
             coloring: { gradient, mode: 0, scale: 1, offset: 0, bias: 1, twist: 0, blendOpacity: 0, layer3Strength: 0 },
         },
     };
@@ -314,10 +347,15 @@ async function loadScene(page: Page, gmf: string, overrides: unknown, skyUrl: st
     await page.evaluate('window.__lab.settle(2000)');
     // The sky arrives on its own (fetch, parse, importance map) and can land after the compile
     // settles; samples taken before it are of a black sky. Wait until the worker has it bound.
-    const sunsky = (overrides as any)?.features?.materials?.envSource === -1;
-    if (skyUrl?.endsWith('.hdr') || sunsky) {
-        const want = sunsky ? 10 : hdrMaxMip(path.join(ROOT, skyUrl!));   // the worker bakes Sun & Sky at 1024 x 512
+    if (skyUrl?.endsWith('.hdr')) {
+        const want = hdrMaxMip(path.join(ROOT, skyUrl!));
         await page.waitForFunction(`window.__gmtProxy.getUniformsSnapshot().then(u => u && u.uEnvMaxMip === ${want})`, null, { timeout: 60_000, polling: 250 });
+    }
+    // GMT's own Sky and Sun lights: the worker bakes the environment overlay small at once and at
+    // 1024 x 512 (max mip 10) once the scene is still.
+    const lights = ((overrides as any)?.features?.lighting?.lights ?? []) as Array<{ type: string; visible: boolean }>;
+    if ((overrides as any)?.features?.materials?.skyEnabled || lights.some((l) => l.type === 'Sun' && l.visible)) {
+        await page.waitForFunction(`window.__gmtProxy.getUniformsSnapshot().then(u => u && u.uEnvOverlayOn === 1 && u.uEnvOverlayMaxMip === 10)`, null, { timeout: 60_000, polling: 250 });
     }
 }
 
@@ -342,21 +380,36 @@ for (const s of labScenes) {
 if (process.argv.includes('--scenes-only')) process.exit(0);
 const mitsubaScenes = labScenes.filter((s) => !s.shape || s.shape === 'sphere');
 if (mitsubaScenes.length) {
-    // GMT's Sun & Sky reaches Mitsuba as an environment map of the very bake the worker makes.
+    // GMT's own sky reaches Mitsuba as an environment map of the very composite the worker makes
+    // (features/sunsky/environment.ts): the Solid ground, the Sky over it, the Sun light in it.
     const sunskyFile = (p: SunSky) => {
-        const name = `gmt-sunsky-${[p.elevation, p.azimuth, p.turbidity, p.albedo, p.sunSize].join('_')}.pfm`;
+        const name = `gmt-sky-${[p.elevation, p.azimuth, p.turbidity, p.ground, p.sunSize, p.sunPower].join('_')}.pfm`;
         const file = path.join(CACHE, name);
         if (!fs.existsSync(file)) {
-            const { data, width, height } = bakeSunSky(p, 1024, 512);
-            const rgb = new Float32Array(width * height * 3);   // PFM: bottom row first
-            for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let c = 0; c < 3; c++)
-                rgb[((height - 1 - y) * width + x) * 3 + c] = data[(y * width + x) * 4 + c];
-            writePfm(file, { w: width, h: height, px: rgb });
+            const W = 1024, H = 512;
+            const g = solidGround(p.ground).value;
+            const dir = towardLight(aimAt(sunSkyDir(p)));   // the environment's frame is the world's (Rotation 0)
+            const ground = groundPixels({ kind: 'solid', color: [g, g, g] }, W, H);
+            const overlay = bakeSky({ sun: dir, turbidity: p.turbidity, albedo: [g, g, g] }, W, H);
+            const suns = new Float32Array(W * H * 4);
+            bakeSun(suns, W, H, { dir, up: sunUpAxis(dir), shape: 'Sun', size: p.sunSize, aspect: 1, roll: 0, softness: 0,
+                irradiance: sunIrradiance([p.sunPower, p.sunPower, p.sunPower], dir, true, p.turbidity) });
+            const data = composeEnvironment(ground, overlay, suns, W, H, 1, 1);
+            const rgb = new Float32Array(W * H * 3);   // PFM: bottom row first
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++)
+                rgb[((H - 1 - y) * W + x) * 3 + c] = data[(y * W + x) * 4 + c];
+            writePfm(file, { w: W, h: H, px: rgb });
         }
         return name;
     };
-    const specs = mitsubaScenes.map((s) => ({ ...s, material: { ...s.material, albedoEff: prepared.get(s.id)!.albedoEff },
-        ...(s.sky && 'sunsky' in s.sky ? { sky: { file: sunskyFile(s.sky.sunsky), strength: s.sky.strength } } : {}) }));
+    const specs = mitsubaScenes.map((s) => {
+        if (s.sky && 'sunsky' in s.sky && s.sky.strength !== 1) throw new Error(`lab: ${s.id}: GMT's own sky needs strength 1 (Sky Visibility scales its suns, Environment Light does not)`);
+        return { ...s, material: { ...s.material, albedoEff: prepared.get(s.id)!.albedoEff },
+            ...(s.sky && 'sunsky' in s.sky ? { sky: { file: sunskyFile(s.sky.sunsky), strength: s.sky.strength } } : {}),
+            // A Sun light's reference: the directional emitter of the same irradiance (a 0.54° disc
+            // and a direction differ by far less than the noise).
+            ...(s.sunLight ? { sun: { dir: s.sunLight.dir, irradiance: s.sunLight.irradiance } } : {}) };
+    });
     fs.writeFileSync(path.join(CACHE, 'scenes.json'), JSON.stringify(specs, null, 1));
     execFileSync('python', ['-I', path.join(LAB, 'mitsuba.py'), 'refs', path.join(CACHE, 'scenes.json'), path.join(OUT, 'refs')], { stdio: 'inherit' });
 }
