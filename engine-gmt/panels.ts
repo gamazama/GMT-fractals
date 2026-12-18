@@ -202,6 +202,8 @@ export const GmtPanels: PanelManifest = [
                         labelOverrides: { fogColor: 'Sky Color' },
                         showIf: (s: any) => (s.materials?.envSource ?? 1) > 1.5,
                     },
+                    // The Sky layer over that ground (ADR-0144), Haze nested under it.
+                    { type: 'feature', id: 'materials', whitelistParams: ['skyEnabled'] },
                     // Then the sky's two consumers: see it / be lit by it.
                     { type: 'feature', id: 'materials', whitelistParams: ['envBackgroundStrength', 'envStrength'] },
                 ],
