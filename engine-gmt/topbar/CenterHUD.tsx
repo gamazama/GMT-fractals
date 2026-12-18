@@ -38,7 +38,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useEngineStore } from '../../store/engineStore';
-import { LightOrb, LightSettingsPopup, LightSettingsContent, ORB_DRAG_SLOP_PX } from '../features/lighting/components/LightControls';
+import { LightOrb, LightSettingsPopup, LightSettingsContent, startDragPastSlop } from '../features/lighting/components/LightControls';
 import ShadowSettingsPopup from '../features/lighting/components/ShadowControls';
 import { FloatingPanel } from '../../components/ui';
 import { Popover } from '../../components/Popover';
@@ -291,21 +291,10 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
         if (e.button !== 0) return;
         e.stopPropagation();
         addDragStartedRef.current = false;
-        const x0 = e.clientX, y0 = e.clientY;
-        const move = (ev: PointerEvent) => {
-            if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < ORB_DRAG_SLOP_PX) return;
-            stop();
+        startDragPastSlop(e, () => {
             addDragStartedRef.current = true;
             handleAddLightDragStart();
-        };
-        const stop = () => {
-            window.removeEventListener('pointermove', move);
-            window.removeEventListener('pointerup', stop);
-            window.removeEventListener('pointercancel', stop);
-        };
-        window.addEventListener('pointermove', move);
-        window.addEventListener('pointerup', stop);
-        window.addEventListener('pointercancel', stop);
+        });
     };
 
     // Add a light of `type` as ONE undo entry: the add and its type patch in one transaction.

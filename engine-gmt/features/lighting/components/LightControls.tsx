@@ -12,7 +12,8 @@ import Slider from '../../../../components/Slider';
 import { mappingForScale, mappingForVirtual, LIGHT_RADIUS_SCALE } from '../../../../engine/features/modulation/paramMapping';
 import { Vector3Input } from '../../../../components/vector-input';
 import EmbeddedColorPicker from '../../../../components/EmbeddedColorPicker';
-import { KeyStatus, AnchorIcon, UnanchoredIcon, MenuIcon, DragHandleIcon, CloseIcon } from '../../../../components/Icons';
+import { KeyStatus, AnchorIcon, UnanchoredIcon, MenuIcon } from '../../../../components/Icons';
+import { DetachablePopupHeader } from '../../../components/DetachablePopupHeader';
 import { buildCoreLightMenuItems, buildLightActionItems, sunShapePatch } from '../utils/lightMenuUtils';
 import { KeyframeButton } from '../../../../components/KeyframeButton';
 import { evaluateTrackValue } from '../../../../utils/timelineUtils';
@@ -42,7 +43,31 @@ const RANGE_MAPPING = mappingForVirtual('lighting.light0_falloff');
 const SUN_SIZE_MAPPING = mappingForScale('log', 0.05, 120);
 
 /** How far a press on a light orb (or on the light bar's "+") moves before it is a drag rather than a tap (CSS px). */
-export const ORB_DRAG_SLOP_PX = 6;
+const ORB_DRAG_SLOP_PX = 6;
+
+/**
+ * A press that becomes a drag only once the pointer moves past ORB_DRAG_SLOP_PX: `onDragStart`
+ * runs then, once. A release before that leaves the press a tap, for the element's own onClick.
+ * Starting the drag on down hid a light's popup for the length of every tap and showed it again
+ * on release; on a phone that change under the finger cost the tap its click. The light orbs and
+ * the light bar's "+" (CenterHUD) both use it.
+ */
+export const startDragPastSlop = (e: { clientX: number; clientY: number }, onDragStart: () => void): void => {
+    const x0 = e.clientX, y0 = e.clientY;
+    const move = (ev: PointerEvent) => {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < ORB_DRAG_SLOP_PX) return;
+        stop();
+        onDragStart();
+    };
+    const stop = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', stop);
+        window.removeEventListener('pointercancel', stop);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+};
 
 export const LightOrb = ({ index, color, active, type, rotation, onClick, onDragStart }: { index: number, color: string, active: boolean, type?: LightType, rotation?: {x:number, y:number, z:number}, onClick: () => void, onDragStart: () => void }) => {
     
@@ -68,25 +93,7 @@ export const LightOrb = ({ index, color, active, type, rotation, onClick, onDrag
             onPointerDown={(e) => {
                 if (e.button !== 0) return;
                 e.stopPropagation();
-                // A press becomes a drag only once the pointer moves (open on move, not
-                // on down). Starting it on down hid the light's popup for the length of
-                // every tap and showed it again on release; on a phone that change under
-                // the finger cost the tap its click, so a second tap re-showed the popup
-                // instead of turning the light off.
-                const x0 = e.clientX, y0 = e.clientY;
-                const move = (ev: PointerEvent) => {
-                    if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < ORB_DRAG_SLOP_PX) return;
-                    stop();
-                    onDragStart();
-                };
-                const stop = () => {
-                    window.removeEventListener('pointermove', move);
-                    window.removeEventListener('pointerup', stop);
-                    window.removeEventListener('pointercancel', stop);
-                };
-                window.addEventListener('pointermove', move);
-                window.addEventListener('pointerup', stop);
-                window.addEventListener('pointercancel', stop);
+                startDragPastSlop(e, onDragStart);   // a tap stays a click (onClick below)
             }}
             onClick={(e) => {
                 e.stopPropagation();
@@ -487,35 +494,13 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
 
     return (
             <div className="relative space-y-3 pb-2" data-light-popup>
-                <div
-                    className={detached
-                        ? "flex items-center justify-between gap-2 px-2 py-1.5 bg-surface-header border-b border-line/10 rounded-t-xl select-none cursor-move touch-none"
-                        : "flex items-center justify-between border-b border-line/10 px-2 pt-2 pb-1.5"}
-                    // Detached: the whole heading drags the panel (like a normal
-                    // floating panel), minus the action buttons so they still click.
-                    onPointerDown={detached && onHandlePointerDown
-                        ? (e) => { if (!(e.target as HTMLElement).closest('button')) onHandlePointerDown(e); }
-                        : undefined}
-                >
-                    <div className="flex items-center gap-2 min-w-0">
-                        {!detached && onHandlePointerDown && (
-                            // Anchored popup only: the 2-line handle tears the panel
-                            // off. Once detached, the heading itself is the drag grip.
-                            <button
-                                type="button"
-                                onPointerDown={onHandlePointerDown}
-                                onDragStart={(e) => e.preventDefault()}
-                                draggable={false}
-                                className="p-1 -ml-1 rounded text-fg-dim hover:text-fg hover:bg-line/10 transition-colors cursor-grab active:cursor-grabbing select-none touch-none shrink-0"
-                                title="Drag off to detach panel"
-                            >
-                                <DragHandleIcon />
-                            </button>
-                        )}
-                        {!detached && !isDirectionalType(light.type) && <KeyframeButton status={posStatus} label={`Light ${index + 1} Position`} onClick={handlePositionKey} onDeleteKey={handleDeletePositionKey} onDeleteTrack={handleDeletePositionTrack} />}
-                        <SectionLabel>Light {index + 1}</SectionLabel>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
+                <DetachablePopupHeader
+                    detached={detached}
+                    onHandlePointerDown={onHandlePointerDown}
+                    onClose={onClose}
+                    label={`Light ${index + 1}`}
+                    leading={!detached && !isDirectionalType(light.type) && <KeyframeButton status={posStatus} label={`Light ${index + 1} Position`} onClick={handlePositionKey} onDeleteKey={handleDeletePositionKey} onDeleteTrack={handleDeletePositionTrack} />}
+                    trailing={<>
                         {/* A Sun is part of the environment, always world-anchored: no anchor. */}
                         {!isSun && <button
                             onClick={(e) => {
@@ -538,18 +523,8 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                         >
                             <MenuIcon />
                         </button>
-                        {detached && onClose && (
-                            <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); onClose(); }}
-                                className="p-1 rounded text-fg-dim hover:text-danger hover:bg-danger/10 transition-colors"
-                                title="Close panel"
-                            >
-                                <CloseIcon />
-                            </button>
-                        )}
-                    </div>
-                </div>
+                    </>}
+                />
 
                 {light.type === 'Sphere' && (renderMode !== 1.0 || !ptAreaLights) && (
                     <div className="mx-2 text-[10px] text-warn bg-warn/15 border border-warn/30 rounded px-2 py-1 leading-tight space-y-1">

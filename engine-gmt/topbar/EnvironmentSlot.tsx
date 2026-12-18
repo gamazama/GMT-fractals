@@ -19,8 +19,8 @@
 import React from 'react';
 import { useEngineStore } from '../../store/engineStore';
 import { PanelItems } from '../../components/PanelRouter';
-import { SectionLabel } from '../../components/SectionLabel';
-import { DragHandleIcon, CloseIcon, LandscapeIcon } from '../../components/Icons';
+import { DetachablePopupHeader } from '../components/DetachablePopupHeader';
+import { LandscapeIcon } from '../../components/Icons';
 import { getGradientCssString } from '../../utils/colorUtils';
 import { ENVIRONMENT_ITEMS } from '../panels';
 
@@ -86,41 +86,7 @@ export const EnvironmentContent: React.FC<{
     onClose?: () => void;
 }> = ({ detached = false, onHandlePointerDown, onClose }) => (
     <div className="relative space-y-2" data-env-popup data-help-id="scene.background">
-        <div
-            className={detached
-                ? 'flex items-center justify-between gap-2 px-2 py-1.5 bg-surface-header border-b border-line/10 rounded-t-xl select-none cursor-move touch-none'
-                : 'flex items-center justify-between border-b border-line/10 px-2 pt-2 pb-1.5'}
-            // Detached: the whole heading drags the card, minus its buttons (as a light's does).
-            onPointerDown={detached && onHandlePointerDown
-                ? (e) => { if (!(e.target as HTMLElement).closest('button')) onHandlePointerDown(e); }
-                : undefined}
-        >
-            <div className="flex items-center gap-2 min-w-0">
-                {!detached && onHandlePointerDown && (
-                    <button
-                        type="button"
-                        onPointerDown={onHandlePointerDown}
-                        onDragStart={(e) => e.preventDefault()}
-                        draggable={false}
-                        className="p-1 -ml-1 rounded text-fg-dim hover:text-fg hover:bg-line/10 transition-colors cursor-grab active:cursor-grabbing select-none touch-none shrink-0"
-                        title="Drag off to detach panel"
-                    >
-                        <DragHandleIcon />
-                    </button>
-                )}
-                <SectionLabel>Environment</SectionLabel>
-            </div>
-            {detached && onClose && (
-                <button
-                    type="button"
-                    onClick={(e) => { e.stopPropagation(); onClose(); }}
-                    className="p-1 rounded text-fg-dim hover:text-danger hover:bg-danger/10 transition-colors"
-                    title="Close panel"
-                >
-                    <CloseIcon />
-                </button>
-            )}
-        </div>
+        <DetachablePopupHeader detached={detached} onHandlePointerDown={onHandlePointerDown} onClose={onClose} label="Environment" />
         <PanelItems items={ENVIRONMENT_ITEMS} />
     </div>
 );
