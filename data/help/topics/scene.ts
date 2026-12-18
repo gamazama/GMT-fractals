@@ -38,7 +38,7 @@ Pick its **Source**:
 **Rotation** turns the environment any way round, since a fractal has no down, and **Align** turns its up to the view's up.
 
 ## Sky
-The **Sky** switch lays a physical daylight sky over the upper half, with the Ground below the horizon. The first Sun light lights it (add one with the **+** in the light bar): high, white noon light; low, warm light; below the horizon, night. **Haze** runs from crystal clear to hazy.
+The **Sky** switch lays a physical daylight sky over the upper half, with the Ground below the horizon. Your Sun lights light it (turning the Sky on with no Sun adds one; add more with the **+** in the light bar): high, white noon light; low, warm light; below the horizon, night. Every Sun adds its own glow, whatever its Shape: a brighter Sun brightens the sky, a coloured one tints it, and a Moon gives a dim blue moonlit sky. With the Sky on, every Sun takes the real sun's colour for its height; off, they are studio lights in their own colour. **Haze** runs from crystal clear to hazy.
 
 **Horizon** raises or lowers the sky's edge, in degrees: the sky ends there and the Ground shows below it. Sunset happens at that line, so a sun sitting on it sets, and below it is night.
 
