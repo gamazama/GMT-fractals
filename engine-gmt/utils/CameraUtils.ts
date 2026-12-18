@@ -62,19 +62,6 @@ export const CameraUtils = {
     },
 
     /**
-     * Converts a Quaternion to Euler Degrees for UI sliders.
-     */
-    getRotationDegrees: (quat: {x:number, y:number, z:number, w:number}): THREE.Vector3 => {
-        const q = new THREE.Quaternion(quat.x, quat.y, quat.z, quat.w);
-        const euler = new THREE.Euler().setFromQuaternion(q);
-        return new THREE.Vector3(
-            THREE.MathUtils.radToDeg(euler.x),
-            THREE.MathUtils.radToDeg(euler.y),
-            THREE.MathUtils.radToDeg(euler.z)
-        );
-    },
-
-    /**
      * Teleports the camera to a specific Unified Coordinate.
      * Handles the complex logic of splitting the float into High/Low precision parts
      * and resetting the local camera to (0,0,0) (The Treadmill).

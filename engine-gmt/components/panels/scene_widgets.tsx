@@ -275,12 +275,18 @@ export const OpticsDofControls: React.FC<FeatureComponentProps> = ({ sliceState,
 // --- SHARED: CAMERA POSITION/ROTATION DISPLAY ---
 // Used by both NavigationControls (Scene tab) and CameraManagerPanel
 export const CameraPositionDisplay: React.FC = () => {
-    const sceneOffset = useEngineStore(s => s.sceneOffset);
-    const cameraRot = useEngineStore(s => s.cameraRot);
+    // The store's camera fields only say WHEN to re-render: they are flushed after
+    // a move settles, and in Orbit the camera sits away from sceneOffset (its local
+    // position is the orbit arm), so the values themselves come from the live
+    // camera — the same reads the keyframe capture makes (cameraBinders.ts,
+    // captureGmtCameraKeyFrame), so this panel and a keyed camera agree.
+    useEngineStore(s => s.sceneOffset);
+    useEngineStore(s => s.cameraRot);
 
-    // World position lives entirely in sceneOffset (camera is always at origin)
-    const unified = CameraUtils.getUnifiedPosition({ x: 0, y: 0, z: 0 }, sceneOffset);
-    const rotDeg = CameraUtils.getRotationDegrees(cameraRot);
+    const unified = CameraUtils.getUnifiedFromEngine();
+    // RADIANS, as the camera.rotation.* tracks store them; the field shows degrees
+    // (convertRadToDeg) and keys the radian value.
+    const rotRad = new THREE.Vector3().setFromEuler(new THREE.Euler().setFromQuaternion(CameraUtils.getRotationFromEngine()));
 
     // ADDITIVE: the camera branch stores the raw OFFSET in liveModulations, not
     // the absolute modulated value — there is no slice base to fold it into,
@@ -290,11 +296,8 @@ export const CameraPositionDisplay: React.FC = () => {
         ['camera.unified.x', 'camera.unified.y', 'camera.unified.z'], unified, true,
     ) as THREE.Vector3 | undefined;
 
-    // Rotation deliberately has NO liveValue. `rotDeg` is DEGREES (see
-    // CameraUtils.getRotationDegrees) while the stored offset is RADIANS, so
-    // composing the two would place the indicator at a meaningless position.
-    // No marker beats a marker in the wrong place; fixing it means settling the
-    // units on the camera.rotation.* targets first.
+    // Rotation has no liveValue: the camera.rotation.* modulation units are not
+    // settled, and no marker beats a marker in the wrong place.
 
     return (
         <>
@@ -316,11 +319,11 @@ export const CameraPositionDisplay: React.FC = () => {
             <div data-help-id="cam.rotation">
                 <Vector3Input
                     label="Rotation (Degrees)"
-                    value={rotDeg}
-                    onChange={CameraUtils.teleportRotation}
-                    step={1}
-                    min={-180}
-                    max={180}
+                    value={rotRad}
+                    onChange={(r) => CameraUtils.teleportRotation(r.clone().multiplyScalar(THREE.MathUtils.RAD2DEG))}
+                    step={THREE.MathUtils.DEG2RAD}
+                    min={-Math.PI}
+                    max={Math.PI}
                     interactionMode="camera"
                     trackKeys={['camera.rotation.x', 'camera.rotation.y', 'camera.rotation.z']}
                     trackLabels={['Rotation X', 'Rotation Y', 'Rotation Z']}

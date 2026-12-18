@@ -48,6 +48,7 @@ Every GMT release, newest first.
 
 ## Unreleased
 
+- **Camera numbers in the Scene panel.** In Advanced mode the camera's Rotation showed numbers about 57 times too large (a 90° turn read as 5157°), and its Position could lag behind the camera; both now read what a camera key records, and a typed rotation lands where you type it.
 - **Less grain in path tracing.** Glossy, sky-lit scenes reach the same smoothness in half the samples or fewer, and surfaces now settle at their true brightness (they could be up to 3% off).
 - **Exposure.** A new Exposure slider in the Scene panel brightens or darkens the whole picture in stops, as a camera does.
 - **AgX tone mapping fixed.** It was washed out and about two stops too bright; it now shows the soft highlights it is known for.

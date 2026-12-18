@@ -308,7 +308,7 @@ export const BaseVectorInput: React.FC<BaseVectorInputProps> = ({
         disabled,
         highlight: highlightMap[axis],
         mapping: getAxisMapping(axis),
-        mapTextInput: isRotationMode || scale === 'pi',
+        mapTextInput: isRotationMode || scale === 'pi' || convertRadToDeg,
         liveValue: showLiveIndicator ? getLiveValue(axis) : undefined,
         defaultValue: getDefaultValue(axis),
     });

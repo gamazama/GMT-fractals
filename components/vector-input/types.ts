@@ -65,6 +65,8 @@ export interface BaseVectorInputProps {
     max?: number;
     step?: number;
     disabled?: boolean;
+    /** The value is in RADIANS and is shown, dragged and typed in degrees;
+     *  min / max / step stay in radians (as the value). */
     convertRadToDeg?: boolean;
     onDragStart?: () => void;
     onDragEnd?: () => void;
