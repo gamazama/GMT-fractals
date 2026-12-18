@@ -79,7 +79,7 @@ const BASE_SCHEMA: UniformDefinition[] = [
     { name: Uniforms.PreRotMatrix, type: 'mat3', default: new THREE.Matrix3() },
     { name: Uniforms.PostRotMatrix, type: 'mat3', default: new THREE.Matrix3() },
     { name: Uniforms.WorldRotMatrix, type: 'mat3', default: new THREE.Matrix3() },
-    { name: Uniforms.EnvRotationMatrix, type: 'mat2', default: [1, 0, 0, 1] },
+    { name: Uniforms.EnvRotationMatrix, type: 'mat3', default: new THREE.Matrix3() },   // world -> environment frame (UniformManager, grep envFrame)
     { name: Uniforms.FogColorLinear, type: 'vec3', default: new THREE.Vector3(0, 0, 0), comment: 'CPU: InverseACESFilm(uFogColor)' },
 
     // MB3D derived rotation bank — CPU-computed from live angle lanes each frame

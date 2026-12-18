@@ -189,7 +189,7 @@ export const GmtPanels: PanelManifest = [
                     // SOURCE first — what the sky is. Its own sub-controls nest
                     // beneath it via parentId (Upload/Rotation for Image, Sky
                     // Gradient for Gradient)...
-                    { type: 'feature', id: 'materials', whitelistParams: ['envSource'] },
+                    { type: 'feature', id: 'materials', whitelistParams: ['envSource'], labelSuffixes: { envRotationVec: 'env-align' } },
                     // ...and the Solid colour picker follows as a sibling row.
                     // The param lives on atmosphere NESTED under Fog Tint (its
                     // Gradient/Image home) — liftChildrenOf surfaces it as a

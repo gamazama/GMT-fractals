@@ -37,6 +37,7 @@ import { GradientPreviewLayer1, GradientPreviewLayer2 } from '../components/pane
 import { TexturingSourceToggle } from '../components/panels/gradient/TexturingSourceToggle';
 import { HistogramLayerMarker } from '../components/panels/gradient/HistogramLayerMarker';
 import { JuliaRandomize } from '../components/widgets/JuliaRandomize';
+import { EnvAlignButton } from '../components/widgets/EnvAlignButton';
 import { InteractionPicker } from '../../components/InteractionPicker';
 import { FormulaSelect } from '../components/panels/formula/FormulaSelect';
 import { QualityRenderControls } from '../components/panels/quality/QualityRenderControls';
@@ -160,6 +161,7 @@ export const registerGmtUi = () => {
     componentRegistry.register('texturing-source-toggle', TexturingSourceToggle);
     componentRegistry.register('coloring-histogram-layer-marker', HistogramLayerMarker);
     componentRegistry.register('julia-randomize', JuliaRandomize);
+    componentRegistry.register('env-align', EnvAlignButton);
     componentRegistry.register('interaction-picker', InteractionPicker);
     componentRegistry.register('formula-select', ConnectedFormulaSelect);
     componentRegistry.register('quality-render-controls', QualityRenderControls);

@@ -287,9 +287,9 @@ vec3 sampleEnvImportance(vec2 seed, out float pdf) {
     // re-apply the forward rotation when sampling the texture, returning
     // to CDF space — no double-rotation.
     vec3 dir = vec3(cos(phi) * sinT, -cosT, sin(phi) * sinT);
-    // Inverse 2D rotation = transpose. v*M in GLSL = M^T * v (row-vector
+    // Inverse rotation = transpose. v*M in GLSL = M^T * v (row-vector
     // convention), giving the inverse without an explicit transpose().
-    dir.xz = dir.xz * uEnvRotationMatrix;
+    dir = dir * uEnvRotationMatrix;
 
     // 5. pdf per solid angle at this point (Pharr/Jakob/Humphreys §14.2.4):
     //      du · dv = probability of the cell = L_ij · sin(θ_j) / S
@@ -310,8 +310,7 @@ float pdfEnvImportance(vec3 dir) {
     // Forward map: direction → (i, j). Inverse of the convention in
     // sampleEnvImportance. Apply uEnvRotationMatrix here too — the CDF
     // lives in pre-rotation env space, the BSDF-side dir is in world.
-    vec3 d = dir;
-    d.xz = uEnvRotationMatrix * d.xz;
+    vec3 d = uEnvRotationMatrix * dir;
     float theta = acos(clamp(-d.y, -1.0, 1.0));
     float phi   = atan(d.z, d.x);
     float v = theta / PI;

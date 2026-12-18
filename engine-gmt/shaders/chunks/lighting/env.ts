@@ -111,8 +111,9 @@ vec3 envSampleCore(vec3 dir, float roughness, bool baseFilter) {
     // reflections, and feeds fogRadiance — all for free through this one exit.
     if (uEnvSource > 1.5) return uFogColorLinear;
 
-    // 1. Apply Rotation (CPU Optimized: uEnvRotationMatrix, identity when rotation is 0)
-    dir.xz = uEnvRotationMatrix * dir.xz;
+    // 1. Into the environment's frame: its Rotation is a full orientation (a fractal has no
+    //    down), world -> environment, identity at Rotation 0 (UniformManager, grep envFrame).
+    dir = uEnvRotationMatrix * dir;
 
     vec3 col; // Result variable
 

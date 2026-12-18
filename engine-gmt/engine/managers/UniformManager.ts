@@ -40,6 +40,10 @@ export class UniformManager {
     // Light Calculation Cache
     private lightQuat = new THREE.Quaternion();
     private lightEuler = new THREE.Euler();
+    /** The environment's Rotation, environment frame -> world (grep envFrame). */
+    private envFrame = new THREE.Matrix4();
+    private envEuler = new THREE.Euler();
+    private envFrameKey = '';
     private lightDir = new THREE.Vector3();
     private defaultForward = new THREE.Vector3(0, 0, -1); 
 
@@ -378,12 +382,21 @@ export class UniformManager {
         
         this.uniforms[Uniforms.Time].value = state.clock?.elapsedTime || performance.now() / 1000;
 
-        const rotUniform = this.uniforms['uEnvRotation'];
-        if (rotUniform) {
-            const rot = rotUniform.value;
-            const c = Math.cos(rot);
-            const s = Math.sin(rot);
-            this.uniforms[Uniforms.EnvRotationMatrix].value = [c, s, -s, c];
+        // envFrame: the environment's Rotation (materials.envRotationX / envRotation / envRotationZ,
+        // radians, Euler YXZ) turns the environment into the world; the shader wants the inverse,
+        // world -> environment, which for a rotation is the transpose. Rotation (0, y, 0) is the
+        // old spin around the vertical, unchanged.
+        const envRotY = this.uniforms['uEnvRotation'];
+        if (envRotY) {
+            const rx = Number(this.uniforms['uEnvRotationX']?.value) || 0;
+            const ry = Number(envRotY.value) || 0;
+            const rz = Number(this.uniforms['uEnvRotationZ']?.value) || 0;
+            const key = `${rx},${ry},${rz}`;
+            if (key !== this.envFrameKey) {
+                this.envFrameKey = key;
+                this.envFrame.makeRotationFromEuler(this.envEuler.set(rx, ry, rz, 'YXZ'));
+                (this.uniforms[Uniforms.EnvRotationMatrix].value as THREE.Matrix3).setFromMatrix4(this.envFrame).transpose();
+            }
         }
 
         // Derive linear fog color from sRGB fog color (InverseACESFilm on CPU)
@@ -523,10 +536,8 @@ export class UniformManager {
                     (colArr[count] as THREE.Color).setRGB(e[0] / peak, e[1] / peak, e[2] / peak);
                     shaArr[count] = 1.0;
                     // The sky's Rotation: the shader turns a world direction into the sky's frame
-                    // with uEnvRotationMatrix (env.ts); this is the inverse, sky frame to world.
-                    const rot = uv('uEnvRotation', 0), c = Math.cos(rot), s = Math.sin(rot);
-                    const [ex, ey, ez] = sun.dir;
-                    (dirArr[count] as THREE.Vector3).set(c * ex + s * ez, ey, -s * ex + c * ez).normalize();
+                    // with uEnvRotationMatrix (env.ts); envFrame is the inverse, sky frame to world.
+                    (dirArr[count] as THREE.Vector3).set(sun.dir[0], sun.dir[1], sun.dir[2]).transformDirection(this.envFrame);
                     this.uniforms[Uniforms.LightCount].value = count + 1;
                 }
             }

@@ -18,7 +18,11 @@ export interface MaterialState {
     envMapData: string | null;
     envMapColorSpace: number; // 0=sRGB, 1=Linear, 2=ACES
     useEnvMap: boolean;
+    /** The environment's Rotation, radians, Euler YXZ: X and Z tilt it, `envRotation` is the
+     *  spin around its up (the shipped param, so saved scenes keep their spin). */
     envRotation: number;
+    envRotationX: number;
+    envRotationZ: number;
     sunElevation: number;
     sunAzimuth: number;
     skyTurbidity: number;
@@ -269,17 +273,32 @@ export const MaterialFeature: FeatureDefinition = {
             hidden: true,
             group: 'env'
         },
+        // The environment's Rotation: a full orientation, since a fractal has no down. Three scalar
+        // backers (animation and modulation key on scalars) composed into one vec3 control;
+        // `envRotation`, the shipped spin, is its Y. UniformManager builds uEnvRotationMatrix
+        // (grep envFrame); the Align action turns the environment's up to the camera's.
+        envRotationX: { type: 'float', default: 0.0, label: 'Rotation X', shortId: 'erx', uniform: 'uEnvRotationX', min: -Math.PI, max: Math.PI, step: 0.01, scale: 'pi', group: 'env', hidden: true },
         envRotation: {
             type: 'float',
             default: 0.0,
-            label: 'Rotation',
+            label: 'Rotation Y',
             shortId: 'er',
             uniform: 'uEnvRotation',
             min: 0.0, max: 6.28, step: 0.01,
             group: 'env',
+            hidden: true,
+            description: 'Spins the sky around its up.',
+            helpId: 'scene.background',
+        },
+        envRotationZ: { type: 'float', default: 0.0, label: 'Rotation Z', shortId: 'erz', uniform: 'uEnvRotationZ', min: -Math.PI, max: Math.PI, step: 0.01, scale: 'pi', group: 'env', hidden: true },
+        envRotationVec: {
+            type: 'vec3', default: new THREE.Vector3(0, 0, 0), label: 'Rotation',
+            composeFrom: ['envRotationX', 'envRotation', 'envRotationZ'],
+            min: -2 * Math.PI, max: 2 * Math.PI, step: 0.01, scale: 'pi',
+            group: 'env',
             parentId: 'envSource',
-            condition: { lt: 0.5 },
-            description: 'Spins the sky around the vertical axis.',
+            condition: { lt: 1.5 },
+            description: 'Turns the whole sky, any way round: a fractal has no down. Align turns its up to the view\'s up.',
             helpId: 'scene.background',
         },
         // --- Sun & Sky (envSource -1): Hosek-Wilkie sky + sun, baked by the worker into the sky
