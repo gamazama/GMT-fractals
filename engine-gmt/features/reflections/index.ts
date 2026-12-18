@@ -220,7 +220,7 @@ export const reflRaymarchShading = (coneAA: boolean) => `
                     // toward gray. Matches the primary Ambient IBL (shading.ts step 7).
                     // Fog mix uses the block-shared reflFogLit (env-lighting target).
                     vec3  r_kD    = (vec3(1.0) - r_F) * (1.0 - uReflection);
-                    vec3  r_envDiff = r_kD * r_albedo * mix(GetEnvMap(r_n, 1.0) * uEnvStrength, reflFogLit, reflFogW) * uDiffuse;
+                    vec3  r_envDiff = r_kD * r_albedo * mix(envIrradiance(r_n) * uEnvStrength, reflFogLit, reflFogW) * uDiffuse;
                     // Fresnel-weighted specular env lobe — the chain terminates
                     // at this hit (single bounce), so the env stands in for the
                     // ray we don't spawn.

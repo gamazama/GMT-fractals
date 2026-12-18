@@ -405,11 +405,13 @@ export class MaterialController {
         FractalEvents.emit(FRACTAL_EVENTS.SHADER_CODE, frag);
     }
     
-    private _makeGradientTexture(buffer: Uint8Array): THREE.DataTexture {
+    /** `clampEnds`: the environment's Gradient ground (uEnvGradient), read at dir.y from straight
+     *  down (0) to straight up (1): a repeating ramp blended its two ends there (a dot at each pole). */
+    private _makeGradientTexture(buffer: Uint8Array, clampEnds = false): THREE.DataTexture {
         const tex = new THREE.DataTexture(buffer as any, 256, 1, THREE.RGBAFormat);
         tex.minFilter = THREE.LinearFilter;
         tex.magFilter = THREE.LinearFilter;
-        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapS = clampEnds ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
         tex.needsUpdate = true;
         return tex;
     }
@@ -444,6 +446,10 @@ export class MaterialController {
     // GROUND LIGHT: a Lit ground (materials.groundLit) is a reflectance lit by the suns and the Sky
     // on a level surface: uGroundLight = E / pi, (1, 1, 1) while Lit is off; the shader (env.ts)
     // and the composite both multiply the ground by it.
+    // IRRADIANCE (Stage H): Direct mode's ambient is the environment's irradiance (the lit Ground
+    // under the Sky) on nine spherical harmonics, rendered by the environment's irradiance pass into
+    // a 9 x 1 float texture the main shader reads (uEnvIrradiance), whenever anything it integrates
+    // changed (renderIrradiance); never in path tracing, which samples the environment itself.
     private envImage: THREE.Texture | null = null;
     /** The image's own importance map, kept so the overlay's can replace it and give it back. */
     private envImageCDF: EnvCDFTextures | null = null;
@@ -560,6 +566,9 @@ export class MaterialController {
             this.stepComposite(renderer, true);
             changed = true;
         }
+        // Direct's ambient, after the stats (the Lit ground's light). The main shader reads it on the
+        // GPU: nothing for the caller to re-sync.
+        this.renderIrradiance(renderer, true);
         return changed;
     }
 
@@ -577,7 +586,11 @@ export class MaterialController {
     public renderBackdrop(renderer: THREE.WebGLRenderer) {
         const passes = this.ensurePasses();
         // A bucket render (a region) or an export frame cannot wait for the background compile.
-        if (!passes.ready(renderer, 'backdrop', this.syncBackdrop || this.backdropRegion !== null)) return;
+        const sync = this.syncBackdrop || this.backdropRegion !== null;
+        // Direct's ambient first: a live frame that brings it a new one starts its samples over
+        // (this frame is the first). A synchronous frame had it from flushEnvironment.
+        if (this.renderIrradiance(renderer, sync) && !sync) this.onEnvChanged?.();
+        if (!passes.ready(renderer, 'backdrop', sync)) return;
         const u = this.mainUniforms;
         const full = u[Uniforms.FullOutputResolution].value as THREE.Vector2;
         const m = this.backdropMargin();
@@ -585,8 +598,8 @@ export class MaterialController {
         const rect: [number, number, number, number] = r
             ? [r[0] - m, r[1] - m, r[2] + 2 * m, r[3] + 2 * m]
             : [-m, -m, Math.round(full.x) + 2 * m, Math.round(full.y) + 2 * m];
-        const vec = (k: string) => { const v = u[k]?.value; return v && typeof v === 'object' && 'toArray' in v ? (v as { toArray(): number[] }).toArray().join(',') : String(v); };
-        const tex = (k: string) => (u[k]?.value as THREE.Texture | null)?.uuid ?? '-';
+        const vec = (k: string) => this.uniformKey(k);
+        const tex = (k: string) => this.textureKey(k);
         const key = [rect.join(','), full.x, full.y, this.envVersion,
             vec('uCamForward'), vec('uCamBasisX'), vec('uCamBasisY'), vec('uCamType'), vec('uDOFStrength'),
             vec('uEnvRotationMatrix'), vec('uEnvSource'), vec('uFogColorLinear'), tex('uEnvGradient'), vec('uUseEnvMap'), tex('uEnvMapTexture'),
@@ -600,6 +613,38 @@ export class MaterialController {
         (u.uBackdropRect.value as THREE.Vector4).set(rect[0], rect[1], rect[2], rect[3]);
         (u.uBackdropTexel.value as THREE.Vector2).set(1 / out.size[0], 1 / out.size[1]);
         u.uBackdropScale.value = scale;
+    }
+
+    /** A main uniform's value as text, for the passes' change keys. */
+    private uniformKey(k: string): string {
+        const v = this.mainUniforms[k]?.value;
+        return v && typeof v === 'object' && 'toArray' in v ? (v as { toArray(): number[] }).toArray().join(',') : String(v);
+    }
+    private textureKey(k: string): string { return (this.mainUniforms[k]?.value as THREE.Texture | null)?.uuid ?? '-'; }
+
+    private irradianceKey = '';
+    /**
+     * IRRADIANCE: render Direct's ambient (EnvironmentPasses.irradiance) when anything it integrates
+     * changed: the ground (its source, Solid colour, Gradient, image and its profile and mips), the
+     * Lit ground's light, the Sky (envVersion bumps on every bake and its stats), the environment's
+     * Rotation (the result is in the world frame). Strength and fog are applied by the main shader.
+     * Not in path tracing; a return to Direct finds the key changed if the environment did. Until
+     * the program first compiles the texture is zeros (no ambient), and the frame that brings the
+     * first one restarts accumulation (renderBackdrop). Returns whether it rendered.
+     */
+    private renderIrradiance(renderer: THREE.WebGLRenderer, sync: boolean): boolean {
+        if (this.currentMode === 'PathTracing') return false;
+        const passes = this.ensurePasses();
+        const vec = (k: string) => this.uniformKey(k);
+        const tex = (k: string) => this.textureKey(k);
+        const key = [this.envVersion, vec('uEnvRotationMatrix'), vec('uEnvSource'), vec('uFogColorLinear'), tex('uEnvGradient'),
+            vec('uUseEnvMap'), tex('uEnvMapTexture'), vec('uEnvMapColorSpace'), vec('uEnvAvgColor'), vec('uEnvMaxMip'),
+            vec('uGroundLight'), vec('uEnvOverlayOn'), tex('uEnvOverlay')].join('|');
+        if (key === this.irradianceKey) return false;
+        if (!passes.ready(renderer, 'irradiance', sync)) return false;
+        this.irradianceKey = key;
+        passes.irradiance(renderer);
+        return true;
     }
 
     /** Compile the backdrop synchronously (an export frame cannot wait for the background compile). */
@@ -684,6 +729,7 @@ export class MaterialController {
             this.passes = new EnvironmentPasses(this.mainUniforms);
             // A program came in: bake what waited for it (and wake an idle render loop).
             this.passes.onReady = () => { this.envDirty = true; this.onEnvChanged?.(); };
+            this.assignTexture('uEnvIrradiance', this.passes.irradianceTexture);
         }
         return this.passes;
     }
@@ -994,7 +1040,7 @@ export class MaterialController {
         if (value && value.isGradientBuffer) {
              const existingTex = this.mainUniforms[key]?.value;
              if (existingTex instanceof THREE.DataTexture) existingTex.dispose();
-             valToAssign = this._makeGradientTexture(value.buffer);
+             valToAssign = this._makeGradientTexture(value.buffer, key === 'uEnvGradient');
         } else if (Array.isArray(value) && value.length > 0 && typeof (value[0] as GradientStop | null)?.color === 'string') {
             // LEGACY bare `GradientStop[]` only. A `GradientConfig` of either form (ADR-0122 —
             // a ramp gradient is `{ stops: [], ramp }`) is an object, never an array, and every
@@ -1006,7 +1052,7 @@ export class MaterialController {
             const buffer = generateGradientTextureBuffer(value);
             const existingTex = this.mainUniforms[key]?.value;
             if (existingTex instanceof THREE.DataTexture) existingTex.dispose();
-            valToAssign = this._makeGradientTexture(buffer);
+            valToAssign = this._makeGradientTexture(buffer, key === 'uEnvGradient');
         }
 
         const targets = [

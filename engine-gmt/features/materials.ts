@@ -490,6 +490,10 @@ export const MaterialFeature: FeatureDefinition = {
         { name: 'uBackdropScale', type: 'float', default: 1 },
         // A Lit ground's light (E / pi), (1, 1, 1) while Lit is off: MaterialController, GROUND LIGHT.
         { name: 'uGroundLight', type: 'vec3', default: new THREE.Vector3(1, 1, 1) },
+        // Direct's ambient (Stage H): the environment's irradiance / pi on nine spherical harmonics,
+        // world frame, 9 x 1 float (texel k = coefficient k), rendered by the environment's
+        // irradiance pass (MaterialController, grep IRRADIANCE); read by shading.ts envIrradiance.
+        { name: 'uEnvIrradiance', type: 'sampler2D', default: null },
     ],
     customUI: [
         {

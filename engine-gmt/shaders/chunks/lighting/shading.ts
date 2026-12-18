@@ -32,6 +32,26 @@ vec3 applyEnvFog(vec3 env, vec3 dir) {
     return mix(env, fogRadiance(dir) * uEnvStrength, uFogIntensity);
 }
 
+// The environment's light arriving on a surface facing n, over pi: Direct's ambient (Stage H). The
+// irradiance pass (chunks/envPasses.ts ENV_IRRADIANCE_FRAG) projects the lit Ground under the Sky,
+// world frame, on nine spherical harmonics with the cosine lobe folded in; this sums them at n. A
+// radiance, as the GetEnvMap(n, 1.0) it replaced (a uniform environment of radiance L gives L), but
+// directional: an underside takes the Ground's light, a top the Sky's, as path tracing has them
+// (within 1% on the Stage H balls). Nine texel reads, about 30 ALU. Clamped at 0: a band-limited sum
+// can ring below 0 opposite a small bright patch.
+vec3 envIrradiance(vec3 n) {
+    vec3 e = texelFetch(uEnvIrradiance, ivec2(0, 0), 0).rgb
+           + texelFetch(uEnvIrradiance, ivec2(1, 0), 0).rgb * n.y
+           + texelFetch(uEnvIrradiance, ivec2(2, 0), 0).rgb * n.z
+           + texelFetch(uEnvIrradiance, ivec2(3, 0), 0).rgb * n.x
+           + texelFetch(uEnvIrradiance, ivec2(4, 0), 0).rgb * (n.x * n.y)
+           + texelFetch(uEnvIrradiance, ivec2(5, 0), 0).rgb * (n.y * n.z)
+           + texelFetch(uEnvIrradiance, ivec2(6, 0), 0).rgb * (3.0 * n.z * n.z - 1.0)
+           + texelFetch(uEnvIrradiance, ivec2(7, 0), 0).rgb * (n.x * n.z)
+           + texelFetch(uEnvIrradiance, ivec2(8, 0), 0).rgb * (n.x * n.x - n.y * n.y);
+    return max(e, vec3(0.0));
+}
+
 // Sample environment for a miss ray (reflection/bounce), with fog and feature overrides.
 // The flat far-plane env fog spares the fraction covered by a self-fogged overlay
 // (light spheres fog themselves by their own distance inside sampleMiss and report
@@ -110,15 +130,15 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     float fresnelTerm = pow(1.0 - NdotV, uRimExponent);
     vec3 rimColor = uRimColor * fresnelTerm * uRim;
 
-    // 7. Ambient IBL — the env map acting as a dome light. Fog wraps the raw
-    // irradiance BEFORE the surface response (kD·albedo): in heavy fog the dome
-    // light reaching a surface dims/tints toward the fog colour, matching the
-    // fogged sky behind it — otherwise surfaces glow unfogged against the fog.
-    // (applyEnvFog is identity when fog is off.)
+    // 7. Ambient IBL — the environment acting as a dome light, its cosine-weighted
+    // irradiance at n (envIrradiance). Fog wraps the raw irradiance BEFORE the surface
+    // response (kD·albedo): in heavy fog the dome light reaching a surface dims/tints
+    // toward the fog colour, matching the fogged sky behind it — otherwise surfaces glow
+    // unfogged against the fog. (applyEnvFog is identity when fog is off.)
     if (uEnvStrength > 0.001) {
-        vec3 envIrradiance = applyEnvFog(GetEnvMap(n, 1.0) * uEnvStrength, n);
+        vec3 envIrr = applyEnvFog(envIrradiance(n) * uEnvStrength, n);
         vec3 kD = (vec3(1.0) - F) * (1.0 - uReflection);
-        ambient = kD * albedo * envIrradiance * uDiffuse;
+        ambient = kD * albedo * envIrr * uDiffuse;
     }
 
     // 8. Compose. AO is the environment's visibility, so it shades the environment's light only:

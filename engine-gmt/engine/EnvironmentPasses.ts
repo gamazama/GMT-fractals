@@ -17,6 +17,9 @@
  *   (the whole frame plus a margin, or one bucket plus a margin); the main shader samples it
  *   (main.ts backdropAt).
  * - `fieldSamples()` reads the cloud field's samples once (the clouds' threshold, clouds.ts).
+ * - `irradiance()` renders Direct mode's ambient, the environment's irradiance on nine spherical
+ *   harmonics, into `irradianceTexture` (9 x 1 float, no readback); the main shader reads it
+ *   (shading.ts envIrradiance). Its own small program (Stage H).
  * - `ready()` compiles the programs in the background at their first use; until then the caller
  *   keeps its change pending.
  *
@@ -32,7 +35,7 @@
  */
 import * as THREE from 'three';
 import { VERTEX_SHADER } from '../shaders/chunks/vertex';
-import { ENV_BAKE_FRAG, ENV_BACKDROP_FRAG, ENV_CLOUD_FRAG, ENV_AMB_COLS, ENV_AMB_ROWS, ENV_TOTAL_COLS } from '../shaders/chunks/envPasses';
+import { ENV_BAKE_FRAG, ENV_BACKDROP_FRAG, ENV_CLOUD_FRAG, ENV_IRRADIANCE_FRAG, ENV_IRR_GRID, ENV_AMB_COLS, ENV_AMB_ROWS, ENV_TOTAL_COLS } from '../shaders/chunks/envPasses';
 import type { SkyPack } from '../features/sunsky/sunSky';
 import type { CloudPack } from '../features/sunsky/clouds';
 import type { SunPack } from '../features/sunsky/sunShapes';
@@ -106,6 +109,7 @@ export class EnvironmentPasses {
     private bakeMat: THREE.ShaderMaterial;
     private cloudMat: THREE.ShaderMaterial;
     private backdropMat: THREE.ShaderMaterial;
+    private irradianceMat: THREE.ShaderMaterial;
     private scene = new THREE.Scene();
     private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     private quad: THREE.Mesh;
@@ -117,6 +121,7 @@ export class EnvironmentPasses {
     /** A first draw links a program compiled synchronously. */
     private scratch = floatTarget(1, 1);
     private stats = floatTarget(16, 4);
+    private irradianceTarget = floatTarget(9, 1);
     private composited: THREE.WebGLRenderTarget | null = null;
     private overlay: THREE.WebGLRenderTarget;
     private backdropTarget: THREE.WebGLRenderTarget | null = null;
@@ -172,6 +177,8 @@ export class EnvironmentPasses {
         this.bakeMat = mat(ENV_BAKE_FRAG, { ...shared, ...this.own, uGroundLight: { value: new THREE.Vector3(1, 1, 1) } });
         this.cloudMat = mat(ENV_CLOUD_FRAG, { ...shared, ...this.own });
         this.backdropMat = mat(ENV_BACKDROP_FRAG, { ...shared, ...this.own });
+        // The irradiance reads the main uniforms only (the Lit ground's light as the main shader has it).
+        this.irradianceMat = mat(ENV_IRRADIANCE_FRAG, { ...shared, uEnvIrrGrid: { value: [...ENV_IRR_GRID] } });
         this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bakeMat);
         this.quad.frustumCulled = false;
         this.scene.add(this.quad);
@@ -189,6 +196,9 @@ export class EnvironmentPasses {
     get overlayTexture(): THREE.Texture { return this.overlay.textures[0]; }
     /** The Sun lights (/ uEnvSunsScale), mipmapped; alpha = the clouds' opacity (the stars). */
     get sunsTexture(): THREE.Texture { return this.overlay.textures[1]; }
+    /** Direct's ambient: texel k = spherical-harmonic coefficient k of the irradiance / pi. Zeros
+     *  until the first `irradiance()`. */
+    get irradianceTexture(): THREE.Texture { return this.irradianceTarget.texture; }
 
     /** Nothing to draw: no Sky, no clouds, no Sun lights. */
     clear() {
@@ -279,13 +289,14 @@ export class EnvironmentPasses {
      * flush). Each compiles once and never again: every input is a uniform. Its cost goes to the
      * app's own [Compile] log.
      */
-    ready(renderer: THREE.WebGLRenderer, job: 'bake' | 'bake+clouds' | 'backdrop', sync = false): boolean {
-        const want = job === 'backdrop' ? [this.backdropMat] : job === 'bake+clouds' ? [this.bakeMat, this.cloudMat] : [this.bakeMat];
+    ready(renderer: THREE.WebGLRenderer, job: 'bake' | 'bake+clouds' | 'backdrop' | 'irradiance', sync = false): boolean {
+        const want = job === 'backdrop' ? [this.backdropMat] : job === 'irradiance' ? [this.irradianceMat]
+            : job === 'bake+clouds' ? [this.bakeMat, this.cloudMat] : [this.bakeMat];
         let ok = true;
         for (const mat of want) {
             const state = this.programs.get(mat);
             if (state === 'done') continue;
-            const name = mat === this.bakeMat ? 'bake' : mat === this.cloudMat ? 'clouds' : 'backdrop';
+            const name = mat === this.bakeMat ? 'bake' : mat === this.cloudMat ? 'clouds' : mat === this.irradianceMat ? 'irradiance' : 'backdrop';
             if (sync) {
                 const t0 = performance.now();
                 this.quad.material = mat;
@@ -364,6 +375,11 @@ export class EnvironmentPasses {
         return out;
     }
 
+    /** Direct's ambient for the environment as it stands (the main uniforms): `irradianceTexture`. */
+    irradiance(renderer: THREE.WebGLRenderer) {
+        this.within(renderer, () => this.draw(renderer, this.irradianceMat, this.irradianceTarget));
+    }
+
     /** The cloud field's FIELD_SAMPLES² samples (r: the field, g: one octave's noise), read at once. */
     fieldSamples(renderer: THREE.WebGLRenderer): Float32Array {
         const target = floatTarget(FIELD_SAMPLES, FIELD_SAMPLES);
@@ -404,10 +420,11 @@ export class EnvironmentPasses {
     }
 
     dispose() {
-        for (const t of [this.amb, this.totals, this.consts, this.sunT, this.scratch, this.stats, this.overlay, this.composited, this.backdropTarget]) t?.dispose();
+        for (const t of [this.amb, this.totals, this.consts, this.sunT, this.scratch, this.stats, this.irradianceTarget, this.overlay, this.composited, this.backdropTarget]) t?.dispose();
         this.bakeMat.dispose();
         this.cloudMat.dispose();
         this.backdropMat.dispose();
+        this.irradianceMat.dispose();
         this.quad.geometry.dispose();
     }
 }

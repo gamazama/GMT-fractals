@@ -29,6 +29,11 @@
  * every bake, 8 x 1: how much of each Sun's light comes through the clouds in front of it (clouds.ts
  * cloudTransmittance: Direct mode's light, the baked suns, the Lit ground). Its own small program,
  * so the bake carries one copy of the field (fxc inlines every call site).
+ * The IRRADIANCE program (Stage H), 9 x 1 float: Direct mode's ambient, the environment's light
+ * (the Ground, lit, under the Sky; not the Sun lights, which Direct lights as directional lights)
+ * projected on nine spherical harmonics in the WORLD frame and convolved with the cosine lobe, read
+ * by the main shader (lighting/shading.ts envIrradiance). Its own program, ground-only (no sky
+ * model), so it is small, and it runs for every scene in Direct, not only when the bake does.
  * Rows of every equirect run from straight down (row 0, v = 0) up, as env.ts reads them.
  */
 import { UNIFORMS } from './uniforms';
@@ -37,11 +42,15 @@ import { LIGHTING_ENV } from './lighting/env';
 import { SKY_GLSL } from './lighting/sky';
 import { CAMERA_PROJECTION_GLSL } from './ray';
 
-const COMMON = `${UNIFORMS}
+/** The Ground's lookup and what it reads (the IRRADIANCE program needs no more). */
+const GROUND_COMMON = `${UNIFORMS}
 ${GLSL_MATH_CONSTANTS}
 ${TEXTURE_PROFILE_GLSL}
 #define ENV_GROUND_ONLY
 ${LIGHTING_ENV}
+`;
+
+const COMMON = `${GROUND_COMMON}
 ${SKY_GLSL}
 `;
 
@@ -240,6 +249,70 @@ void main() {
     float fv = clField(q, ones, CL_OCT, CL_NONE, rem);
     o0 = uEnvCloudPass == 0 ? vec4(fv, clNoise(q.x * 0.71 + 0.3, q.y * 0.71 + 0.9, 7), 0.0, 0.0)
         : vec4(through ? 1.0 : exp(-clDensity(fv, 0.0) * uClK.z), 0.0, 0.0, 0.0);
+}
+`;
+
+/** The IRRADIANCE grid: the Sky overlay's level 4 (ENV_W / 16 x ENV_H / 16), read at its texel centres. */
+export const ENV_IRR_GRID = [64, 32] as const;
+
+// IRRADIANCE: output texel k (0..8) holds coefficient k of E(n) / pi, the cosine-convolved irradiance
+// over pi (Ramamoorthi & Hanrahan 2001), so the main shader's sum of coefficient x shPoly(k, n) is a
+// radiance, as GetEnvMap's was: a uniform environment of radiance L gives L. The integral runs over
+// the overlay's 64 x 32 level with each texel's exact solid angle; the Ground is read through the
+// main shader's own lookup (envSampleCore: Solid, Gradient, Image, the Lit ground's uGroundLight)
+// filtered to the texel (g_envConeAngle), the Sky from the overlay where it is on. Each direction is
+// taken to the world frame (the rotation matrix is world -> environment), so the main shader reads
+// the result with the world normal and the environment's Rotation costs it nothing.
+export const ENV_IRRADIANCE_FRAG = `${GROUND_COMMON}
+uniform ivec2 uEnvIrrGrid;             // ENV_IRR_GRID: loop bounds as uniforms (fxc unrolls constant ones)
+layout(location = 0) out vec4 o0;
+
+// The real spherical harmonics of bands 0..2 without their constants: 1, y, z, x, xy, yz, 3z^2 - 1,
+// xz, x^2 - y^2 (lighting/shading.ts envIrradiance evaluates the same nine, in this order).
+float shPoly(int k, vec3 d) {
+    if (k == 0) return 1.0;
+    if (k == 1) return d.y;
+    if (k == 2) return d.z;
+    if (k == 3) return d.x;
+    if (k == 4) return d.x * d.y;
+    if (k == 5) return d.y * d.z;
+    if (k == 6) return 3.0 * d.z * d.z - 1.0;
+    if (k == 7) return d.x * d.z;
+    return d.x * d.x - d.y * d.y;
+}
+
+// Coefficient k's factor: its band's cosine-lobe weight over pi (1, 2/3, 1/4) x its constant squared.
+float shScale(int k) {
+    if (k == 0) return 0.0795775;          // 1 x 1 / (4 pi)
+    if (k < 4) return 0.1591549;           // 2/3 x 3 / (4 pi)
+    if (k == 6) return 0.0248680;          // 1/4 x 5 / (16 pi)
+    if (k == 8) return 0.0746039;          // 1/4 x 15 / (16 pi)
+    return 0.2984155;                      // 1/4 x 15 / (4 pi)
+}
+
+void main() {
+    int k = int(gl_FragCoord.x);
+    int W = uEnvIrrGrid.x, H = uEnvIrrGrid.y;
+    vec3 acc = vec3(0.0);
+    g_envConeAngle = PI / float(H);
+    for (int j = 0; j < H; j++) {
+        float th0 = float(j) * PI / float(H), th1 = float(j + 1) * PI / float(H), th = 0.5 * (th0 + th1);
+        float dOmega = (cos(th0) - cos(th1)) * TAU / float(W);
+        float v = 1.0 - (float(j) + 0.5) / float(H);
+        for (int i = 0; i < W; i++) {
+            float ph = ((float(i) + 0.5) / float(W) - 0.5) * TAU;
+            vec3 dEnv = vec3(cos(ph) * sin(th), cos(th), sin(ph) * sin(th));   // row j from +Y down
+            vec3 dWorld = dEnv * uEnvRotationMatrix;
+            vec3 L = envSampleCore(dWorld, 0.0, false);
+            if (uEnvOverlayOn > 0.5) {
+                vec4 ov = textureLod(uEnvOverlay, vec2((float(i) + 0.5) / float(W), v), 4.0);
+                L = L * (1.0 - ov.a) + ov.rgb;
+            }
+            acc += L * (shPoly(k, dWorld) * dOmega);
+        }
+    }
+    g_envConeAngle = 0.0;
+    o0 = vec4(acc * shScale(k), 1.0);
 }
 `;
 
