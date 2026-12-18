@@ -1,5 +1,10 @@
 # ADR-0098: The backdrop IS the sky — Solid sky source, Sky Visibility = brightness
 
+> **Update 2026-12-18 (the controls moved; decision unchanged):** Source, the Solid colour and Sky
+> Visibility now live in the popup of the light bar's Environment square (engine-gmt/panels.ts,
+> grep `ENVIRONMENT_ITEMS`), not the Scene tab's Background & Sky section. The Solid colour reads
+> "Color" under Ground, not "Sky Color" (ADR-0144).
+
 **Status:** Accepted — 2026-07-10. Branch `feat/weave-core`. Owner-designed model ("we need sky to
 be either solid, gradient or image; sky visibility is for controlling the brightness of the
 visible sky"), replacing the fallback rule ADR-0097's UX updates had been documenting around.

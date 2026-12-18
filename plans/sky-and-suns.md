@@ -81,5 +81,8 @@ no migrations; `materials.envRotation` has shipped and needs one.
   volumetric scatter and ignores Cast Shadows; the full bake is ~350 ms in PT (a short stall 200 ms
   after a change). Open for the owner: the type menu still reads "Directional (Sun)" beside "Sun".
 - C. The square Environment slot and its popup; Background & Sky leaves the Scene tab; the "+"
-  dropdown.
+  dropdown. DONE 2026-12-18 by a builder: 24275388 .. bcdaa5d1. Mine: the popup opens on click,
+  not hover (gradient editor, file dialog, Sky Library); a Directional or Sun from "+" is aimed
+  from the camera, upper left; "Directional (Sun)" reads "Directional" (his open call answered by
+  default). On a phone (landscape) the bar's gap drops to gap-4 to fit, and the controls now touch.
 - D. Clouds. E. Stars, twilight and night. Colours ride along where they belong.

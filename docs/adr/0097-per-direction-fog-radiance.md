@@ -1,5 +1,11 @@
 # ADR-0097: Per-direction fog radiance from the environment map (aerial perspective)
 
+> **Update 2026-12-18 (the section moved; decision unchanged):** the Scene tab's "Background & Sky"
+> collapsible is gone. Its items are `ENVIRONMENT_ITEMS` in engine-gmt/panels.ts, rendered in the
+> popup of the light bar's Environment square (engine-gmt/topbar/EnvironmentSlot.tsx) under Ground
+> and Sky (ADR-0144). The lifted `atmosphere.fogColor` reads "Color" there, not "Sky Color". Fog
+> and its Sky Tint stay in the Scene tab.
+
 > **Update 2026-07-13 (env-lighting fog re-couples uEnvStrength AT THE APPLICATION SITE;
 > decision unchanged):** Update #3 decoupled `fogRadiance` from `uEnvStrength` so the VISIBLE fog
 > (background sky, primary + reflected distance fog) matches the sky even with the dome light

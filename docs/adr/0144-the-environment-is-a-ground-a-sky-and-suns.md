@@ -1,5 +1,13 @@
 # ADR-0144: The environment is a ground, a sky and suns that are lights
 
+> **Update 2026-12-18 (Stage C, where the controls are; decision unchanged):** the Ground and the Sky
+> moved out of the Scene tab into a square Environment slot, first in the light bar (owner's call;
+> engine-gmt/topbar/EnvironmentSlot.tsx). Its popup opens on click, not hover, because it holds a
+> gradient editor, a file dialog and the Sky Library. The light bar's "+" asks for Point, Sphere,
+> Directional or Sun (one source for the patches: `lightTypePatch`). A Directional or Sun added
+> there is aimed from the camera, upper left (`newLightPatch`). "Directional (Sun)" now reads
+> "Directional".
+
 **Status:** Accepted, 2026-12-18. The owner's design (`plans/sky-and-suns.md`). Supersedes the source
 model of ADR-0142 (Sun & Sky as a fourth Source); ADR-0142's sky model, its data, the area-weighted
 disc and the spline-aware importance map stand.
