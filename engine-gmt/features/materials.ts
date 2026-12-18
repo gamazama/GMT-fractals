@@ -26,6 +26,8 @@ export interface MaterialState {
     /** The Sky layer: the physical atmosphere over the upper half, the ground below (ADR-0144). */
     skyEnabled: boolean;
     skyTurbidity: number;
+    /** Where the Sky's edge sits, degrees above (or below) the environment's horizon. */
+    skyHorizon: number;
     envGradientStops: GradientStop[] | GradientConfig;
     emission: number;
     emissionMode: number;
@@ -327,6 +329,14 @@ export const MaterialFeature: FeatureDefinition = {
             type: 'float', default: 3, label: 'Haze', shortId: 'sh', uniform: 'uSkyTurbidity',
             min: 1, max: 10, step: 0.01, group: 'env', parentId: 'skyEnabled', condition: { bool: true },
             description: 'Atmospheric turbidity: 1 is a crystal-clear sky, 10 a hazy one with a soft, bright horizon and a dimmer, redder sun.',
+        },
+        // The Sky's edge (sunsky/sunSky.ts aboveHorizon): the sky and the suns' heights count from
+        // it; the Ground does not move.
+        skyHorizon: {
+            type: 'float', default: 0, label: 'Horizon', shortId: 'shz', uniform: 'uSkyHorizon',
+            min: -30, max: 30, step: 0.1, group: 'env', parentId: 'skyEnabled', condition: { bool: true },
+            description: 'Raises or lowers the sky\'s horizon, in degrees: the sky ends there and the Ground shows below it. A sun on the line sets.',
+            helpId: 'scene.background',
         },
 
         // --- EMISSION ---

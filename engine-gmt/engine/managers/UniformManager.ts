@@ -8,7 +8,7 @@ import { LightingState } from '../../features/lighting';
 import { MAX_LIGHTS } from '../../../data/constants';
 import { EngineRenderState } from '../FractalEngine';
 import { sunIrradiance } from '../../features/sunsky/sunSky';
-import { sunShapeOf, sunHalfAngle, sunUpAxis, type EnvSun } from '../../features/sunsky/sunShapes';
+import { sunShapeOf, sunHalfAngle, sunUpAxis, skySun, type EnvSun } from '../../features/sunsky/sunShapes';
 import type { GeometryState } from '../../features/geometry';
 import type { DerivedRotationSpec } from '../../types/fractal';
 import { mb3dEulerToMat3, mb3dSixPlaneToMat4, sinCosDeg, DEG_TO_RAD } from '../../utils/rotationMath';
@@ -125,6 +125,8 @@ export class UniformManager {
      */
     /** SUN LIGHTS: the visible Sun lights in the environment's frame, for the environment overlay. */
     private envSuns: EnvSun[] = [];
+    /** The light slot of each entry of envSuns. */
+    private envSunSlots: number[] = [];
     private sunScratch = new THREE.Vector3();
     private sunColor = new THREE.Color();
 
@@ -434,11 +436,13 @@ export class UniformManager {
             const pathTracing = (lighting.renderMode ?? 0) > 0.5;
             const skyOn = uv('uSkyEnabled', 0) > 0.5;
             const turbidity = uv('uSkyTurbidity', 3);
+            const horizon = skyOn ? uv('uSkyHorizon', 0) : 0;
             const worldToEnv = this.uniforms[Uniforms.EnvRotationMatrix]?.value as THREE.Matrix3 | undefined;
             let firstSunSeen = false;
             let firstSunSlot = -1;
             const moonSlots: number[] = [];
             this.envSuns.length = 0;
+            this.envSunSlots.length = 0;
 
             for (let i = 0; i < count; i++) {
                 const l = lighting.lights[i];
@@ -532,8 +536,9 @@ export class UniformManager {
                 // MaterialController bakes from envSuns), so they leave the analytic light list
                 // (intensity 0: ptActiveLight skips them). Direct mode lights each as this
                 // directional light, its angular size in uLightRadius (pbr.ts shadow penumbra); the
-                // FIRST Sun of shape Sun with the Sky on has the real sun's colour and strength at
-                // its height (sunIrradiance), as in the path tracer's bake.
+                // Sun that lights the atmosphere (skySun, with the Sky on) has the real sun's colour
+                // and strength at its height (sunIrradiance), as in the path tracer's bake. Set
+                // after the loop.
                 if (isSun && intArr[i] > 0) {
                     const shape = sunShapeOf(l);
                     const d = (dirArr[i] as THREE.Vector3);
@@ -543,19 +548,22 @@ export class UniformManager {
                     const upEnv = toEnv(this.sunScratch.set(upWorld[0], upWorld[1], upWorld[2]));
                     const c = this.sunColor.set(l.color);
                     const rgb: [number, number, number] = [c.r * intArr[i], c.g * intArr[i], c.b * intArr[i]];
-                    const physical = skyOn && !firstSunSeen && shape.shape === 'Sun';
                     if (shape.shape === 'Sun' && !firstSunSeen) { firstSunSeen = true; firstSunSlot = i; }
                     if (shape.shape === 'Moon') moonSlots.push(i);
                     this.envSuns.push({ dir: dirEnv, up: upEnv, shape: shape.shape, size: shape.size, aspect: shape.aspect, roll: shape.roll, softness: shape.softness, rgb });
-                    if (pathTracing) {
-                        intArr[i] = 0;
-                    } else {
-                        const e = sunIrradiance(rgb, dirEnv, physical, turbidity);
-                        const peak = Math.max(e[0], e[1], e[2]);
-                        intArr[i] = peak;
-                        if (peak > 0) (colArr[i] as THREE.Color).setRGB(e[0] / peak, e[1] / peak, e[2] / peak);
-                        radArr[i] = Math.tan(sunHalfAngle(shape));
-                    }
+                    this.envSunSlots.push(i);
+                    if (pathTracing) intArr[i] = 0;
+                    else radArr[i] = Math.tan(sunHalfAngle(shape));
+                }
+            }
+            if (!pathTracing) {
+                const lit = skyOn ? skySun(this.envSuns) : null;
+                for (let k = 0; k < this.envSuns.length; k++) {
+                    const s = this.envSuns[k], i = this.envSunSlots[k];
+                    const e = sunIrradiance(s.rgb, s.dir, s === lit, turbidity, horizon);
+                    const peak = Math.max(e[0], e[1], e[2]);
+                    intArr[i] = peak;
+                    if (peak > 0) (colArr[i] as THREE.Color).setRGB(e[0] / peak, e[1] / peak, e[2] / peak);
                 }
             }
             // A Moon in Direct mode: the light its lit part sends, as the path tracer's bake shows it

@@ -390,10 +390,10 @@ if (mitsubaScenes.length) {
             const g = solidGround(p.ground).value;
             const dir = towardLight(aimAt(sunSkyDir(p)));   // the environment's frame is the world's (Rotation 0)
             const ground = groundPixels({ kind: 'solid', color: [g, g, g] }, W, H);
-            const overlay = bakeSky({ sun: dir, turbidity: p.turbidity, albedo: [g, g, g] }, W, H);
+            const overlay = bakeSky({ sun: dir, turbidity: p.turbidity, albedo: [g, g, g], horizon: 0 }, W, H);
             const suns = new Float32Array(W * H * 4);
             bakeSun(suns, W, H, { dir, up: sunUpAxis(dir), shape: 'Sun', size: p.sunSize, aspect: 1, roll: 0, softness: 0,
-                irradiance: sunIrradiance([p.sunPower, p.sunPower, p.sunPower], dir, true, p.turbidity) });
+                irradiance: sunIrradiance([p.sunPower, p.sunPower, p.sunPower], dir, true, p.turbidity, 0) });
             const data = composeEnvironment(ground, overlay, suns, W, H, 1, 1);
             const rgb = new Float32Array(W * H * 3);   // PFM: bottom row first
             for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let c = 0; c < 3; c++)

@@ -95,6 +95,17 @@ export interface EnvSun {
     rgb: V3;
 }
 
+/**
+ * The Sun light that lights the atmosphere while the Sky is on: the first visible Sun of shape Sun
+ * (ADR-0144). It sets the sky's colour and takes the real sun's light (sunSky.ts sunIrradiance
+ * `physical`). THE one choice, read by the sky bake
+ * (MaterialController) and Direct mode's lights (UniformManager): change which suns light the sky
+ * here and both follow.
+ */
+export function skySun<T extends { shape: SunShape }>(suns: readonly T[]): T | null {
+    return suns.find((s) => s.shape === 'Sun') ?? null;
+}
+
 /** One Sun for bakeSun, everything in the bake's (environment's) frame. */
 export interface SunBake {
     /** Unit direction TOWARD the light. */

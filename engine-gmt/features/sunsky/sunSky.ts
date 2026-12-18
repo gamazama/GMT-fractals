@@ -14,6 +14,10 @@
  * .hdr file's do. Everything here is in the ENVIRONMENT's frame (the world turned by the
  * environment's Rotation); the caller turns the sun into it.
  *
+ * Horizon (`materials.skyHorizon`): the Sky's edge can sit above or below the environment's
+ * horizon. Every elevation the atmosphere uses, a view direction's or a sun's, is counted from
+ * that line through `aboveHorizon`, so a sun on the line sets.
+ *
  * Units (SKY_UNIT): the sun overhead in the clearest air (elevation 90°, turbidity 1) delivers
  * irradiance 1, the scale a Directional light of Power 1 has. A Sun light's Power is on that
  * scale; with the Sky on, the first Sun's light is that of the real sun at its height
@@ -104,23 +108,49 @@ export function physicalSun(elevationDeg: number, turbidity: number): V3 {
     return [L[0] * k, L[1] * k, L[2] * k];
 }
 
-/** Elevation of an environment-frame direction above the environment's horizon, degrees. */
-export const elevationOf = (dirEnv: ArrayLike<number>): number => Math.asin(Math.max(-1, Math.min(1, dirEnv[1]))) / RAD;
+/**
+ * Elevation above the Sky's horizon line, degrees, from an elevation above the environment's
+ * horizon: e' = 90 (e - h) / (90 - h), for the Horizon control `materials.skyHorizon` = h. It keeps
+ * the zenith overhead and puts the atmosphere's horizon (its bright band, sunset colours, the
+ * night fade) on the line. THE one place the Horizon enters the atmosphere: the sky's view
+ * directions (bakeSky) and every sun's height (`elevationOf`) go through it.
+ */
+export function aboveHorizon(elevationDeg: number, horizonDeg: number): number {
+    if (!horizonDeg) return elevationDeg;
+    return Math.max(-90, 90 * (elevationDeg - horizonDeg) / (90 - horizonDeg));
+}
+
+/** Elevation of an environment-frame direction above the Sky's horizon line (`aboveHorizon`),
+ *  degrees: a sun's height for the atmosphere, everywhere one is used. */
+export const elevationOf = (dirEnv: ArrayLike<number>, horizonDeg: number): number =>
+    aboveHorizon(Math.asin(Math.max(-1, Math.min(1, dirEnv[1]))) / RAD, horizonDeg);
 
 /**
  * The light a Sun delivers (RGB irradiance on a surface facing it): its colour x Power, and for
- * the FIRST Sun with the Sky on also the real sun's colour and extinction at its height
- * (`physicalSun`), so white is the physical colour. One function for both render modes: Direct
- * lights with it (UniformManager), path tracing bakes it into the environment (MaterialController).
+ * the Sun that lights the atmosphere (sunShapes.ts `skySun`) also the real sun's colour and
+ * extinction at its height above the Horizon (`physicalSun`), so white is the physical colour.
+ * One function for both render modes: Direct lights with it (UniformManager), path tracing bakes
+ * it into the environment (MaterialController).
  */
-export function sunIrradiance(rgb: ArrayLike<number>, dirEnv: ArrayLike<number>, physical: boolean, turbidity: number): V3 {
+export function sunIrradiance(rgb: ArrayLike<number>, dirEnv: ArrayLike<number>, physical: boolean, turbidity: number, horizonDeg: number): V3 {
     if (!physical) return [rgb[0], rgb[1], rgb[2]];
-    const p = physicalSun(elevationOf(dirEnv), turbidity);
+    const p = physicalSun(elevationOf(dirEnv, horizonDeg), turbidity);
     return [rgb[0] * p[0], rgb[1] * p[1], rgb[2] * p[2]];
 }
 
 /** Below this the sky is night: it fades out from the horizon to here (twilight comes later). */
 const NIGHT_DEG = -6;
+
+/**
+ * Row j of an H-row equirect against the Sky's horizon line at `horizonDeg`: how much of the row
+ * the sky covers (0 to 1; the line can cross a row) and the elevation (above the environment's
+ * horizon, degrees) in the middle of the covered part. At Horizon 0 every row is whole.
+ */
+export function skyRow(j: number, H: number, horizonDeg: number): { cover: number; elevation: number } {
+    const dE = 180 / H, top = 90 - j * dE, bottom = top - dE;
+    const cover = Math.min(1, Math.max(0, (top - horizonDeg) / dE));
+    return { cover, elevation: (top + Math.max(bottom, horizonDeg)) / 2 };
+}
 
 export interface SkyParams {
     /** Unit direction TOWARD the sun lighting the atmosphere, environment frame; null = no sun (night). */
@@ -129,32 +159,43 @@ export interface SkyParams {
     turbidity: number;
     /** Ground albedo per channel, 0 to 1: the ground layer's average colour below the horizon. */
     albedo: ArrayLike<number>;
+    /** The Horizon control, degrees (-30 to 30): where the sky's edge sits (`aboveHorizon`). */
+    horizon: number;
 }
 
 /**
  * The Sky layer as RGBA, W x H, rows from +Y down, in SKY_UNIT: rgb is the sky's radiance
- * (premultiplied) and a how much of the ground it covers: 1 above the environment's horizon, 0
- * below, where the ground shows. No disc: suns are lights (sunShapes.ts bakes them). With the sun
- * below the horizon the sky dims to black by NIGHT_DEG; with no sun it is black.
+ * (premultiplied) and a how much of the ground it covers: 1 above the Horizon line, 0 below,
+ * where the ground shows. Above the line the model is evaluated at the remapped elevation
+ * (`aboveHorizon`); the angle to the sun is the true one, so the glow round the sun stays round.
+ * No disc: suns are lights (sunShapes.ts bakes them). With the sun below the line the sky dims to
+ * black by NIGHT_DEG; with no sun it is black.
  */
 export function bakeSky(p: SkyParams, W: number, H: number): Float32Array {
     const out = new Float32Array(W * H * 4);
-    for (let j = 0; j < H / 2; j++) for (let i = 0; i < W; i++) out[(j * W + i) * 4 + 3] = 1;
+    const rows: { cover: number; elevation: number }[] = [];
+    for (let j = 0; j < H; j++) {
+        const r = skyRow(j, H, p.horizon);
+        if (r.cover <= 0) break;
+        rows.push(r);
+        for (let i = 0; i < W; i++) out[(j * W + i) * 4 + 3] = r.cover;
+    }
     const sun = p.sun;
     if (!sun) return out;
-    const el = elevationOf(sun);
+    const el = elevationOf(sun, p.horizon);
     const fade = el >= 0 ? 1 : Math.max(0, 1 - el / NIGHT_DEG);
     if (fade <= 0) return out;
     const cfg = skyConfig(p.turbidity, p.albedo, Math.max(0, el) * RAD);
-    const k = SKY_UNIT * fade;
-    for (let j = 0; j < H / 2; j++) {
-        const theta = (j + 0.5) / H * Math.PI;                    // from +Y
-        const cosT = Math.cos(theta), sinT = Math.sin(theta);
+    for (let j = 0; j < rows.length; j++) {
+        const e = rows[j].elevation;
+        const cosT = Math.sin(Math.max(0, aboveHorizon(e, p.horizon)) * RAD);   // to the zenith, remapped
+        const y = Math.sin(e * RAD), sinT = Math.cos(e * RAD);                // the true direction
+        const k = SKY_UNIT * fade * rows[j].cover;
         for (let i = 0; i < W; i++) {
             const phi = ((i + 0.5) / W - 0.5) * 2 * Math.PI;     // atan2(z, x)
             const dx = Math.cos(phi) * sinT, dz = Math.sin(phi) * sinT;
             const o = (j * W + i) * 4;
-            const cosG = Math.min(1, Math.max(-1, dx * sun[0] + cosT * sun[1] + dz * sun[2]));
+            const cosG = Math.min(1, Math.max(-1, dx * sun[0] + y * sun[1] + dz * sun[2]));
             const gamma = Math.acos(cosG);
             for (let ch = 0; ch < 3; ch++) out[o + ch] = Math.max(0, skyRadiance(cosT, gamma, cfg, ch)) * k;
         }
