@@ -27,7 +27,10 @@ How this file is kept:
    fog (which thins out upward) becomes a real medium, and uniform fog keeps today's god rays.
    Recommendation: (a), with a default extent of a few times the fractal's size so current scenes
    stay close to how they look. Not built; adaptive sampling, which I put after it, waits too.
-   (2026-12-17)
+   (2026-12-17) Scope grown 2026-12-18 at your word ("add glow to the fog work"): glow becomes a
+   light-emitting medium in path tracing, so it lights the surfaces around it (today it is added
+   along the camera ray and dropped on bounce rays: grep `bounceGlow` in pathtracer.ts). The edge
+   question covers it too.
 
 ## Gradient Explorer
 
