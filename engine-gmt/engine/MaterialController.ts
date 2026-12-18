@@ -45,6 +45,19 @@ const cyrb53 = (str: string, seed = 0) => {
     return 4294967296 * (2097151 & h2) + (h1 >>> 0);
 };
 
+/** Solid-angle average of a baked equirect sky (RGBA rows, sin-theta weighted). */
+function skyAverage(data: Float32Array, W: number, H: number): [number, number, number] {
+    let r = 0, g = 0, b = 0, sa = 0;
+    for (let j = 0; j < H; j++) {
+        const s = Math.sin(((j + 0.5) / H) * Math.PI);
+        for (let i = 0; i < W; i++) {
+            const k = (j * W + i) * 4;
+            r += data[k] * s; g += data[k + 1] * s; b += data[k + 2] * s; sa += s;
+        }
+    }
+    return sa > 0 ? [r / sa, g / sa, b / sa] : [0, 0, 0];
+}
+
 export class MaterialController {
     // We maintain two main materials to allow instant switching
     public materialDirect: THREE.ShaderMaterial;
@@ -417,6 +430,9 @@ export class MaterialController {
     private sunSkyTex: THREE.DataTexture | null = null;
     private sunSkyKey = '';
     private sunSkyTimer: ReturnType<typeof setTimeout> | null = null;
+    private sunSkySettle: ReturnType<typeof setTimeout> | null = null;
+    /** The baked sky's solid-angle average (Direct mode's rough reflections; see bindEnv). */
+    private sunSkyAvg: [number, number, number] = [0, 0, 0];
     private envUseMapParam = 0;
     private envColorSpaceParam = 0;
     private static readonly SUN_SKY_UNIFORMS = new Set(['uEnvSource', 'uSunElevation', 'uSunAzimuth', 'uSkyTurbidity', 'uSkyGround', 'uSunSize']);
@@ -445,8 +461,10 @@ export class MaterialController {
         return typeof v === 'number' && v < -0.5;
     }
 
-    /** Bind a sky texture with its mips and importance map (null: no image, uniform sampling). */
-    private bindEnv(tex: THREE.Texture | null) {
+    /** Bind a sky texture with its mips and importance map (null: no image, uniform sampling).
+     *  `avg` given: no importance map (only the path tracer reads it), just the sky's average,
+     *  which Direct mode's rough reflections blend to (ADR-0069). */
+    private bindEnv(tex: THREE.Texture | null, avg?: [number, number, number]) {
         if (tex) {
             // Not through setUniform: its dispose-on-replace would throw away the other source.
             for (const s of [this.mainUniforms, this.histogramUniforms, this.displayMaterial.uniforms, this.exportMaterial.uniforms]) {
@@ -454,7 +472,12 @@ export class MaterialController {
             }
             const img = tex.image as { width: number; height: number };
             this.setUniform('uEnvMaxMip', Math.floor(Math.log2(Math.max(img.width, img.height))));
-            this.rebuildEnvCDF(tex);
+            if (avg) {
+                this.setEnvCDFStub();
+                this.setUniform(Uniforms.EnvAvgColor, new THREE.Vector3(avg[0], avg[1], avg[2]));
+            } else {
+                this.rebuildEnvCDF(tex);
+            }
         } else {
             this.rebuildEnvCDF(null);
         }
@@ -467,7 +490,7 @@ export class MaterialController {
      * the source. Every config update re-syncs every uniform (syncConfigUniforms), so anything less
      * rebuilt the importance map and reset accumulation on every bloom or grading tweak.
      */
-    private updateSunSky() {
+    private updateSunSky(full = false) {
         this.sunSkyTimer = null;
         const on = this.sunSkyOn();
         if (!on) {
@@ -484,10 +507,18 @@ export class MaterialController {
         // Direct mode lights the sun as a directional light (UniformManager, grep SUN & SKY), so
         // its sky leaves the disc out; the path tracer keeps it in the sky.
         const disc = this.currentMode === 'PathTracing';
-        const key = JSON.stringify(p) + (disc ? '' : ' no disc');
+        const base = JSON.stringify(p) + (disc ? '' : ' no disc');
+        // sunSkySettle: a change bakes the sky at 256x128 at once (~15 ms; 1024x512 cost the
+        // worker ~190 ms, measured 2026-12-18, so a drag stalled the render), and at full size
+        // once the values have been still for 200 ms. A drag is a run of changes; no
+        // interaction flag is needed (the worker's goes stale when the render loop idles).
+        if (!(this.sunSkyTex && this.sunSkyKey === base) && !full) this.settleSunSky();
+        const key = full || (this.sunSkyTex && this.sunSkyKey === base) ? base : base + ' small';
         if (key === this.sunSkyKey && this.sunSkyTex && this.envBound === 'sunsky') return;
         if (key !== this.sunSkyKey || !this.sunSkyTex) {
-            const { data, width, height } = bakeSunSky(p, 1024, 512, disc);
+            const small = key !== base;
+            const { data, width, height } = bakeSunSky(p, small ? 256 : 1024, small ? 128 : 512, disc);
+            this.sunSkyAvg = skyAverage(data, width, height);
             const half = new Uint16Array(data.length);
             for (let i = 0; i < data.length; i++) half[i] = THREE.DataUtils.toHalfFloat(data[i]);
             // Laid out like an .hdr upload (rows from the zenith, flipY), so the importance
@@ -507,7 +538,17 @@ export class MaterialController {
         this.envBound = 'sunsky';
         this.setUniformInner('uUseEnvMap', 1);         // held while Sun & Sky is the source
         this.setUniformInner('uEnvMapColorSpace', 1);
-        this.bindEnv(this.sunSkyTex);
+        // Only the path tracer reads the importance map; Direct mode needs just the average.
+        this.bindEnv(this.sunSkyTex, disc ? undefined : this.sunSkyAvg);
+    }
+
+    /** sunSkySettle: (re)start the 200 ms quiet window after which the sky bakes at full size. */
+    private settleSunSky() {
+        if (this.sunSkySettle) clearTimeout(this.sunSkySettle);
+        this.sunSkySettle = setTimeout(() => {
+            this.sunSkySettle = null;
+            this.updateSunSky(true);
+        }, 200);
     }
 
     public setUniform(key: string, value: any): boolean {
