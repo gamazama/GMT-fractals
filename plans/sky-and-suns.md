@@ -18,9 +18,10 @@ no migrations; `materials.envRotation` has shipped and needs one.
      directional light whose size softens its shadow.
 2. **One Rotation** for the whole environment, under the Ground section, with an **Align**
    button that turns the environment's up to the camera's up ("fractals don't have a down").
-   Mine: everything turns with it, suns included (a turntable), so turning is a lookup rotation
-   with no rebake; sun directions are stored in the environment's frame; suns have no
-   camera anchor.
+   Built (87d9a48e). Mine, revised 2026-12-18: suns are **world-anchored** like every light
+   (they stay where you put them; the Rotation turns the ground and the sky, and the sky is
+   rebaked around the sun). Small bakes cost ~15 ms, so the turntable's no-rebake win is not
+   needed, and suns keep the directional lights' positioning exactly. No camera anchor for suns.
 3. **The background gets its own slot in the light box, a square**, first in the bar. Its popup
    holds Ground and Sky; the Scene tab's Background & Sky section moves there.
 4. **"+" asks what kind**: Point, Sphere, Directional, Sun. Dragging from "+" still drops a Point.
@@ -31,6 +32,43 @@ no migrations; `materials.envRotation` has shipped and needs one.
    in the environment's frame and turned at lookup (mat3); a rebake while interacting runs at
    256x128 (~15 ms) and at full size when the interaction settles; the importance map is built
    only in path tracing.
+
+## Stage B design (mine, from the decisions above)
+
+- **Ground** = `materials.envSource` Solid / Gradient / Image, rendered by the shader exactly as
+  today (an HDRI stays sharp). The Sun & Sky option (-1) leaves Source; its params
+  `sunElevation`, `sunAzimuth`, `skyGround`, `sunSize` are deleted (unshipped). `skyTurbidity`
+  stays (Haze). New `materials.skyEnabled` (Sky, default off).
+- **Overlay texture** (`uEnvOverlay`, half-float RGBA equirect in the environment's frame,
+  mipmapped like the sky image), present when the Sky is on or a Sun light is visible:
+  `rgb` = sky radiance (premultiplied), `a` = how much it covers the ground (1 above the horizon
+  with the Sky on, 0 below; 0 everywhere with the Sky off). A second channel set carries the suns
+  (separate texture or packed: builder's choice) because suns must NOT scale with Environment
+  Light: env = (ground·(1-a) + sky)·uEnvStrength + suns at every lighting/reflection call site;
+  the camera-ray backdrop scales the whole of it by Sky Visibility (suns included).
+- **Sun light type** (`LightType` 'Sun'): direction from `rotation` exactly as Directional
+  (world space; the pad and drag-to-aim unchanged; `fixed` forced false and its button hidden).
+  New light fields: `shape` 'Sun' | 'Moon' | 'Softbox' | 'Strip' | 'Ring'; `size` (deg, the main
+  angular size: disc diameter, rectangle height, ring outer diameter); `aspect` (rectangle
+  width/height, ring thickness fraction); `roll` (deg, rectangle/ring turn about its axis);
+  `softness` (edge falloff, existing field). Defaults: Sun 0.5358 deg disc with limb
+  darkening (as the Hosek sun); Moon 0.52 deg, cool white, dim (0.05 of a sun), phase lit from
+  the first Sun; Softbox 25 x 35 deg; Strip 8 x 45 deg; Ring 30 deg, 0.2 thickness. Intensity
+  and colour as a directional light's (same scale); with the Sky on, the FIRST visible Sun lights
+  the atmosphere and its colour and intensity are further multiplied by the physical sun's colour
+  (normalised) and its extinction at its height (white = physical).
+- **Path tracer**: Sun lights are left out of the analytic light list and live in the overlay
+  (importance-sampled through the env CDF, built on the CPU from ground + overlay at the same
+  composite the shader forms). **Direct**: each Sun is a directional light (as Sun & Sky's sun is
+  today, UniformManager grep SUN & SKY), and the overlay leaves its emitter out (no double count),
+  as Direct's sky does today ("no disc").
+- **Atmosphere** lit by the first visible Sun at its elevation above the environment's horizon
+  (elevation from `M * sunWorld`); Hosek ground albedo per channel = the ground layer's average
+  colour below the horizon. No sun, or the sun below the horizon: the sky fades to black by -6 deg
+  (Stage E adds twilight and stars).
+- **Speed**: the overlay bakes small on every change and full after 200 ms still (as Stage A,
+  grep sunSkySettle); ground pixels for the CPU composite are read once per image and cached at
+  1024x512.
 
 ## Stages (each its own commit; lab `sunsky-ball` vs Mitsuba after every sky change)
 
