@@ -13,8 +13,43 @@
  * original `features/ui.tsx` registration file).
  */
 
-import type { PanelManifest } from '../engine/PanelManifest';
+import type { PanelManifest, PanelItem } from '../engine/PanelManifest';
 import { registry } from './engine/FractalRegistry';
+
+/**
+ * The environment's controls: the popup of the light bar's Environment square
+ * (engine-gmt/topbar/EnvironmentSlot.tsx renders them through PanelRouter's
+ * `PanelItems`), formerly the Scene tab's Background & Sky collapsible.
+ *
+ * ONE sky, three consumers (ADR-0097 layout, owner-approved): the Ground (what
+ * surrounds the fractal), the Sky layer over it (ADR-0144), then the two
+ * consumer sliders (Sky Visibility = see it, Environment Light = be lit by it).
+ * Fog stays in the Scene tab, its Sky Tint reaching over to the same sky.
+ * @see docs/adr/0144-the-environment-is-a-ground-a-sky-and-suns.md
+ */
+export const ENVIRONMENT_ITEMS: PanelItem[] = [
+    { type: 'section', label: 'Ground' },
+    // SOURCE first — what the ground is. Its own sub-controls nest beneath it
+    // via parentId (the Sky Image loader row, Rotation + Align, the Gradient)...
+    { type: 'feature', id: 'materials', whitelistParams: ['envSource'], labelSuffixes: { envRotationVec: 'env-align' } },
+    // ...and the Solid colour picker follows as a sibling row. The param lives
+    // on atmosphere NESTED under Fog Tint (its Gradient/Image home) —
+    // liftChildrenOf surfaces it as a root here, relabelled. One visible home at
+    // a time (ADR-0098 + 0097 update #4).
+    {
+        type: 'feature', id: 'atmosphere',
+        whitelistParams: ['fogColor'],
+        liftChildrenOf: 'fogTint',
+        labelOverrides: { fogColor: 'Color' },
+        showIf: (s: any) => (s.materials?.envSource ?? 1) > 1.5,
+    },
+    { type: 'section', label: 'Sky' },
+    // The Sky layer over that ground (ADR-0144), Haze nested under it.
+    { type: 'feature', id: 'materials', whitelistParams: ['skyEnabled'] },
+    { type: 'separator', variant: 'fade' },
+    // Then the sky's two consumers: see it / be lit by it.
+    { type: 'feature', id: 'materials', whitelistParams: ['envBackgroundStrength', 'envStrength'] },
+];
 
 /**
  * @assumption `order` is logical (10/20/30…) with deliberate gaps so
@@ -172,42 +207,8 @@ export const GmtPanels: PanelManifest = [
 
             { type: 'separator', showIf: 'advancedMode' },
 
-            // --- Background & Sky ---
-            // ONE sky, three consumers (ADR-0097 layout, owner-approved):
-            // Background Color (the no-sky backdrop + fog base), then the sky's
-            // two consumer sliders (Sky Visibility = see it, Environment Light
-            // = be lit by it), then the shared sky definition (Source/Upload/
-            // Rotation — un-gated; any consumer may need it). Fog follows as
-            // its own section with Sky Tint reaching over to the same sky.
-            // Both render via the SAME CollapsibleSection the Effects roll-up
-            // uses (reuse the component, don't imitate its styling — owner).
-            {
-                type: 'collapsible',
-                label: 'Background & Sky',
-                defaultOpen: true,
-                items: [
-                    // SOURCE first — what the sky is. Its own sub-controls nest
-                    // beneath it via parentId (Upload/Rotation for Image, Sky
-                    // Gradient for Gradient)...
-                    { type: 'feature', id: 'materials', whitelistParams: ['envSource'], labelSuffixes: { envRotationVec: 'env-align' } },
-                    // ...and the Solid colour picker follows as a sibling row.
-                    // The param lives on atmosphere NESTED under Fog Tint (its
-                    // Gradient/Image home) — liftChildrenOf surfaces it as a
-                    // root here, relabelled. One visible home at a time
-                    // (ADR-0098 + 0097 update #4).
-                    {
-                        type: 'feature', id: 'atmosphere',
-                        whitelistParams: ['fogColor'],
-                        liftChildrenOf: 'fogTint',
-                        labelOverrides: { fogColor: 'Sky Color' },
-                        showIf: (s: any) => (s.materials?.envSource ?? 1) > 1.5,
-                    },
-                    // The Sky layer over that ground (ADR-0144), Haze nested under it.
-                    { type: 'feature', id: 'materials', whitelistParams: ['skyEnabled'] },
-                    // Then the sky's two consumers: see it / be lit by it.
-                    { type: 'feature', id: 'materials', whitelistParams: ['envBackgroundStrength', 'envStrength'] },
-                ],
-            },
+            // (The environment — Ground and Sky — lives in the light bar's
+            // Environment square, not here: ENVIRONMENT_ITEMS below.)
 
             // --- Fog ---
             // NOT a collapsible: Fog Intensity is itself a parent-slider card

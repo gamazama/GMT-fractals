@@ -45,7 +45,7 @@ installGradientStudio();
 
 // Sky loader + library (bundled public/skies/*.hdr samples + IndexedDB user
 // skies) — the materials feature's customUI entry mounts this as the Sky
-// Image source's loader row in the Scene panel's Background & Sky section.
+// Image source's loader row in the Environment popup (the light bar's square).
 import { componentRegistry } from '../components/registry/ComponentRegistry';
 import SkyLibrary from '../engine-gmt/components/SkyLibrary';
 componentRegistry.register('sky-library', SkyLibrary);

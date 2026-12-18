@@ -10,7 +10,7 @@ const headerVariants = {
     /** Standard panel sub-section: grey background, matching AutoFeaturePanel collapsible groups */
     panel: 'px-2 py-0.5 text-[9px] font-bold text-fg-dim hover:text-fg-tertiary bg-surface-raised rounded-sm',
     /** Full panel-section chrome (manifest `type: 'collapsible'` roll-ups —
-     *  Effects / Background & Sky / Fog): the FeatureSection card idiom.
+     *  e.g. GMT's Effects): the FeatureSection card idiom.
      *  Raised-surface header + body, closed by the shared SectionDivider
      *  end-cap, so collapsible sections read exactly like the bespoke
      *  Compilable/Runtime sections instead of floating on the dock black. */

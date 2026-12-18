@@ -8,6 +8,12 @@
  * different history mechanism. See the comment on `beginLightDragUndo`.
  *
  * Composition:
+ *   - Environment square (EnvironmentSlot.tsx), first in the bar, outside the
+ *     orbs container: a CSS preview of the Ground and the Sky. Click toggles its
+ *     popup (Ground + Sky, ENVIRONMENT_ITEMS); never on hover, as the popup holds
+ *     a gradient editor, a file dialog and the Sky Library. It closes on an
+ *     outside press, Escape, or the square again, and tears off like a light
+ *     panel (`detachedPanels` key 'environment'). Right-click: its help.
  *   - 3-light collapsed view + 8-light expanded 3x3 grid (click to
  *     toggle enable, context-menu for per-light settings, drag to
  *     move a light into 3D space via the SingleLightGizmo overlay).
@@ -33,6 +39,9 @@ import { useEngineStore } from '../../store/engineStore';
 import { LightOrb, LightSettingsPopup, LightSettingsContent } from '../features/lighting/components/LightControls';
 import ShadowSettingsPopup from '../features/lighting/components/ShadowControls';
 import { FloatingPanel } from '../../components/ui';
+import { Popover } from '../../components/Popover';
+import { useDismiss } from '../../hooks/useDismiss';
+import { EnvironmentSwatch, EnvironmentContent, ENV_PANEL_KEY, ENV_PANEL_WIDTH } from './EnvironmentSlot';
 import { Z } from '../../components/ui/zIndex';
 import { ShadowIcon, GizmoIcon, ChevronDown, ChevronUp, PlusIcon } from '../../components/Icons';
 import { getLightFromSlice } from '../features/lighting';
@@ -58,6 +67,9 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
     // Light panels torn off the studio into free-floating windows, keyed by
     // light id → top-left screen position. Present = detached (no auto-close).
     const [detachedPanels, setDetachedPanels] = useState<Record<string, { x: number; y: number }>>({});
+    // The Environment square's popup (click-toggled, not hover: see the file JSDoc).
+    const [envOpen, setEnvOpen] = useState(false);
+    const envSlotRef = useRef<HTMLDivElement>(null);
 
     const lightHoverTimeoutRef = useRef<number | null>(null);
     const menuBridgeTimeoutRef = useRef<number | null>(null);
@@ -129,6 +141,17 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
             document.removeEventListener('touchstart', handleClickOutside);
         };
     }, [activeMenuIndex, isMobileMode, isExpanded]);
+
+    // The Environment popup closes on a press outside it or on Escape. Inside: the square
+    // itself (so a second click toggles it shut), any portalled popover (the popup is one, as
+    // handleClickOutside above has it) and the open context menu. Capture phase, so a control
+    // that stops pointerdown (an orb, "+") still closes it.
+    useDismiss(envSlotRef, {
+        onClose: () => setEnvOpen(false),
+        enabled: envOpen,
+        capture: true,
+        ignore: '[data-popover], .fractal-context-menu',
+    });
 
     const handleContextMenu = (e: React.MouseEvent, ids: string[]) => {
         e.preventDefault(); e.stopPropagation();
@@ -273,14 +296,15 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
             // Anchor where the hover popup's card sits. The popup root is inset
             // by the Popover's p-3, so back off 12px to land the floating card
             // over the same pixels (keeps the handle under the cursor).
-            const popupEl = (e.currentTarget as HTMLElement).closest('[data-light-popup]') as HTMLElement | null;
+            const popupEl = (e.currentTarget as HTMLElement).closest('[data-light-popup], [data-env-popup]') as HTMLElement | null;
             const r = popupEl?.getBoundingClientRect();
             const left = (r ? r.left : startX - 120) - 12;
             const top = (r ? r.top : startY - 12) - 12;
             grabDX = startX - left;
             grabDY = startY - top;
             setDetachedPanels(prev => ({ ...prev, [id]: { x: left, y: top } }));
-            if (!isMobileMode) { setActiveMenuIndex(null); setHoveredLight(null); }
+            if (id === ENV_PANEL_KEY) setEnvOpen(false);
+            else if (!isMobileMode) { setActiveMenuIndex(null); setHoveredLight(null); }
         }
         const onMove = (ev: PointerEvent) => {
             setDetachedPanels(prev => (prev[id]
@@ -395,9 +419,29 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
         {bridgePortal}
         <div ref={hudRef} className="flex items-center bg-line/5 pr-2 pl-6 py-1.5 rounded-full border border-line/5 shadow-inner z-[65]">
 
+            {/* Environment square: OUTSIDE the orbs container, so the expanded grid's
+                offset (relative to that container) still lines up with the orbs. */}
+            <div ref={envSlotRef} className={`relative flex ${isMobileMode ? 'mr-4' : 'mr-6'}`}>
+                <EnvironmentSwatch
+                    open={envOpen && !detachedPanels[ENV_PANEL_KEY]}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        vibrate(5);
+                        // Torn off, its card is the one copy: the square does not open a second.
+                        if (!detachedPanels[ENV_PANEL_KEY]) setEnvOpen(o => !o);
+                    }}
+                    onContextMenu={(e) => handleContextMenu(e, ['scene.background'])}
+                />
+                {envOpen && !detachedPanels[ENV_PANEL_KEY] && (
+                    <Popover width={ENV_PANEL_WIDTH} align="start">
+                        <EnvironmentContent onHandlePointerDown={(e) => beginLightPanelDrag(ENV_PANEL_KEY, e)} />
+                    </Popover>
+                )}
+            </div>
+
             <div className="relative">
                 {/* COLLAPSED VIEW */}
-                <div ref={orbsAnchor} className={`flex items-center gap-6 transition-opacity duration-200 ${isExpanded ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
+                <div ref={orbsAnchor} className={`flex items-center ${isMobileMode ? 'gap-4' : 'gap-6'} transition-opacity duration-200 ${isExpanded ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
                     {/* Always render 3 slots to maintain layout consistency */}
                     {[0, 1, 2].map(i => renderSlot(i))}
 
@@ -476,6 +520,25 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                 </button>
             </div>
         </div>
+
+        {detachedPanels[ENV_PANEL_KEY] && (
+            <FloatingPanel
+                key={ENV_PANEL_KEY}
+                z={Z.panel}
+                position={detachedPanels[ENV_PANEL_KEY]}
+                onPositionChange={(p) => setDetachedPanels(prev => (prev[ENV_PANEL_KEY] ? { ...prev, [ENV_PANEL_KEY]: p } : prev))}
+                draggable={false}
+                showClose={false}
+                className={`glass-panel flex flex-col overflow-hidden rounded-xl shadow-[0_10px_40px_rgba(0,0,0,0.5)] ${ENV_PANEL_WIDTH}`}
+                bodyClassName="p-3 overflow-y-auto overflow-x-hidden custom-scroll flex-1"
+            >
+                <EnvironmentContent
+                    detached
+                    onHandlePointerDown={(e) => beginLightPanelDrag(ENV_PANEL_KEY, e)}
+                    onClose={() => closeDetachedPanel(ENV_PANEL_KEY)}
+                />
+            </FloatingPanel>
+        )}
 
         {/* Detached light panels — torn off the studio, styled like the docked
             draggable windows (coloured header bar, drag handle, X). They float

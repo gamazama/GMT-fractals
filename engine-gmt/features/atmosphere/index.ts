@@ -44,7 +44,7 @@ export interface AtmosphereState {
     fogIntensity: number;
     fogNear: number;
     fogFar: number;
-    fogColor: THREE.Color; // 'Fog Color' / 'Sky Color' (Solid) — one param, two homes (ADR-0098)
+    fogColor: THREE.Color; // 'Fog Color' / the Ground's 'Color' (Solid) — one param, two homes (ADR-0098)
     fogTint: number; // 'Fog Tint' — 0 = fog follows the sky, 1 = custom Fog Color (ADR-0097 #4)
     fogDensity: number;
     glowEnabled: boolean; // Compile-Time Switch
@@ -108,9 +108,10 @@ export const AtmosphereFeature: FeatureDefinition = {
         fogColor: {
             // ONE param, two contextual homes (ADR-0098 + 0097 update #4):
             //  - SOLID sky (materials.envSource 2): this IS the sky — GetEnvMap
-            //    returns uFogColorLinear — surfaced as 'Sky Color' at the top of
-            //    Background & Sky (manifest whitelist item lifts it out of its
-            //    fogTint nesting via liftChildrenOf + relabels it).
+            //    returns uFogColorLinear — surfaced as 'Color' under the Ground
+            //    in the Environment popup (ENVIRONMENT_ITEMS: a manifest whitelist
+            //    item lifts it out of its fogTint nesting via liftChildrenOf +
+            //    relabels it).
             //  - Gradient/Image sky: nests as 'Fog Color' UNDER the Fog Tint
             //    slider, revealed when tint > 0 — the colour appears exactly
             //    when something uses it. Stored key + uniform never changed.

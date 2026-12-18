@@ -425,11 +425,13 @@ const applyBias = (t: number, bias: number) => {
     return Math.pow(t, k);
 };
 
-export const getGradientCssString = (input: GradientStop[] | GradientConfig | undefined, viewGamma: number = 1.0): string => {
+/** A gradient as a CSS `linear-gradient` for a preview. `angle` is the CSS direction: the
+ *  default '90deg' runs position 0 to 1 left to right, '0deg' bottom to top. */
+export const getGradientCssString = (input: GradientStop[] | GradientConfig | undefined, viewGamma: number = 1.0, angle: string = '90deg'): string => {
   let stops: GradientStop[];
   let blend: BlendColorSpace = 'rgb';
 
-  if (!input) return 'linear-gradient(90deg, #000 0%, #fff 100%)';
+  if (!input) return `linear-gradient(${angle}, #000 0%, #fff 100%)`;
 
   // A RAMP gradient (ADR-0122): one CSS stop per texel. 256 is inside the ~384-stop budget the
   // note below sets for the Firefox compositor, and it is the only faithful preview — any
@@ -442,7 +444,7 @@ export const getGradientCssString = (input: GradientStop[] | GradientConfig | un
         const pos = Math.max(0, Math.min(1, Math.pow(i / (RAMP_TEXELS - 1), 1.0 / viewGamma))) * 100;
         parts[i] = `${rgbToHex(bytes[i * 3], bytes[i * 3 + 1], bytes[i * 3 + 2])} ${pos.toFixed(2)}%`;
       }
-      return `linear-gradient(90deg, ${parts.join(', ')})`;
+      return `linear-gradient(${angle}, ${parts.join(', ')})`;
     }
   }
 
@@ -453,10 +455,10 @@ export const getGradientCssString = (input: GradientStop[] | GradientConfig | un
       blend = (input as GradientConfig).blendSpace || 'oklab';
   } else {
       // Fallback for malformed data
-      return 'linear-gradient(90deg, #000 0%, #fff 100%)';
+      return `linear-gradient(${angle}, #000 0%, #fff 100%)`;
   }
 
-  if (!stops || stops.length === 0) return 'linear-gradient(90deg, #000 0%, #fff 100%)';
+  if (!stops || stops.length === 0) return `linear-gradient(${angle}, #000 0%, #fff 100%)`;
 
   let sorted = [...stops].sort((a, b) => a.position - b.position);
   // Decimate an absurdly dense gradient before building the preview string — even
@@ -529,7 +531,7 @@ export const getGradientCssString = (input: GradientStop[] | GradientConfig | un
       }
   }
 
-  return `linear-gradient(90deg, ${parts.join(', ')})`;
+  return `linear-gradient(${angle}, ${parts.join(', ')})`;
 };
 
 const sRGBToLinear = (c: number) => srgbToLinear01(c) * 255.0;

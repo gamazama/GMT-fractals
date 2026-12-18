@@ -120,7 +120,7 @@ export type PanelItem =
           whitelistParams?: string[];
           /** Per-param label overrides (key → label). Lets one param surface
            *  under different names in different panel contexts (e.g.
-           *  atmosphere.fogColor as 'Sky Color' vs 'Fog Color'). */
+           *  atmosphere.fogColor as the Ground's 'Color' vs 'Fog Color'). */
           labelOverrides?: Record<string, string>;
           /** Per-param widgets drawn after the row's label (key → widget id in
            *  componentRegistry, rendered with LabelSuffixProps: the row's feature and

@@ -165,7 +165,7 @@ export const MaterialFeature: FeatureDefinition = {
             helpId: 'mat.rim',
         },
 
-        // --- ENVIRONMENT (the 'Background & Sky' Scene section) ---
+        // --- ENVIRONMENT (the light bar's Environment square: ENVIRONMENT_ITEMS in panels.ts) ---
         // ONE sky, three consumers: the backdrop (Sky Visibility), surface
         // lighting (Environment Light), and the fog colour (atmosphere Sky
         // Tint). Definition order = render order: the two consumer sliders
