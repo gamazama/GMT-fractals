@@ -29,6 +29,12 @@ The square at the left of the light bar is the **Environment**: everything aroun
 
 One environment feeds everything that looks at it: the visible background, environment lighting, fog color, and reflections.
 
+## Strength and Visible
+- **Strength**: How bright the world around the fractal is. It lights the fractal (the Ground and the Sky; your Sun lights have their own Power) and it is what you see behind it.
+- **Visible**: How much of it you see behind the fractal, as a share of Strength. At 1 you see what lights the fractal; at 0 the background is black and the lighting is unchanged.
+
+At Strength 0 the environment lights nothing, and Visible alone sets how bright the background is: a background you can see that does not light the fractal. For no environment at all, pick a black Solid Ground.
+
 ## Ground
 Pick its **Source**:
 - **Solid**: A single **Color**. Simple, and still a real environment — lighting and fog read from it.
@@ -40,19 +46,15 @@ Pick its **Source**:
 **Rotation** turns the environment any way round, since a fractal has no down, and **Align** turns its up to the view's up.
 
 ## Sky
-The **Sky** switch lays a physical daylight sky over the upper half, with the Ground below the horizon. Your Sun lights light it (turning the Sky on with no Sun adds one, and sets **Sky Visibility** and **Env. Light** to 1 if they are at 0; add more with the **+** in the light bar): high, white noon light; low, warm light; below the horizon, night. Every Sun adds its own glow, whatever its Shape: a brighter Sun brightens the sky, a coloured one tints it, and a Moon gives a dim blue moonlit sky. With the Sky on, every Sun takes the real sun's colour for its height; off, they are studio lights in their own colour. **Haze** runs from crystal clear to hazy.
+The **Sky** switch lays a physical daylight sky over the upper half, with the Ground below the horizon. Your Sun lights light it (turning the Sky on with no Sun adds one, and sets **Strength** and **Visible** to 1 if they are at 0; add more with the **+** in the light bar): high, white noon light; low, warm light; below the horizon, night. Every Sun adds its own glow, whatever its Shape: a brighter Sun brightens the sky, a coloured one tints it, and a Moon gives a dim blue moonlit sky. With the Sky on, every Sun takes the real sun's colour for its height; off, they are studio lights in their own colour. **Haze** runs from crystal clear to hazy.
 
 **Horizon** raises or lowers the sky's edge, in degrees: the sky ends there and the Ground shows below it. Sunset happens at that line, so a sun sitting on it sets, and below it is night.
 
-**Twilight and night.** A sun that sets keeps lighting the sky for a while: the sky overhead deepens to the blue of the blue hour, a warm glow lingers low where the sun went down and turns from orange to red, and opposite it a dark blue band (the Earth's shadow) rises with a pink one above it. Clouds stay lit pink just after sunset. As the twilight fades, night comes in: a dark blue sky full of stars. A Moon above the horizon adds a soft blue moonlit glow. The night sky lights the scene through **Env. Light**, as any sky does.
+**Twilight and night.** A sun that sets keeps lighting the sky for a while: the sky overhead deepens to the blue of the blue hour, a warm glow lingers low where the sun went down and turns from orange to red, and opposite it a dark blue band (the Earth's shadow) rises with a pink one above it. Clouds stay lit pink just after sunset. As the twilight fades, night comes in: a dark blue sky full of stars. A Moon above the horizon adds a soft blue moonlit glow. The night sky lights the scene at **Strength**, as any sky does.
 
 **Stars** sets how bright the stars are, from none at 0 to bright at 2. They come out as the sky darkens, a Moon above the horizon washes the faint ones out, clouds hide them, and the Ground below the horizon covers them. They are sharp points at any render size, seen in the background only.
 
 **Clouds** fills the sky with a cloud layer, from clear at 0 to overcast at 1. The sun lights them: white at noon, golden underneath at sunset, with bright edges when they pass in front of it, and they fade into the haze toward the horizon. **Size** runs from many small puffs to broad banks, **Density** from thin wisps to thick clouds with grey cores, and **Drift** slides them across the sky; keyframe it to make them move. A Sun behind a cloud gives softer, dimmer light, and an overcast sky casts no hard shadows.
-
-## The two consumer sliders
-- **Sky Visibility**: How much of the environment you *see* behind the fractal. At 0 the backdrop is black but it can still light the scene.
-- **Env. Light**: How much the environment *illuminates* the fractal surface.
 
 Camera Blur (Depth of Field) softens the backdrop consistently with scene depth, so an out-of-focus sky reads naturally.
 `
