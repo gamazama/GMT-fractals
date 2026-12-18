@@ -20,10 +20,10 @@
  * over the patch (`expectedDensity`), so distant clouds average out instead of sparkling, at either
  * bake size.
  *
- * Light, from the Sun that lights the atmosphere (sunShapes.ts `skySun`, the same value the sky
- * bake reads) with its light from sunSky.ts `sunIrradiance` (colour x Power x the physical sun at
- * its height): a two-lobe Henyey-Greenstein phase (forward g 0.6, a little back scatter) x
- * self-shadowing (optical depth sampled a short way toward the sun in the layer), plus a diffuse
+ * Light, from each Sun that lights the atmosphere (sunShapes.ts `skySuns`, the list the sky bake
+ * reads), summed, with its light from sunSky.ts `sunIrradiance` (colour x Power x the physical
+ * sun at its height): a two-lobe Henyey-Greenstein phase (forward g 0.6, a little back scatter) x
+ * self-shadowing (optical depth sampled toward the sun in the layer), plus a diffuse
  * multiple-scattering share that gives thick clouds their grey; and the sky's average radiance
  * over its part above the line as ambient, dimmed where the cloud is thick. No sun: ambient only.
  * Aerial perspective fades the clouds into the sky behind them with distance: exp(-t / V), V from
@@ -218,9 +218,9 @@ export interface CloudBake {
     horizon: number;
     /** Haze: sets how fast distance fades the clouds into the sky. */
     turbidity: number;
-    /** The Sun lighting the atmosphere (`skySun`): direction toward it, environment frame, and its
-     *  light (sunIrradiance with `physical`); null = none (the clouds take only the sky's light). */
-    sun: { dir: ArrayLike<number>; irradiance: ArrayLike<number> } | null;
+    /** The Suns lighting the atmosphere (`skySuns`): direction toward each, environment frame, and
+     *  its light (sunIrradiance with `physical`); none = the clouds take only the sky's light. */
+    suns: readonly { dir: ArrayLike<number>; irradiance: ArrayLike<number> }[];
 }
 
 /**
@@ -249,19 +249,17 @@ export function bakeClouds(overlay: Float32Array, W: number, H: number, p: Cloud
         aw += rows[j].cover * s * W;
     }
     const amb = aw > 0 ? [ar / aw, ag / aw, ab / aw] : [0, 0, 0];
-    // The sun: its light, the shade's offset toward it in the layer, the shade's path length.
-    const sun = p.sun, E = sun ? sun.irradiance : [0, 0, 0];
-    const eS = sun ? elevationOf(sun.dir, h) : -90;
-    const lit = !!sun && E[0] + E[1] + E[2] > 0;
-    let ox = 0, oy = 0, sx = 0, sy = 0, sz = 0, pathF = 0;
-    if (lit && sun) {
-        [sx, sy, sz] = [sun.dir[0], sun.dir[1], sun.dir[2]];
+    // Each sun: its light, the shade's offset toward it in the layer, the shade's path length.
+    const lights = p.suns.filter((s) => s.irradiance[0] + s.irradiance[1] + s.irradiance[2] > 0).map((s) => {
+        const eS = elevationOf(s.dir, h);
+        const [sx, sy, sz] = [s.dir[0], s.dir[1], s.dir[2]];
         const n = Math.hypot(sx, sz);
         const offKm = Math.min(0.5 * THICK_KM / Math.tan(Math.max(0.5, eS) * RAD), 3 * k.S);
-        if (n > 1e-9) { ox = sx / n * offKm / k.S; oy = sz / n * offKm / k.S; }
-        pathF = 0.5 * Math.min(1 / Math.max(1e-3, Math.sin(Math.max(0, eS) * RAD)), 4);
-    }
-    if (!lit && !(amb[0] + amb[1] + amb[2] > 0)) return;    // night: black clouds on a black sky
+        return { E: s.irradiance, sx, sy, sz,
+            ox: n > 1e-9 ? sx / n * offKm / k.S : 0, oy: n > 1e-9 ? sz / n * offKm / k.S : 0,
+            pathF: 0.5 * Math.min(1 / Math.max(1e-3, Math.sin(Math.max(0, eS) * RAD)), 4) };
+    });
+    if (!lights.length && !(amb[0] + amb[1] + amb[2] > 0)) return;    // night: black clouds on a black sky
     const V = visibilityKm(p.turbidity);
     const cosP = new Float64Array(W), sinP = new Float64Array(W);
     for (let i = 0; i < W; i++) { const phi = ((i + 0.5) / W - 0.5) * 2 * Math.PI; cosP[i] = Math.cos(phi); sinP[i] = Math.sin(phi); }
@@ -306,12 +304,12 @@ export function bakeClouds(overlay: Float32Array, W: number, H: number, p: Cloud
             if (a < 1e-5) continue;
             const ka = 1 / (1 + 0.1 * tau);
             let lr = amb[0] * ka, lg = amb[1] * ka, lb = amb[2] * ka;
-            if (lit) {
-                const ds = expectedDensity(field(qx + ox, qy + oy, ws, SHADOW_OCTAVES, -Infinity, NO_FLOOR), sigmaS, k.T, k.invSpan);
-                const tauS = k.tau * pathF * (0.5 * d + 0.5 * ds);
-                const mu = ce * (cosP[i] * sx + sinP[i] * sz) + se * sy;
+            for (const L of lights) {
+                const ds = expectedDensity(field(qx + L.ox, qy + L.oy, ws, SHADOW_OCTAVES, -Infinity, NO_FLOOR), sigmaS, k.T, k.invSpan);
+                const tauS = k.tau * L.pathF * (0.5 * d + 0.5 * ds);
+                const mu = ce * (cosP[i] * L.sx + sinP[i] * L.sz) + se * L.sy;
                 const s = phase(mu) * Math.exp(-tauS) + diffuse(tauS);
-                lr += E[0] * s; lg += E[1] * s; lb += E[2] * s;
+                lr += L.E[0] * s; lg += L.E[1] * s; lb += L.E[2] * s;
             }
             const o4 = (j * W + i) * 4, keep = 1 - a / cover;
             overlay[o4] = overlay[o4] * keep + lr * a;

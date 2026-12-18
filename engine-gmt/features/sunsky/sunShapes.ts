@@ -96,14 +96,15 @@ export interface EnvSun {
 }
 
 /**
- * The Sun light that lights the atmosphere while the Sky is on: the first visible Sun of shape Sun
- * (ADR-0144). It sets the sky's colour, takes the real sun's light (sunSky.ts sunIrradiance
+ * The Sun lights that light the atmosphere while the Sky is on: every visible Sun, whatever its
+ * shape (the Sky is the outdoors / studio switch; ADR-0144 as revised by the owner 2026-12-18).
+ * Each adds its own sky at its height, takes the real sun's light (sunSky.ts sunIrradiance
  * `physical`) and lights the clouds. THE one choice, read by the sky and cloud bake
- * (MaterialController) and Direct mode's lights (UniformManager): change which suns light the sky
- * here and both follow.
+ * (MaterialController) and Direct mode's lights (UniformManager): change it here and both follow.
+ * A Moon's phase is not this: it is lit by the first Sun of shape Sun.
  */
-export function skySun<T extends { shape: SunShape }>(suns: readonly T[]): T | null {
-    return suns.find((s) => s.shape === 'Sun') ?? null;
+export function skySuns<T>(suns: readonly T[]): T[] {
+    return suns.slice();
 }
 
 /** One Sun for bakeSun, everything in the bake's (environment's) frame. */

@@ -4,7 +4,7 @@ import { ShaderConfig, ShaderFactory } from './ShaderFactory';
 import { createUniforms } from './UniformSchema';
 import { createGGXAlbedoTexture } from '../shaders/ggxAlbedoTable';
 import { bakeSky, sunIrradiance } from '../features/sunsky/sunSky';
-import { bakeSun, skySun, type EnvSun } from '../features/sunsky/sunShapes';
+import { bakeSun, skySuns, type EnvSun } from '../features/sunsky/sunShapes';
 import { bakeClouds, cloudParamsFrom, cloudTransmittance } from '../features/sunsky/clouds';
 import { groundPixels, groundFromImage, groundAlbedo, averageRGB, composeEnvironment, asEnvImageSource, inverseACES, type GroundSpec } from '../features/sunsky/environment';
 import { Uniforms, UniformName } from './UniformNames';
@@ -401,7 +401,7 @@ export class MaterialController {
     // ---------------------------------------------------------------- ENV OVERLAY
     // The environment is three layers (ADR-0144). The GROUND is materials.envSource (Solid,
     // Gradient, or the loaded sky image, which stays bound to uEnvMapTexture). The SKY
-    // (materials.skyEnabled: Hosek-Wilkie's atmosphere, lit by the Sun skySun picks, with its
+    // (materials.skyEnabled: Hosek-Wilkie's atmosphere, lit by the Suns skySuns picks, with its
     // Horizon and its Clouds, features/sunsky/clouds.ts) and the SUN lights are baked here into
     // the overlay textures env.ts lays over the ground (uEnvOverlay, uEnvSuns), in the
     // environment's frame. Clouds in front of a Sun dim it (cloudTransmittance). Path tracing
@@ -554,9 +554,9 @@ export class MaterialController {
             this.envKey = '';
             return;
         }
-        // With the Sky on, one Sun lights the atmosphere and the clouds and has the real sun's light
-        // (skySun); a Moon is lit by the first Sun of shape Sun.
-        const lit = skyOn ? skySun(this.envSuns) : null;
+        // With the Sky on, the Suns skySuns picks (every one) light the atmosphere and the clouds and
+        // have the real sun's light; a Moon is lit by the first Sun of shape Sun.
+        const lit = skyOn ? skySuns(this.envSuns) : [];
         const first = this.envSuns.find((s) => s.shape === 'Sun') ?? null;
         const turbidity = this.num('uSkyTurbidity', 3);
         const horizon = skyOn ? this.num('uSkyHorizon', 0) : 0;
@@ -564,9 +564,8 @@ export class MaterialController {
         if (!skyOn) clouds.cover = 0;                      // clouds are in the Sky
         const envStrength = this.num('uEnvStrengthSlider', 1);
         const ground = this.groundSpec();
-        const base = JSON.stringify([pt, skyOn, skyOn ? turbidity : 0, ground.key, lit ? lit.dir : null,
-            pt ? this.envSunsKey : '', pt ? envStrength : 0, horizon,
-            clouds.cover > 0 ? [clouds, lit ? lit.rgb : null] : null]);
+        const base = JSON.stringify([pt, skyOn, skyOn ? turbidity : 0, ground.key, lit.map((s) => [s.dir, s.rgb]),
+            pt ? this.envSunsKey : '', pt ? envStrength : 0, horizon, clouds.cover > 0 ? clouds : null]);
         if (!(this.overlayOn && this.envKey === base) && !full) this.settleEnv();
         const key = full || (this.overlayOn && this.envKey === base) ? base : base + ' small';
         if (this.overlayOn && key === this.envKey) return;
@@ -574,18 +573,18 @@ export class MaterialController {
         const W = key === base ? 1024 : 256, H = W / 2;
         const groundRGB = groundPixels(ground.spec(), W, H);
         const overlay = skyOn
-            ? bakeSky({ sun: lit ? lit.dir : null, turbidity, albedo: groundAlbedo(groundRGB, W, H), horizon }, W, H)
+            ? bakeSky({ suns: lit, turbidity, albedo: groundAlbedo(groundRGB, W, H), horizon }, W, H)
             : new Float32Array(W * H * 4);
         if (clouds.cover > 0) {
             bakeClouds(overlay, W, H, { clouds, horizon, turbidity,
-                sun: lit ? { dir: lit.dir, irradiance: sunIrradiance(lit.rgb, lit.dir, true, turbidity, horizon) } : null });
+                suns: lit.map((s) => ({ dir: s.dir, irradiance: sunIrradiance(s.rgb, s.dir, true, turbidity, horizon) })) });
         }
         let sunsImg: Float32Array | null = null;
         if (suns.length) {
             sunsImg = new Float32Array(W * H * 4);
             for (const s of suns) {
                 // A Sun behind cloud loses its direct light (as Direct mode's, UniformManager).
-                const e = sunIrradiance(s.rgb, s.dir, s === lit, turbidity, horizon);
+                const e = sunIrradiance(s.rgb, s.dir, lit.includes(s), turbidity, horizon);
                 const T = cloudTransmittance(s.dir, clouds, horizon);
                 bakeSun(sunsImg, W, H, { ...s, irradiance: [e[0] * T, e[1] * T, e[2] * T],
                     lightDir: s.shape === 'Moon' && first ? first.dir : null });

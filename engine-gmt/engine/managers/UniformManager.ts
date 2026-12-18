@@ -8,7 +8,7 @@ import { LightingState } from '../../features/lighting';
 import { MAX_LIGHTS } from '../../../data/constants';
 import { EngineRenderState } from '../FractalEngine';
 import { sunIrradiance } from '../../features/sunsky/sunSky';
-import { sunShapeOf, sunHalfAngle, sunUpAxis, skySun, type EnvSun } from '../../features/sunsky/sunShapes';
+import { sunShapeOf, sunHalfAngle, sunUpAxis, skySuns, type EnvSun } from '../../features/sunsky/sunShapes';
 import { cloudParamsFrom, cloudTransmittance } from '../../features/sunsky/clouds';
 import type { GeometryState } from '../../features/geometry';
 import type { DerivedRotationSpec } from '../../types/fractal';
@@ -539,8 +539,8 @@ export class UniformManager {
                 // MaterialController bakes from envSuns), so they leave the analytic light list
                 // (intensity 0: ptActiveLight skips them). Direct mode lights each as this
                 // directional light, its angular size in uLightRadius (pbr.ts shadow penumbra); the
-                // Sun that lights the atmosphere (skySun, with the Sky on) has the real sun's colour
-                // and strength at its height (sunIrradiance), and clouds in front of a Sun dim it
+                // Suns that light the atmosphere (skySuns, with the Sky on) have the real sun's colour
+                // and strength at their height (sunIrradiance), and clouds in front of a Sun dim it
                 // (cloudTransmittance), as in the path tracer's bake. Set after the loop.
                 if (isSun && intArr[i] > 0) {
                     const shape = sunShapeOf(l);
@@ -560,10 +560,10 @@ export class UniformManager {
                 }
             }
             if (!pathTracing) {
-                const lit = skyOn ? skySun(this.envSuns) : null;
+                const lit = skyOn ? skySuns(this.envSuns) : [];
                 for (let k = 0; k < this.envSuns.length; k++) {
                     const s = this.envSuns[k], i = this.envSunSlots[k];
-                    const e = sunIrradiance(s.rgb, s.dir, s === lit, turbidity, horizon);
+                    const e = sunIrradiance(s.rgb, s.dir, lit.includes(s), turbidity, horizon);
                     const T = cloudTransmittance(s.dir, clouds, horizon);
                     const peak = Math.max(e[0], e[1], e[2]);
                     intArr[i] = peak * T;

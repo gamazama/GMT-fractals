@@ -322,12 +322,12 @@ export const MaterialFeature: FeatureDefinition = {
             helpId: 'scene.background',
         },
         // --- The Sky layer (ADR-0144): Hosek-Wilkie's atmosphere over the upper half of the
-        // environment, the ground (Source) below, lit by the first visible Sun light. Baked by the
+        // environment, the ground (Source) below, lit by every visible Sun light. Baked by the
         // worker into the environment overlay (MaterialController, grep ENV OVERLAY); its
         // uniforms only carry the values there.
         skyEnabled: {
             type: 'boolean', default: false, label: 'Sky', shortId: 'sk', uniform: 'uSkyEnabled', group: 'env',
-            description: 'A physical daylight sky over the upper half, lit by the first Sun light (add one with the + in the light bar): its height sets the colour and brightness of sky and sunlight. With no sun, or the sun below the horizon, the sky is dark. The Source shows below the horizon.',
+            description: 'A physical daylight sky over the upper half, lit by your Sun lights (add one with the + in the light bar): each sun\'s height sets the colour and brightness of its sky and sunlight. With no sun, or the suns below the horizon, the sky is dark. The Source shows below the horizon.',
             helpId: 'scene.background',
         },
         skyTurbidity: {
