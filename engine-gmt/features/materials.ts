@@ -190,6 +190,7 @@ export const MaterialFeature: FeatureDefinition = {
         // Visibility (`envBackgroundStrength`, 'eb'), both defaulting to 0: new keys and new
         // shortIds, so a file's keys say which model it is in and the app-gmt v11 migration
         // converts by key (retiredParams above keeps old share links decodable for it).
+        // @see docs/adr/0146-environment-strength-and-visible.md
         envIntensity: {
             type: 'float',
             default: 1.0,

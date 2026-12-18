@@ -8,6 +8,7 @@
  * chose call `migrateUserScene`, the rest (a formula switch, a bundled scene) never raise it.
  * A share link opens the same scene in the legacy app (its state string rides the link); anything
  * else opens the app itself.
+ * @see docs/adr/0146-environment-strength-and-visible.md
  */
 import { onMigrationNotice, type UserSceneOrigin } from '../engine/migrations';
 import { showToast } from '../engine/store/toastStore';

@@ -481,6 +481,7 @@ registerMigration({
 //
 // A converted scene the user opened (a file, a share link, the gallery) gets a
 // one-line notice with a link to the legacy app (app-gmt/legacyNotice.ts).
+// @see docs/adr/0146-environment-strength-and-visible.md
 export const ENV_LEVELS_NOTICE = 'app-gmt.env-strength-visible';
 
 registerMigration({
