@@ -23,9 +23,11 @@
  * Light, from each Sun that lights the atmosphere (sunShapes.ts `skySuns`, the list the sky bake
  * reads), summed, with its light from sunSky.ts `sunIrradiance` (colour x Power x the physical
  * sun at its height): a two-lobe Henyey-Greenstein phase (forward g 0.6, a little back scatter) x
- * self-shadowing (optical depth sampled toward the sun in the layer), plus a diffuse
- * multiple-scattering share that gives thick clouds their grey; and the sky's average radiance
- * over its part above the line as ambient, dimmed where the cloud is thick. No sun: ambient only.
+ * self-shadowing (optical depth along the slant path toward the sun through the layer, which a
+ * low sun makes long: a continuous deck shuts it out), plus a diffuse multiple-scattering share
+ * that gives thick clouds their grey; and the sky's average radiance over its part above the line
+ * (cosine-weighted, as it lights a level layer) as ambient, dimmed where the cloud is thick. No
+ * sun: ambient only.
  * Aerial perspective fades the clouds into the sky behind them with distance: exp(-t / V), V from
  * Haze (about 40 km at 2, 10 km at 10).
  *
@@ -58,6 +60,11 @@ const EARTH_KM = 6371;
 const LAYER_KM = 1.5;
 /** The layer's thickness for self-shadowing, km. */
 const THICK_KM = 1;
+/** How far toward a sun the shade is looked for, km (horizontally): a sun near the line would
+ *  otherwise reach hundreds of km through the deck. */
+const MAX_REACH_KM = 40;
+/** At most this many shade samples per sun, one per Size along the reach. */
+const MAX_SHADE_SAMPLES = 4;
 const OCTAVES = 5;
 /** Octaves the self-shadow sample reads (the coarse shape casts the shade). */
 const SHADOW_OCTAVES = 3;
@@ -191,8 +198,9 @@ function hg(mu: number, g: number): number {
 const phase = (mu: number) => 0.8 * hg(mu, 0.6) + 0.2 * hg(mu, -0.3);
 
 /** The diffuse (multiply scattered) light a cloud passes on, per unit sunlight, at optical depth
- *  toward the sun tau: about 1/pi when thin, falling as it thickens (grey cores). */
-const diffuse = (tau: number) => 0.8 / (Math.PI * (1 + 0.6 * tau));
+ *  toward the sun tau: about 1/pi when thin, falling as it thickens (grey cores), and fast once
+ *  the path is long (a low sun over a continuous deck, whose top it only grazes). */
+const diffuse = (tau: number) => 0.8 / (Math.PI * (1 + 0.6 * tau + 0.02 * tau * tau));
 
 /**
  * How much of a direction's light comes through the clouds: exp(-tau) where it meets the layer,
@@ -238,10 +246,12 @@ export function bakeClouds(overlay: Float32Array, W: number, H: number, p: Cloud
         if (r.cover <= 0) break;
         rows.push(r);
     }
-    // Ambient: the clear sky's average radiance over its part above the line.
+    // Ambient: the clear sky's average radiance over its part above the line, weighted as it
+    // lights a level layer from above (solid angle x cos to the zenith): the light of the
+    // overhead sky more than the horizon's band.
     let ar = 0, ag = 0, ab = 0, aw = 0;
     for (let j = 0; j < rows.length; j++) {
-        const s = Math.cos(rows[j].elevation * RAD);
+        const s = Math.cos(rows[j].elevation * RAD) * Math.max(0, Math.sin(aboveHorizon(rows[j].elevation, h) * RAD));
         for (let i = 0; i < W; i++) {
             const o = (j * W + i) * 4;
             ar += overlay[o] * s; ag += overlay[o + 1] * s; ab += overlay[o + 2] * s;
@@ -249,15 +259,21 @@ export function bakeClouds(overlay: Float32Array, W: number, H: number, p: Cloud
         aw += rows[j].cover * s * W;
     }
     const amb = aw > 0 ? [ar / aw, ag / aw, ab / aw] : [0, 0, 0];
-    // Each sun: its light, the shade's offset toward it in the layer, the shade's path length.
+    // Each sun: its light and the shade's path. Sunlight reaches a point in mid-layer along the
+    // slant from the layer's top: horizontally `reach` toward the sun, and as long as half the
+    // thickness / sin(elevation). Its optical depth is the density along that path (sampled every
+    // Size or so, trapezoid, the point itself the first end) times its length in thicknesses, so
+    // a low sun over a continuous deck is shut out, and gaps toward it let it through.
     const lights = p.suns.filter((s) => s.irradiance[0] + s.irradiance[1] + s.irradiance[2] > 0).map((s) => {
-        const eS = elevationOf(s.dir, h);
+        const eS = Math.max(0.5, elevationOf(s.dir, h));
         const [sx, sy, sz] = [s.dir[0], s.dir[1], s.dir[2]];
         const n = Math.hypot(sx, sz);
-        const offKm = Math.min(0.5 * THICK_KM / Math.tan(Math.max(0.5, eS) * RAD), 3 * k.S);
-        return { E: s.irradiance, sx, sy, sz,
-            ox: n > 1e-9 ? sx / n * offKm / k.S : 0, oy: n > 1e-9 ? sz / n * offKm / k.S : 0,
-            pathF: 0.5 * Math.min(1 / Math.max(1e-3, Math.sin(Math.max(0, eS) * RAD)), 4) };
+        const reachKm = Math.min(0.5 * THICK_KM / Math.tan(eS * RAD), MAX_REACH_KM);
+        const steps = Math.min(MAX_SHADE_SAMPLES, Math.max(1, Math.ceil(reachKm / k.S)));
+        const stepN = reachKm / steps / k.S;                     // noise units per step
+        return { E: s.irradiance, sx, sy, sz, steps,
+            dx: n > 1e-9 ? sx / n * stepN : 0, dy: n > 1e-9 ? sz / n * stepN : 0,
+            pathF: Math.hypot(reachKm, 0.5 * THICK_KM) / THICK_KM };
     });
     if (!lights.length && !(amb[0] + amb[1] + amb[2] > 0)) return;    // night: black clouds on a black sky
     const V = visibilityKm(p.turbidity);
@@ -305,8 +321,12 @@ export function bakeClouds(overlay: Float32Array, W: number, H: number, p: Cloud
             const ka = 1 / (1 + 0.1 * tau);
             let lr = amb[0] * ka, lg = amb[1] * ka, lb = amb[2] * ka;
             for (const L of lights) {
-                const ds = expectedDensity(field(qx + L.ox, qy + L.oy, ws, SHADOW_OCTAVES, -Infinity, NO_FLOOR), sigmaS, k.T, k.invSpan);
-                const tauS = k.tau * L.pathF * (0.5 * d + 0.5 * ds);
+                let sum = 0.5 * d;
+                for (let m = 1; m <= L.steps; m++) {
+                    const dm = expectedDensity(field(qx + L.dx * m, qy + L.dy * m, ws, SHADOW_OCTAVES, -Infinity, NO_FLOOR), sigmaS, k.T, k.invSpan);
+                    sum += m < L.steps ? dm : 0.5 * dm;
+                }
+                const tauS = k.tau * L.pathF * sum / L.steps;
                 const mu = ce * (cosP[i] * L.sx + sinP[i] * L.sz) + se * L.sy;
                 const s = phase(mu) * Math.exp(-tauS) + diffuse(tauS);
                 lr += L.E[0] * s; lg += L.E[1] * s; lb += L.E[2] * s;
