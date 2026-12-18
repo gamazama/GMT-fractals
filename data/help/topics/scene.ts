@@ -40,6 +40,10 @@ Pick its **Source**:
 ## Sky
 The **Sky** switch lays a physical daylight sky over the upper half, with the Ground below the horizon. The first Sun light lights it (add one with the **+** in the light bar): high, white noon light; low, warm light; below the horizon, night. **Haze** runs from crystal clear to hazy.
 
+**Horizon** raises or lowers the sky's edge, in degrees: the sky ends there and the Ground shows below it. Sunset happens at that line, so a sun sitting on it sets, and below it is night.
+
+**Clouds** fills the sky with a cloud layer, from clear at 0 to overcast at 1. The sun lights them: white at noon, golden underneath at sunset, with bright edges when they pass in front of it, and they fade into the haze toward the horizon. **Size** runs from many small puffs to broad banks, **Density** from thin wisps to thick clouds with grey cores, and **Drift** slides them across the sky; keyframe it to make them move. A Sun behind a cloud gives softer, dimmer light, and an overcast sky casts no hard shadows.
+
 ## The two consumer sliders
 - **Sky Visibility**: How much of the environment you *see* behind the fractal. At 0 the backdrop is black but it can still light the scene.
 - **Environment Light**: How much the environment *illuminates* the fractal surface.

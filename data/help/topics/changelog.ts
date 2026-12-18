@@ -48,6 +48,7 @@ Every GMT release, newest first.
 
 ## Unreleased
 
+- **Clouds and a Horizon for the Sky.** With the Sky on, **Clouds** fills it with a cloud layer from a few puffs to overcast, lit by your Sun: white at noon, golden underneath at sunset, fading into the haze toward the horizon. **Size**, **Density** and **Drift** shape them, and keyframing Drift sets them moving. A Sun behind a cloud gives softer, dimmer light. **Horizon** raises or lowers the sky's edge, and the sunset follows it.
 - **Environment and lights in the light bar.** Background & Sky has left the Scene panel for a square at the left of the light bar: it shows your sky at a glance, and a click opens its Ground and Sky. The **+** beside your lights now asks what to add: Point, Sphere, Directional or Sun, with a new Directional or Sun lighting the fractal from above left of your view. Dragging the **+** into the view still places a Point light.
 - **Turn the sky any way.** The Environment's Rotation (the square at the left of the light bar) now turns the sky around all three axes, since a fractal has no down, and **Align** beside it turns the sky's up to match the view. Gradient skies turn with it too; saved scenes keep their spin.
 - **One path tracer quality.** Viewport Quality no longer has a Path Tracer tier or an Ultra preset: path tracing always aims its samples at the bright parts of the sky (Balanced used to switch that off, and sky-lit scenes took up to three times longer to clear). Saved scenes render the same picture, with less grain.
