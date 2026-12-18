@@ -280,7 +280,11 @@ vec3 moonSeen(int k, vec3 v, float aa) {
     vec3 nl = vec3(rt > 0.0 ? pl / rt * rho : vec2(0.0), mu);     // x right, y up, z toward the viewer
     vec4 L = uSnMoon[k];
     float cosI = L.w > 0.5 ? dot(nl.x * t + nl.y * b - mu * d, L.xyz) : mu;
-    float lit = cosI > 0.0 ? 2.0 * cosI / (cosI + max(mu, 1.0e-3)) * smoothstep(0.0, 0.04, cosI) : 0.0;
+    // mu's floor is its value half a footprint in from the limb: Lommel-Seeliger's cosI / (cosI + mu)
+    // is 1 on the limb however faint the light, so a crescent's horns otherwise break into bright
+    // specks along its outermost pixels.
+    float muMin = sqrt(clamp(aa / max(R, 1.0e-6), 1.0e-6, 1.0));
+    float lit = cosI > 0.0 ? 2.0 * cosI / (cosI + max(mu, muMin)) * smoothstep(0.0, 0.04, cosI) : 0.0;
     float earth = 0.01 * (1.0 - smoothstep(0.0, 0.04, cosI));
     vec2 uv = vec2(0.5 + atan(nl.x, nl.z) / TAU, 0.5 + asin(clamp(nl.y, -1.0, 1.0)) / PI);
     float lod = log2(max(aa, 1.0e-7) / max(R * PI / 512.0, 1.0e-9));
