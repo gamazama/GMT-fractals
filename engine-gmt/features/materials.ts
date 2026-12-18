@@ -28,6 +28,11 @@ export interface MaterialState {
     skyTurbidity: number;
     /** Where the Sky's edge sits, degrees above (or below) the environment's horizon. */
     skyHorizon: number;
+    /** Clouds in the Sky (features/sunsky/clouds.ts): cover 0 is none. */
+    cloudCover: number;
+    cloudSize: number;
+    cloudDensity: number;
+    cloudDrift: number;
     envGradientStops: GradientStop[] | GradientConfig;
     emission: number;
     emissionMode: number;
@@ -336,6 +341,31 @@ export const MaterialFeature: FeatureDefinition = {
             type: 'float', default: 0, label: 'Horizon', shortId: 'shz', uniform: 'uSkyHorizon',
             min: -30, max: 30, step: 0.1, group: 'env', parentId: 'skyEnabled', condition: { bool: true },
             description: 'Raises or lowers the sky\'s horizon, in degrees: the sky ends there and the Ground shows below it. A sun on the line sets.',
+            helpId: 'scene.background',
+        },
+        // Clouds (sunsky/clouds.ts): a layer baked into the Sky with it, lit by the sky's Sun.
+        cloudCover: {
+            type: 'float', default: 0, label: 'Clouds', shortId: 'cc', uniform: 'uCloudCover',
+            min: 0, max: 1, step: 0.01, group: 'env', parentId: 'skyEnabled', condition: { bool: true },
+            description: 'How much of the sky is cloud: 0 is clear, 1 overcast. Clouds in front of a Sun light soften and dim its light.',
+            helpId: 'scene.background',
+        },
+        cloudSize: {
+            type: 'float', default: 1.5, label: 'Size', shortId: 'cz', uniform: 'uCloudSize',
+            min: 0.25, max: 8, step: 0.01, scale: 'log', group: 'env', parentId: 'cloudCover', condition: { gt: 0 },
+            description: 'How big the clouds are, in kilometres: small gives many little puffs, large gives broad banks.',
+            helpId: 'scene.background',
+        },
+        cloudDensity: {
+            type: 'float', default: 0.5, label: 'Density', shortId: 'cd', uniform: 'uCloudDensity',
+            min: 0, max: 1, step: 0.01, group: 'env', parentId: 'cloudCover', condition: { gt: 0 },
+            description: 'How thick the clouds are: 0 is thin and wispy, 1 thick with dark grey cores.',
+            helpId: 'scene.background',
+        },
+        cloudDrift: {
+            type: 'float', default: 0, label: 'Drift', shortId: 'cf', uniform: 'uCloudDrift',
+            min: -10, max: 10, step: 0.01, group: 'env', parentId: 'cloudCover', condition: { gt: 0 },
+            description: 'Slides the clouds across the sky, about one cloud Size per unit; any value works. Keyframe it to make the clouds move.',
             helpId: 'scene.background',
         },
 

@@ -9,6 +9,7 @@ import { MAX_LIGHTS } from '../../../data/constants';
 import { EngineRenderState } from '../FractalEngine';
 import { sunIrradiance } from '../../features/sunsky/sunSky';
 import { sunShapeOf, sunHalfAngle, sunUpAxis, skySun, type EnvSun } from '../../features/sunsky/sunShapes';
+import { cloudParamsFrom, cloudTransmittance } from '../../features/sunsky/clouds';
 import type { GeometryState } from '../../features/geometry';
 import type { DerivedRotationSpec } from '../../types/fractal';
 import { mb3dEulerToMat3, mb3dSixPlaneToMat4, sinCosDeg, DEG_TO_RAD } from '../../utils/rotationMath';
@@ -437,6 +438,8 @@ export class UniformManager {
             const skyOn = uv('uSkyEnabled', 0) > 0.5;
             const turbidity = uv('uSkyTurbidity', 3);
             const horizon = skyOn ? uv('uSkyHorizon', 0) : 0;
+            const clouds = cloudParamsFrom(uv);
+            if (!skyOn) clouds.cover = 0;                  // clouds are in the Sky
             const worldToEnv = this.uniforms[Uniforms.EnvRotationMatrix]?.value as THREE.Matrix3 | undefined;
             let firstSunSeen = false;
             let firstSunSlot = -1;
@@ -537,8 +540,8 @@ export class UniformManager {
                 // (intensity 0: ptActiveLight skips them). Direct mode lights each as this
                 // directional light, its angular size in uLightRadius (pbr.ts shadow penumbra); the
                 // Sun that lights the atmosphere (skySun, with the Sky on) has the real sun's colour
-                // and strength at its height (sunIrradiance), as in the path tracer's bake. Set
-                // after the loop.
+                // and strength at its height (sunIrradiance), and clouds in front of a Sun dim it
+                // (cloudTransmittance), as in the path tracer's bake. Set after the loop.
                 if (isSun && intArr[i] > 0) {
                     const shape = sunShapeOf(l);
                     const d = (dirArr[i] as THREE.Vector3);
@@ -561,8 +564,9 @@ export class UniformManager {
                 for (let k = 0; k < this.envSuns.length; k++) {
                     const s = this.envSuns[k], i = this.envSunSlots[k];
                     const e = sunIrradiance(s.rgb, s.dir, s === lit, turbidity, horizon);
+                    const T = cloudTransmittance(s.dir, clouds, horizon);
                     const peak = Math.max(e[0], e[1], e[2]);
-                    intArr[i] = peak;
+                    intArr[i] = peak * T;
                     if (peak > 0) (colArr[i] as THREE.Color).setRGB(e[0] / peak, e[1] / peak, e[2] / peak);
                 }
             }

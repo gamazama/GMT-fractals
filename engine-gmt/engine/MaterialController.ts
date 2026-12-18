@@ -5,6 +5,7 @@ import { createUniforms } from './UniformSchema';
 import { createGGXAlbedoTexture } from '../shaders/ggxAlbedoTable';
 import { bakeSky, sunIrradiance } from '../features/sunsky/sunSky';
 import { bakeSun, skySun, type EnvSun } from '../features/sunsky/sunShapes';
+import { bakeClouds, cloudParamsFrom, cloudTransmittance } from '../features/sunsky/clouds';
 import { groundPixels, groundFromImage, groundAlbedo, averageRGB, composeEnvironment, asEnvImageSource, inverseACES, type GroundSpec } from '../features/sunsky/environment';
 import { Uniforms, UniformName } from './UniformNames';
 import { updateModularUniforms } from '../utils/GraphCompiler';
@@ -401,16 +402,18 @@ export class MaterialController {
     // The environment is three layers (ADR-0144). The GROUND is materials.envSource (Solid,
     // Gradient, or the loaded sky image, which stays bound to uEnvMapTexture). The SKY
     // (materials.skyEnabled: Hosek-Wilkie's atmosphere, lit by the Sun skySun picks, with its
-    // Horizon) and the SUN lights are baked here into the overlay textures env.ts lays over the
-    // ground (uEnvOverlay, uEnvSuns), in the environment's frame. Path tracing
+    // Horizon and its Clouds, features/sunsky/clouds.ts) and the SUN lights are baked here into
+    // the overlay textures env.ts lays over the ground (uEnvOverlay, uEnvSuns), in the
+    // environment's frame. Clouds in front of a Sun dim it (cloudTransmittance). Path tracing
     // keeps the suns there and samples them through the importance map, built from the same
     // composite the shader forms (features/sunsky/environment.ts); Direct mode lights them as
     // directional lights (UniformManager, grep SUN LIGHTS) and bakes only the sky.
     //
     // envSettle: a change bakes at 256 x 128 at once (~15 ms; 1024 x 512 with the importance map
-    // cost the worker ~190 ms, measured 2026-12-18, so a drag stalled the render), and at full
-    // size once the inputs have been still for 200 ms. A drag is a run of changes; no
-    // interaction flag is needed (the worker's goes stale when the render loop idles).
+    // cost the worker ~190 ms, measured 2026-12-18, so a drag stalled the render; Clouds 0.3 to 1
+    // add 4 to 7 ms small and 55 to 105 ms full), and at full size once the inputs have been still
+    // for 200 ms. A drag is a run of changes; no interaction flag is needed (the worker's goes
+    // stale when the render loop idles).
     private envImage: THREE.Texture | null = null;
     /** The image's own importance map, kept so the overlay's can replace it and give it back. */
     private envImageCDF: EnvCDFTextures | null = null;
@@ -428,7 +431,7 @@ export class MaterialController {
     private envSunsKey = '';
     /** Uniforms whose CHANGE can change the overlay (config syncs re-send every value). */
     private static readonly ENV_UNIFORMS = new Set(['uEnvSource', 'uUseEnvMap', 'uEnvMapColorSpace', 'uSkyEnabled', 'uSkyTurbidity', 'uEnvStrengthSlider', 'uFogColor', 'uEnvGradient',
-        'uSkyHorizon']);
+        'uSkyHorizon', 'uCloudCover', 'uCloudSize', 'uCloudDensity', 'uCloudDrift']);
     private static readonly GROUND_SIZE = [1024, 512] as const;
     /** Set by FractalEngine: a new sky invalidates the accumulated image. */
     public onEnvChanged: (() => void) | null = null;
@@ -537,16 +540,19 @@ export class MaterialController {
             this.envKey = '';
             return;
         }
-        // With the Sky on, one Sun lights the atmosphere and has the real sun's light (skySun); a
-        // Moon is lit by the first Sun of shape Sun.
+        // With the Sky on, one Sun lights the atmosphere and the clouds and has the real sun's light
+        // (skySun); a Moon is lit by the first Sun of shape Sun.
         const lit = skyOn ? skySun(this.envSuns) : null;
         const first = this.envSuns.find((s) => s.shape === 'Sun') ?? null;
         const turbidity = this.num('uSkyTurbidity', 3);
         const horizon = skyOn ? this.num('uSkyHorizon', 0) : 0;
+        const clouds = cloudParamsFrom((k, d) => this.num(k, d));
+        if (!skyOn) clouds.cover = 0;                      // clouds are in the Sky
         const envStrength = this.num('uEnvStrengthSlider', 1);
         const ground = this.groundSpec();
         const base = JSON.stringify([pt, skyOn, skyOn ? turbidity : 0, ground.key, lit ? lit.dir : null,
-            pt ? this.envSunsKey : '', pt ? envStrength : 0, horizon]);
+            pt ? this.envSunsKey : '', pt ? envStrength : 0, horizon,
+            clouds.cover > 0 ? [clouds, lit ? lit.rgb : null] : null]);
         if (!(this.overlayOn && this.envKey === base) && !full) this.settleEnv();
         const key = full || (this.overlayOn && this.envKey === base) ? base : base + ' small';
         if (this.overlayOn && key === this.envKey) return;
@@ -556,11 +562,18 @@ export class MaterialController {
         const overlay = skyOn
             ? bakeSky({ sun: lit ? lit.dir : null, turbidity, albedo: groundAlbedo(groundRGB, W, H), horizon }, W, H)
             : new Float32Array(W * H * 4);
+        if (clouds.cover > 0) {
+            bakeClouds(overlay, W, H, { clouds, horizon, turbidity,
+                sun: lit ? { dir: lit.dir, irradiance: sunIrradiance(lit.rgb, lit.dir, true, turbidity, horizon) } : null });
+        }
         let sunsImg: Float32Array | null = null;
         if (suns.length) {
             sunsImg = new Float32Array(W * H * 4);
             for (const s of suns) {
-                bakeSun(sunsImg, W, H, { ...s, irradiance: sunIrradiance(s.rgb, s.dir, s === lit, turbidity, horizon),
+                // A Sun behind cloud loses its direct light (as Direct mode's, UniformManager).
+                const e = sunIrradiance(s.rgb, s.dir, s === lit, turbidity, horizon);
+                const T = cloudTransmittance(s.dir, clouds, horizon);
+                bakeSun(sunsImg, W, H, { ...s, irradiance: [e[0] * T, e[1] * T, e[2] * T],
                     lightDir: s.shape === 'Moon' && first ? first.dir : null });
             }
         }

@@ -1,0 +1,322 @@
+/**
+ * Clouds: a thin cloud layer in the Sky (`materials.cloudCover`, with Size, Density and Drift),
+ * baked with the sky into the environment overlay on the CPU (MaterialController, grep ENV
+ * OVERLAY), in SKY_UNIT (sunSky.ts). Everything is in the environment's frame and its equirect
+ * convention (sunSky.ts header).
+ *
+ * Geometry: a layer LAYER_KM up over a curved Earth, seen from the ground. A view direction at
+ * elevation e' above the Horizon line (sunSky.ts `aboveHorizon`) meets it at distance
+ * t = sqrt(R² sin² e' + 2RH + H²) - R sin e'; the hit's horizontal position over Size, slid by
+ * Drift, is the noise coordinate, so the clouds shrink and crowd toward the line.
+ *
+ * Density: fbm (OCTAVES octaves of gradient noise) after one domain-warp octave. Cover sets the
+ * threshold from the field's own distribution (`fieldStats`), so Clouds 0.3 covers about 30% of the
+ * layer and 1 all of it; density = (field - threshold) / span rises from 0 at a cloud's edge (soft
+ * edges). Optical depth tau = density x Density's scale (`tauScale`, 1 = thick), opacity
+ * 1 - exp(-tau).
+ *
+ * Filtering: a texel sees a patch of the layer that grows to kilometres toward the line. Octaves
+ * finer than the patch are dropped and their variance kept, and the density is its expected value
+ * over the patch (`expectedDensity`), so distant clouds average out instead of sparkling, at either
+ * bake size.
+ *
+ * Light, from the Sun that lights the atmosphere (sunShapes.ts `skySun`, the same value the sky
+ * bake reads) with its light from sunSky.ts `sunIrradiance` (colour x Power x the physical sun at
+ * its height): a two-lobe Henyey-Greenstein phase (forward g 0.6, a little back scatter) x
+ * self-shadowing (optical depth sampled a short way toward the sun in the layer), plus a diffuse
+ * multiple-scattering share that gives thick clouds their grey; and the sky's average radiance
+ * over its part above the line as ambient, dimmed where the cloud is thick. No sun: ambient only.
+ * Aerial perspective fades the clouds into the sky behind them with distance: exp(-t / V), V from
+ * Haze (about 40 km at 2, 10 km at 10).
+ *
+ * The same field dims the suns (`cloudTransmittance`): a Sun light behind cloud loses its direct
+ * light in the path tracer's baked suns and in Direct mode's directional light alike.
+ *
+ * @assumption the look (white at noon, golden undersides at sunset, silver edges toward the sun,
+ *   grey cores when thick) is tuned by eye; nothing here is checked against a reference.
+ */
+import { aboveHorizon, elevationOf, skyRow } from './sunSky';
+
+export interface CloudParams {
+    /** How much of the layer is cloud: 0 none, 1 overcast. */
+    cover: number;
+    /** The size of the cloud features, km (the noise's largest lattice). */
+    size: number;
+    /** 0 thin and wispy, 1 thick with dark cores. */
+    density: number;
+    /** Slides the field along the environment's +X (and a little +Z), in Sizes. */
+    drift: number;
+}
+
+/** The cloud controls from their uniforms (materials.ts), as the render worker reads them. */
+export function cloudParamsFrom(get: (uniform: string, fallback: number) => number): CloudParams {
+    return { cover: get('uCloudCover', 0), size: get('uCloudSize', 1.5), density: get('uCloudDensity', 0.5), drift: get('uCloudDrift', 0) };
+}
+
+const RAD = Math.PI / 180;
+const EARTH_KM = 6371;
+const LAYER_KM = 1.5;
+/** The layer's thickness for self-shadowing, km. */
+const THICK_KM = 1;
+const OCTAVES = 5;
+/** Octaves the self-shadow sample reads (the coarse shape casts the shade). */
+const SHADOW_OCTAVES = 3;
+/** Domain warp, noise units, at half the base frequency. */
+const WARP = 0.8;
+/** Drift's direction: +X with a little +Z. */
+const DRIFT_Z = 0.25;
+
+// ---------------------------------------------------------------- noise
+// 2D gradient noise over a hashed integer lattice (no table, so no repeat at any Drift), eight
+// unit gradients: its range is +-sqrt(2)/2.
+const NMAX = Math.SQRT1_2 + 1e-6;
+const GX = new Float64Array([1, -1, 0, 0, Math.SQRT1_2, -Math.SQRT1_2, Math.SQRT1_2, -Math.SQRT1_2]);
+const GY = new Float64Array([0, 0, 1, -1, Math.SQRT1_2, Math.SQRT1_2, -Math.SQRT1_2, -Math.SQRT1_2]);
+
+function hash(ix: number, iy: number, seed: number): number {
+    let h = Math.imul(ix, 0x8da6b343) ^ Math.imul(iy, 0xd8163841) ^ Math.imul(seed + 1, 0x9e3779b1);
+    h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+    h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+    return (h ^ (h >>> 16)) & 7;
+}
+
+function noise(x: number, y: number, seed: number): number {
+    const fx = Math.floor(x), fy = Math.floor(y);
+    const x0 = x - fx, y0 = y - fy, x1 = x0 - 1, y1 = y0 - 1;
+    const ix = fx | 0, iy = fy | 0, ix1 = (ix + 1) | 0, iy1 = (iy + 1) | 0;
+    const u = x0 * x0 * x0 * (x0 * (x0 * 6 - 15) + 10), v = y0 * y0 * y0 * (y0 * (y0 * 6 - 15) + 10);
+    const g00 = hash(ix, iy, seed), g10 = hash(ix1, iy, seed), g01 = hash(ix, iy1, seed), g11 = hash(ix1, iy1, seed);
+    const n00 = GX[g00] * x0 + GY[g00] * y0, n10 = GX[g10] * x1 + GY[g10] * y0;
+    const n01 = GX[g01] * x0 + GY[g01] * y1, n11 = GX[g11] * x1 + GY[g11] * y1;
+    const a = n00 + u * (n10 - n00), b = n01 + u * (n11 - n01);
+    return a + v * (b - a);
+}
+
+// Octave k: frequency 2^k, amplitude 1/2^k, turned so the lattices don't line up.
+const OCT_A = new Float64Array(OCTAVES), OCT_C = new Float64Array(OCTAVES), OCT_S = new Float64Array(OCTAVES);
+for (let k = 0; k < OCTAVES; k++) {
+    const f = 2 ** k, ang = 0.6 + 1.13 * k;
+    OCT_A[k] = 1 / f; OCT_C[k] = Math.cos(ang) * f; OCT_S[k] = Math.sin(ang) * f;
+}
+const ONES = new Float64Array(OCTAVES).fill(1);
+const NO_FLOOR = new Float64Array(OCTAVES + 1).fill(Infinity);
+
+/**
+ * The field at (x, y), noise units: the warp, then up to `count` octaves weighted by `w` (1 whole,
+ * 0 dropped; finer octaves drop first). Returns -Infinity as soon as even every remaining octave at
+ * its peak (`rem[k + 1]`, including the dropped octaves' spread) could not lift it to `floor`: a
+ * clear texel, stopped early.
+ */
+function field(x: number, y: number, w: ArrayLike<number>, count: number, floor: number, rem: ArrayLike<number>): number {
+    const wx = x + WARP * noise(0.5 * x + 31.7, 0.5 * y + 7.3, 101);
+    const wy = y + WARP * noise(0.5 * x - 12.9, 0.5 * y + 23.1, 202);
+    let f = 0;
+    for (let k = 0; k < count; k++) {
+        const wk = w[k];
+        if (wk <= 0) break;
+        f += OCT_A[k] * wk * noise(OCT_C[k] * wx - OCT_S[k] * wy, OCT_S[k] * wx + OCT_C[k] * wy, k);
+        if (f + rem[k + 1] < floor) return -Infinity;
+    }
+    return f;
+}
+
+/** The field's distribution (sorted samples) and one octave's standard deviation, measured once. */
+let stats: { sorted: Float64Array; sigma: number } | null = null;
+function fieldStats() {
+    if (stats) return stats;
+    const N = 64, sorted = new Float64Array(N * N);
+    let s2 = 0;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const x = i * 1.37 + 0.11, y = j * 1.37 + 0.53;
+        sorted[j * N + i] = field(x, y, ONES, OCTAVES, -Infinity, NO_FLOOR);
+        const n = noise(x * 0.71 + 0.3, y * 0.71 + 0.9, 7);
+        s2 += n * n;
+    }
+    sorted.sort();
+    stats = { sorted, sigma: Math.sqrt(s2 / (N * N)) };
+    return stats;
+}
+
+function quantile(sorted: Float64Array, p: number): number {
+    const x = Math.min(1, Math.max(0, p)) * (sorted.length - 1), i = Math.floor(x), f = x - i;
+    return i + 1 < sorted.length ? sorted[i] * (1 - f) + sorted[i + 1] * f : sorted[i];
+}
+
+/** Optical depth at density 1: Density 0 is wispy (0.3), 0.5 is 3, 1 thick (30). */
+const tauScale = (density: number) => 0.3 * Math.pow(100, Math.min(1, Math.max(0, density)));
+
+/** Cover's threshold and the span density is measured over, and Density's scale. */
+function cloudSetup(c: CloudParams) {
+    const { sorted, sigma } = fieldStats();
+    const T = quantile(sorted, 1 - c.cover);
+    const span = Math.max(quantile(sorted, 0.995) - T, 0.05 * (sorted[sorted.length - 1] - sorted[0]));
+    return { T, invSpan: 1 / span, tau: tauScale(c.density), sigma, S: Math.max(0.01, c.size) };
+}
+
+/** Standard normal CDF (Abramowitz & Stegun 7.1.26 through erf). */
+function Phi(z: number): number {
+    const x = Math.abs(z) / Math.SQRT2, t = 1 / (1 + 0.3275911 * x);
+    const erf = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+    return z >= 0 ? 0.5 * (1 + erf) : 0.5 * (1 - erf);
+}
+
+/**
+ * Density, for a field value `f` whose dropped octaves spread it by `sigma`: the expected
+ * max(0, f - T) / span over that spread (exact for a normal spread), so filtering keeps cover.
+ */
+function expectedDensity(f: number, sigma: number, T: number, invSpan: number): number {
+    const m = f - T;
+    if (sigma < 1e-4) return m > 0 ? m * invSpan : 0;
+    const z = m / sigma;
+    if (z < -5) return 0;
+    return (m * Phi(z) + sigma * Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI)) * invSpan;
+}
+
+/** Where a direction at elevation e' (degrees, above the line) meets the layer: distance and
+ *  horizontal distance, km. */
+function layerHit(ePrimeDeg: number): { t: number; rho: number } {
+    const s = Math.sin(ePrimeDeg * RAD), c = Math.cos(ePrimeDeg * RAD);
+    const t = Math.sqrt(EARTH_KM * EARTH_KM * s * s + 2 * EARTH_KM * LAYER_KM + LAYER_KM * LAYER_KM) - EARTH_KM * s;
+    return { t, rho: t * c };
+}
+
+/** Aerial perspective's visibility, km: about 40 at Haze 2, 10 at Haze 10. */
+const visibilityKm = (turbidity: number) => 40 * Math.pow(Math.max(1, turbidity) / 2, -Math.log(4) / Math.log(5));
+
+/** Henyey-Greenstein, per steradian; mu = cos(angle between the view and the sun). */
+function hg(mu: number, g: number): number {
+    const x = 1 + g * g - 2 * g * mu;
+    return (1 - g * g) / (4 * Math.PI * x * Math.sqrt(x));
+}
+const phase = (mu: number) => 0.8 * hg(mu, 0.6) + 0.2 * hg(mu, -0.3);
+
+/** The diffuse (multiply scattered) light a cloud passes on, per unit sunlight, at optical depth
+ *  toward the sun tau: about 1/pi when thin, falling as it thickens (grey cores). */
+const diffuse = (tau: number) => 0.8 / (Math.PI * (1 + 0.6 * tau));
+
+/**
+ * How much of a direction's light comes through the clouds: exp(-tau) where it meets the layer,
+ * at full detail; 1 at or below the Horizon line, and with no clouds. A Sun light's direct light
+ * is multiplied by it in both render modes (MaterialController's baked suns, UniformManager's
+ * Direct lights), so an overcast sky casts no hard sun shadows.
+ */
+export function cloudTransmittance(dirEnv: ArrayLike<number>, c: CloudParams, horizonDeg: number): number {
+    if (!(c.cover > 0)) return 1;
+    const e = elevationOf(dirEnv, horizonDeg);
+    if (e <= 0) return 1;
+    const k = cloudSetup(c);
+    const { rho } = layerHit(e);
+    const n = Math.hypot(dirEnv[0], dirEnv[2]);
+    const cx = n > 1e-9 ? dirEnv[0] / n : 0, cz = n > 1e-9 ? dirEnv[2] / n : 0;
+    const f = field(rho * cx / k.S - c.drift, rho * cz / k.S - DRIFT_Z * c.drift, ONES, OCTAVES, -Infinity, NO_FLOOR);
+    return Math.exp(-expectedDensity(f, 0, k.T, k.invSpan) * k.tau);
+}
+
+export interface CloudBake {
+    clouds: CloudParams;
+    /** The Horizon control, degrees. */
+    horizon: number;
+    /** Haze: sets how fast distance fades the clouds into the sky. */
+    turbidity: number;
+    /** The Sun lighting the atmosphere (`skySun`): direction toward it, environment frame, and its
+     *  light (sunIrradiance with `physical`); null = none (the clouds take only the sky's light). */
+    sun: { dir: ArrayLike<number>; irradiance: ArrayLike<number> } | null;
+}
+
+/**
+ * Lay the clouds over a baked Sky (bakeSky's RGBA, rows from +Y down, rgb premultiplied by a, the
+ * sky's cover), in place: sky' = sky (1 - a) + cloud a, a = the cloud's opacity faded by distance.
+ * The cover (alpha) is left alone: clouds are in the sky.
+ */
+export function bakeClouds(overlay: Float32Array, W: number, H: number, p: CloudBake): void {
+    const c = p.clouds, h = p.horizon;
+    if (!(c.cover > 0)) return;
+    const k = cloudSetup(c);
+    const rows: { cover: number; elevation: number }[] = [];
+    for (let j = 0; j < H; j++) {
+        const r = skyRow(j, H, h);
+        if (r.cover <= 0) break;
+        rows.push(r);
+    }
+    // Ambient: the clear sky's average radiance over its part above the line.
+    let ar = 0, ag = 0, ab = 0, aw = 0;
+    for (let j = 0; j < rows.length; j++) {
+        const s = Math.cos(rows[j].elevation * RAD);
+        for (let i = 0; i < W; i++) {
+            const o = (j * W + i) * 4;
+            ar += overlay[o] * s; ag += overlay[o + 1] * s; ab += overlay[o + 2] * s;
+        }
+        aw += rows[j].cover * s * W;
+    }
+    const amb = aw > 0 ? [ar / aw, ag / aw, ab / aw] : [0, 0, 0];
+    // The sun: its light, the shade's offset toward it in the layer, the shade's path length.
+    const sun = p.sun, E = sun ? sun.irradiance : [0, 0, 0];
+    const eS = sun ? elevationOf(sun.dir, h) : -90;
+    const lit = !!sun && E[0] + E[1] + E[2] > 0;
+    let ox = 0, oy = 0, sx = 0, sy = 0, sz = 0, pathF = 0;
+    if (lit && sun) {
+        [sx, sy, sz] = [sun.dir[0], sun.dir[1], sun.dir[2]];
+        const n = Math.hypot(sx, sz);
+        const offKm = Math.min(0.5 * THICK_KM / Math.tan(Math.max(0.5, eS) * RAD), 3 * k.S);
+        if (n > 1e-9) { ox = sx / n * offKm / k.S; oy = sz / n * offKm / k.S; }
+        pathF = 0.5 * Math.min(1 / Math.max(1e-3, Math.sin(Math.max(0, eS) * RAD)), 4);
+    }
+    if (!lit && !(amb[0] + amb[1] + amb[2] > 0)) return;    // night: black clouds on a black sky
+    const V = visibilityKm(p.turbidity);
+    const cosP = new Float64Array(W), sinP = new Float64Array(W);
+    for (let i = 0; i < W; i++) { const phi = ((i + 0.5) / W - 0.5) * 2 * Math.PI; cosP[i] = Math.cos(phi); sinP[i] = Math.sin(phi); }
+    const w = new Float64Array(OCTAVES), ws = new Float64Array(OCTAVES);
+    const rem = new Float64Array(OCTAVES + 1);
+    const dE = 180 / H, dPhi = 2 * Math.PI / W;
+    const sig2 = (k.sigma * OCT_A[0]) ** 2;
+    for (let j = 0; j < rows.length; j++) {
+        const { cover, elevation: e } = rows[j];
+        const ep = aboveHorizon(e, h);
+        if (ep <= 0) continue;
+        const { t, rho } = layerHit(ep);
+        const fade = Math.exp(-t / V) * cover;
+        if (fade < 1e-4) continue;
+        // The patch of the layer this row's texels see, in noise units: the larger of its depth
+        // (between the row's edges) and its width.
+        const top = 90 - j * dE, bottom = Math.max(top - dE, h);
+        const rTop = layerHit(Math.max(0, aboveHorizon(top, h))).rho, rBot = layerHit(Math.max(0, aboveHorizon(bottom, h))).rho;
+        const fp = Math.max(Math.abs(rBot - rTop), rho * dPhi) / k.S;
+        let miss = 0, missS = 0;
+        for (let o = 0; o < OCTAVES; o++) {
+            const r = OCT_A[o] / fp;                                  // lattice cells per patch, inverted
+            const x = Math.min(1, Math.max(0, (r - 1) / 2));
+            w[o] = x * x * (3 - 2 * x);
+            ws[o] = o < SHADOW_OCTAVES ? w[o] : 0;
+            miss += (1 - w[o] * w[o]) * sig2 * OCT_A[o] * OCT_A[o];
+            missS += (1 - ws[o] * ws[o]) * sig2 * OCT_A[o] * OCT_A[o];
+        }
+        const sigma = Math.sqrt(miss), sigmaS = Math.sqrt(missS);
+        rem[OCTAVES] = 5 * sigma;
+        for (let o = OCTAVES - 1; o >= 0; o--) rem[o] = rem[o + 1] + OCT_A[o] * w[o] * NMAX;
+        const ce = Math.cos(e * RAD), se = Math.sin(e * RAD);
+        const rx = rho / k.S;
+        for (let i = 0; i < W; i++) {
+            const qx = rx * cosP[i] - c.drift, qy = rx * sinP[i] - DRIFT_Z * c.drift;
+            const f = field(qx, qy, w, OCTAVES, k.T, rem);
+            if (f === -Infinity) continue;
+            const d = expectedDensity(f, sigma, k.T, k.invSpan);
+            if (!(d > 0)) continue;
+            const tau = d * k.tau;
+            const a = (1 - Math.exp(-tau)) * fade;
+            if (a < 1e-5) continue;
+            const ka = 1 / (1 + 0.1 * tau);
+            let lr = amb[0] * ka, lg = amb[1] * ka, lb = amb[2] * ka;
+            if (lit) {
+                const ds = expectedDensity(field(qx + ox, qy + oy, ws, SHADOW_OCTAVES, -Infinity, NO_FLOOR), sigmaS, k.T, k.invSpan);
+                const tauS = k.tau * pathF * (0.5 * d + 0.5 * ds);
+                const mu = ce * (cosP[i] * sx + sinP[i] * sz) + se * sy;
+                const s = phase(mu) * Math.exp(-tauS) + diffuse(tauS);
+                lr += E[0] * s; lg += E[1] * s; lb += E[2] * s;
+            }
+            const o4 = (j * W + i) * 4, keep = 1 - a / cover;
+            overlay[o4] = overlay[o4] * keep + lr * a;
+            overlay[o4 + 1] = overlay[o4 + 1] * keep + lg * a;
+            overlay[o4 + 2] = overlay[o4 + 2] * keep + lb * a;
+        }
+    }
+}

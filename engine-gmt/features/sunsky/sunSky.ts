@@ -112,8 +112,9 @@ export function physicalSun(elevationDeg: number, turbidity: number): V3 {
  * Elevation above the Sky's horizon line, degrees, from an elevation above the environment's
  * horizon: e' = 90 (e - h) / (90 - h), for the Horizon control `materials.skyHorizon` = h. It keeps
  * the zenith overhead and puts the atmosphere's horizon (its bright band, sunset colours, the
- * night fade) on the line. THE one place the Horizon enters the atmosphere: the sky's view
- * directions (bakeSky) and every sun's height (`elevationOf`) go through it.
+ * night fade, the clouds' far edge) on the line. THE one place the Horizon enters the atmosphere:
+ * the sky's view directions (bakeSky), the clouds' (clouds.ts) and every sun's height
+ * (`elevationOf`) go through it.
  */
 export function aboveHorizon(elevationDeg: number, horizonDeg: number): number {
     if (!horizonDeg) return elevationDeg;
@@ -130,7 +131,8 @@ export const elevationOf = (dirEnv: ArrayLike<number>, horizonDeg: number): numb
  * the Sun that lights the atmosphere (sunShapes.ts `skySun`) also the real sun's colour and
  * extinction at its height above the Horizon (`physicalSun`), so white is the physical colour.
  * One function for both render modes: Direct lights with it (UniformManager), path tracing bakes
- * it into the environment (MaterialController).
+ * it into the environment (MaterialController); the clouds take their light from it. Cloud cover
+ * in front of the sun is a separate factor (clouds.ts `cloudTransmittance`).
  */
 export function sunIrradiance(rgb: ArrayLike<number>, dirEnv: ArrayLike<number>, physical: boolean, turbidity: number, horizonDeg: number): V3 {
     if (!physical) return [rgb[0], rgb[1], rgb[2]];
@@ -169,7 +171,7 @@ export interface SkyParams {
  * where the ground shows. Above the line the model is evaluated at the remapped elevation
  * (`aboveHorizon`); the angle to the sun is the true one, so the glow round the sun stays round.
  * No disc: suns are lights (sunShapes.ts bakes them). With the sun below the line the sky dims to
- * black by NIGHT_DEG; with no sun it is black.
+ * black by NIGHT_DEG; with no sun it is black. Clouds are laid over it afterwards (clouds.ts).
  */
 export function bakeSky(p: SkyParams, W: number, H: number): Float32Array {
     const out = new Float32Array(W * H * 4);

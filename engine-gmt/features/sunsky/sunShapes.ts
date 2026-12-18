@@ -97,8 +97,8 @@ export interface EnvSun {
 
 /**
  * The Sun light that lights the atmosphere while the Sky is on: the first visible Sun of shape Sun
- * (ADR-0144). It sets the sky's colour and takes the real sun's light (sunSky.ts sunIrradiance
- * `physical`). THE one choice, read by the sky bake
+ * (ADR-0144). It sets the sky's colour, takes the real sun's light (sunSky.ts sunIrradiance
+ * `physical`) and lights the clouds. THE one choice, read by the sky and cloud bake
  * (MaterialController) and Direct mode's lights (UniformManager): change which suns light the sky
  * here and both follow.
  */
