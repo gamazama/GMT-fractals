@@ -21,6 +21,11 @@
  *   (line 492). `collectHelpIds` walks this attribute; do not
  *   strip it.
  *
+ * A user's edit runs the app's handlers for that param right after the
+ * setter (store/userEditRegistry.ts, grep runUserEditHandlers), inside the
+ * control's interaction bracket so their changes share the edit's undo
+ * entry. Not on the `onChangeOverride` / compile routes (pending state).
+ *
  * `hints` and `keyframes` (added for the GE v2 unified shell, plans/ge-v2-unified-shell-plan.md
  * §4 Phase A) are ADDITIVE: omitting them reproduces today's behaviour exactly (Hint boxes
  * gated by the store's `showHints`, diamonds always rendered for animatable params).
@@ -76,6 +81,7 @@ const GradientParamEditor: React.FC<React.ComponentProps<typeof AdvancedGradient
     return <AdvancedGradientEditor {...props} previewConfig={preview} />;
 };
 import { FractalEvents } from '../engine/FractalEvents';
+import { runUserEditHandlers } from '../store/userEditRegistry';
 import { tutorAnchors } from '../engine/plugins/Tutorial';
 import { SectionLabel, SectionDivider } from './SectionLabel';
 import { CollapsibleSection } from './CollapsibleSection';
@@ -299,6 +305,7 @@ export const AutoFeaturePanel: React.FC<AutoFeaturePanelProps> = ({
             // Single batched setter call — keeps composed updates atomic and
             // avoids three back-to-back store re-renders for one slider drag.
             setter(updates);
+            runUserEditHandlers(featureId, updates, sliceState);
         }
     };
 
@@ -317,6 +324,7 @@ export const AutoFeaturePanel: React.FC<AutoFeaturePanelProps> = ({
             // resulting config change triggers a rebuild — no optimistic
             // UI emit needed.
             setter({ [confirming.key]: confirming.value });
+            runUserEditHandlers(featureId, { [confirming.key]: confirming.value }, sliceState);
             setConfirming(null);
         }
     };
