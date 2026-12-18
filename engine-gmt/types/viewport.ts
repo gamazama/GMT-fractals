@@ -102,8 +102,6 @@ export const SUBSYSTEM_LIGHTING: SubsystemDefinition = {
     controlledParams: [
         'lighting.specularModel',
         'lighting.ptEnabled',
-        'lighting.ptNEEAllLights',
-        'lighting.ptEnvNEE',
     ],
     tiers: [
         {
@@ -127,64 +125,12 @@ export const SUBSYSTEM_LIGHTING: SubsystemDefinition = {
             // the other two, where the legacy model ran from 12% under to 4x over.
             label: 'Fast',
             desc: 'Fresnel-weighted Blinn-Phong highlights — close to the full model, a little cheaper while moving. For live playback.',
-            overrides: { lighting: { specularModel: 2.0, ptEnabled: true, advancedLighting: true, ptNEEAllLights: false, ptEnvNEE: false } },
+            overrides: { lighting: { specularModel: 2.0, ptEnabled: true, advancedLighting: true } },
         },
         {
             label: 'Path Traced',
             desc: 'Full PBR shading + path-tracer capability (free until you switch to PT render mode).',
-            overrides: { lighting: { specularModel: 1.0, ptEnabled: true, advancedLighting: true, ptNEEAllLights: false, ptEnvNEE: false } },
-        },
-        {
-            // NEE may not provide visible benefit — needs further research.
-            label: 'PT + NEE',
-            desc: 'Adds next-event estimation (direct-light sampling) — cleaner lighting, more compile time.',
-            overrides: { lighting: { specularModel: 1.0, ptEnabled: true, advancedLighting: true, ptNEEAllLights: true, ptEnvNEE: true } },
-        },
-    ],
-};
-
-// Path Tracer quality — the PT analogue of SUBSYSTEM_REFLECTIONS (which is the
-// Direct-render reflection tier). Active only when PT is the render mode; dims
-// in Direct (mirror of how the 'direct' subsystems dim in PT). Each tier bundles
-// the PT-specific compile switches so picking one tier sets up a complete PT
-// look. Placed LAST in ALL_SUBSYSTEMS so its lighting overrides win over
-// SUBSYSTEM_LIGHTING's (single owner of ptNEEAllLights in PT).
-export const SUBSYSTEM_PATHTRACER: SubsystemDefinition = {
-    id: 'pathtracer',
-    label: 'Path Tracer',
-    renderContext: 'pathtracer',
-    controlledParams: [
-        'lighting.ptReflMode',
-        'lighting.ptAreaLights',
-        'lighting.ptNEEAllLights',
-    ],
-    tiers: [
-        {
-            // NEE + max shadows. Env still REFLECTS (bounce rays hit the sky);
-            // reflMode 0 just drops the env MIS/importance-sampling — cheap, and
-            // the only visible loss is slower convergence on bright sun discs.
-            label: 'Balanced',
-            desc: 'Faster. Full bounce lighting + direct-light sampling; skips sky importance-sampling, so bright sun discs converge a little slower.',
-            overrides: {
-                // Shadow params are owned solely by SUBSYSTEM_SHADOWS — the PT tier
-                // must NOT set shadows/shadowsCompile/shadowAlgorithm or it clobbers
-                // the shadow tier (pathtracer is last in the merge → last-assign-wins).
-                lighting: {
-                    ptReflMode: 0.0, ptAreaLights: false, ptNEEAllLights: true, ptSobolBounce: true,
-                },
-            },
-        },
-        {
-            // Env MIS+IS (importance sampling for HDR sun discs) + area lights +
-            // NEE. The full-quality PT look.
-            label: 'Full',
-            desc: 'Best quality. Adds sky importance-sampling (cleaner bright suns) and soft area-light shadows. Slower to converge.',
-            overrides: {
-                // Shadow params owned solely by SUBSYSTEM_SHADOWS (see Balanced note).
-                lighting: {
-                    ptReflMode: 2.0, ptAreaLights: true, ptNEEAllLights: true, ptSobolBounce: true,
-                },
-            },
+            overrides: { lighting: { specularModel: 1.0, ptEnabled: true, advancedLighting: true } },
         },
     ],
 };
@@ -235,9 +181,6 @@ export const ALL_SUBSYSTEMS: SubsystemDefinition[] = [
     SUBSYSTEM_REFLECTIONS,
     SUBSYSTEM_LIGHTING,
     SUBSYSTEM_ATMOSPHERE,
-    // LAST: its lighting overrides (ptReflMode/ptAreaLights/ptNEEAllLights) win
-    // over SUBSYSTEM_LIGHTING's in the applyTierOverrides merge (last-assign-wins).
-    SUBSYSTEM_PATHTRACER,
 ];
 
 // ─── Master Presets ─────────────────────────────────────────
@@ -255,7 +198,6 @@ export const SCALABILITY_PRESETS: ScalabilityPreset[] = [
             reflections: 0,          // Off
             lighting_quality: 0,     // Preview (no advanced lighting)
             atmosphere_quality: 0,   // Off
-            pathtracer: 0,           // Balanced (inert until PT mode active)
         },
     },
     {
@@ -274,7 +216,6 @@ export const SCALABILITY_PRESETS: ScalabilityPreset[] = [
             reflections: 0,          // Off
             lighting_quality: 1,     // Fast (Fresnel-weighted Blinn-Phong + ptEnabled capability)
             atmosphere_quality: 0,   // Off
-            pathtracer: 0,           // Balanced
         },
     },
     {
@@ -286,7 +227,6 @@ export const SCALABILITY_PRESETS: ScalabilityPreset[] = [
             reflections: 1,          // Env Map
             lighting_quality: 2,     // Path Traced
             atmosphere_quality: 2,   // Color Glow
-            pathtracer: 0,           // Balanced (PT: NEE + max shadows)
         },
     },
     {
@@ -298,20 +238,6 @@ export const SCALABILITY_PRESETS: ScalabilityPreset[] = [
             reflections: 3,          // Full (raymarched + bounce shadows)
             lighting_quality: 2,     // Path Traced
             atmosphere_quality: 2,   // Color Glow (volumetric is feature-panel opt-in only)
-            pathtracer: 1,           // Full (PT: Env MIS+IS + area lights + NEE)
-        },
-    },
-    {
-        id: 'ultra',
-        label: 'Ultra',
-        description: 'Full + PT NEE. Experimental.',
-        isAdvanced: true,
-        subsystems: {
-            shadows: 2,              // Soft
-            reflections: 3,          // Full
-            lighting_quality: 3,     // PT + NEE
-            atmosphere_quality: 2,   // Color Glow (volumetric is feature-panel opt-in only)
-            pathtracer: 1,           // Full
         },
     },
 ];

@@ -48,6 +48,7 @@ Every GMT release, newest first.
 
 ## Unreleased
 
+- **One path tracer quality.** Viewport Quality no longer has a Path Tracer tier or an Ultra preset: path tracing always aims its samples at the bright parts of the sky (Balanced used to switch that off, and sky-lit scenes took up to three times longer to clear). Saved scenes render the same picture, with less grain.
 - **Lights turn off with a second tap on phones.** Tapping a light opens its settings; tapping it again now turns it off, where it used to hide and re-show the settings and only a double tap worked. A light starts to drag only once your finger moves.
 - **Video renders show their samples.** While a video renders, the sample counter in the top bar counts up through each frame (about once a second), and the render window shows how far the frame is, as in 265 / 800.
 - **Camera numbers in the Scene panel.** In Advanced mode the camera's Rotation showed numbers about 57 times too large (a 90° turn read as 5157°), and its Position could lag behind the camera; both now read what a camera key records, and a typed rotation lands where you type it.

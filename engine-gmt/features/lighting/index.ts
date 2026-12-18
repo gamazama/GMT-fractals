@@ -32,15 +32,6 @@ export interface LightingState {
     areaLights: boolean;
     ptAreaLights: boolean;
     ptNEEAllLights: boolean;
-    /** @deprecated retained for back-compat scene loads — superseded by `ptReflMode`. */
-    ptEnvNEE: boolean;
-    /**
-     * Path-traced reflection quality mode (compile-gated).
-     *   0.0 = Off          — current behavior (BSDF samples only).
-     *   1.0 = Env MIS      — adds direct env sample with MIS, uniform-sphere PDF.
-     *   2.0 = Env MIS + IS — also imports samples bright env regions via CDF.
-     */
-    ptReflMode: number;
     ptMaxLuminance: number;
     /** Path-traced shadow-ray threshold as a multiple of the surface's own hit
      *  threshold. 1 = matched (every scene loads there; the v8 pin is gone). */
@@ -143,7 +134,7 @@ export const LightingFeature: FeatureDefinition = {
         { name: Uniforms.LightRadius, type: 'float', arraySize: MAX_LIGHTS, default: new Float32Array(MAX_LIGHTS).fill(0) },
         { name: Uniforms.LightSoftness, type: 'float', arraySize: MAX_LIGHTS, default: new Float32Array(MAX_LIGHTS).fill(0) },
         { name: Uniforms.LightHideEmitter, type: 'float', arraySize: MAX_LIGHTS, default: new Float32Array(MAX_LIGHTS).fill(0) },
-        // Env map luminance CDF — populated by env_cdf.buildEnvCDF when ptReflMode = 'Env MIS + IS'.
+        // Env map luminance CDF — populated by env_cdf.buildEnvCDF for the path tracer's sky sampling.
         // Defaults are 1×1 stubs so the GLSL declarations stay valid when no CDF has been built.
         { name: Uniforms.EnvCDFMarginal, type: 'sampler2D', default: null },
         { name: Uniforms.EnvCDFConditional, type: 'sampler2D', default: null },
@@ -180,7 +171,7 @@ export const LightingFeature: FeatureDefinition = {
             description: 'Compiles the Path Tracing module. Disable to reduce shader size.',
             onUpdate: 'compile',
             noAccumReset: true,
-            estCompileMs: 2500  // PT-integrator base. MEASURED 2026-06-20: ptEnabled is ~FREE in Direct render (2028 vs 2021ms — only adds #defines); the PT integrator's ~6.5s compiles ONLY when renderMode=PathTracing. So the estimator GATES this (and the rest of the PT family) on render mode — it's counted only in PT (estimateShaderCompilerCompileTime / estimateCompileTime in profiles.ts). @see docs/policy/shader-compile-optimization.md §2.5
+            estCompileMs: 4200  // PT-integrator base 2500 + the always-on env MIS + IS 1700 (was the Env Sampling option's cost, measured +1683/+1873 cold, §2.5). MEASURED 2026-06-20: ptEnabled is ~FREE in Direct render (2028 vs 2021ms — only adds #defines); the PT integrator's ~6.5s compiles ONLY when renderMode=PathTracing. So the estimator GATES this (and the rest of the PT family) on render mode — it's counted only in PT (estimateShaderCompilerCompileTime / estimateCompileTime in profiles.ts). @see docs/policy/shader-compile-optimization.md §2.5
         },
         renderMode: {
             type: 'float', default: 0.0, label: 'Active Mode', shortId: 'rm',
@@ -291,24 +282,6 @@ export const LightingFeature: FeatureDefinition = {
             ui: 'checkbox', onUpdate: 'compile', noAccumReset: true,
             estCompileMs: 80,  // L6: measured +77/247 cold over minimal PT (§2.5); was 832 (session-1, slower/fuller baseline)
             description: 'Evaluates every active light per bounce instead of one random light. Reduces shadow noise at the cost of N× more shadow rays.'
-        },
-        ptReflMode: {
-            type: 'float', default: 2.0, label: 'Env Sampling', shortId: 'prm',
-            group: 'engine_settings', parentId: 'ptEnabled',
-            options: [
-                // L6 (§2.5): measured cold over minimal PT — Env MIS +1122/1177,
-                // Env MIS+IS +1683/1873. Were 1361/2579 (session-1, slower baseline).
-                { label: 'Off',           value: 0.0, estCompileMs: 0 },
-                { label: 'Env MIS',       value: 1.0, estCompileMs: 1150 },
-                { label: 'Env MIS + IS',  value: 2.0, estCompileMs: 1700 },
-            ],
-            onUpdate: 'compile', noAccumReset: true,
-            description: 'Direct env-map sampling with MIS for path-traced reflections. Env MIS handles broad skies; Env MIS + IS adds importance sampling for HDR maps with sun discs / concentrated lights. Replaces the older Environment NEE (which only handled diffuse).'
-        },
-        ptEnvNEE: {
-            type: 'boolean', default: false, hidden: true, label: 'Environment NEE (legacy)', shortId: 'pen',
-            group: 'engine_settings', parentId: 'ptEnabled', noAccumReset: true,
-            description: 'Deprecated — kept so old scene files load without dropping state. Migrated to ptReflMode at boot.'
         },
         ptMaxLuminance: {
             // Default 10 → 2.5 (owner call 2026-07-10, with the reflection noise pass):
@@ -478,22 +451,12 @@ export const LightingFeature: FeatureDefinition = {
             if (state?.ptNEEAllLights) builder.addDefine('PT_NEE_ALL_LIGHTS', '1');
             if (state?.ptAreaLights)   builder.addDefine('PT_AREA_LIGHTS', '1');
 
-            // Env reflection quality. Old scenes (saved before this feature
-            // existed) lack `ptReflMode` entirely — when they also have
-            // `ptEnvNEE = true`, auto-promote to Env MIS so their look
-            // doesn't regress on first load. New scenes always write
-            // `ptReflMode` explicitly (default Env MIS + IS = 2.0), so the
-            // migration branch never fires past the upgrade — explicitly turning
-            // the mode off sticks even if the orphan ptEnvNEE field is still true.
-            const reflModeRaw = state?.ptReflMode;
-            let reflMode: number;
-            if (reflModeRaw === undefined && state?.ptEnvNEE === true) {
-                reflMode = 1.0;
-            } else {
-                reflMode = reflModeRaw ?? 0.0;
-            }
-            if (reflMode >= 1.0) builder.addDefine('PT_ENV_MIS', '1');
-            if (reflMode >= 2.0) builder.addDefine('PT_ENV_MIS_IS', '1');
+            // Sky sampling is always on: env MIS with importance sampling. It
+            // changes only how fast the image clears, never what it converges
+            // to, so there is no quality choice to make (the Path Tracer quality
+            // tier and the Env Sampling param are gone). @see docs/adr/0143-the-path-tracer-has-one-quality.md
+            builder.addDefine('PT_ENV_MIS', '1');
+            builder.addDefine('PT_ENV_MIS_IS', '1');
 
             // PT_VOLUMETRIC moved to features/volumetric
         }

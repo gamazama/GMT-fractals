@@ -34,9 +34,9 @@ export const ViewportQuality: React.FC = () => {
     const renderMode = useEngineStore(s => (s as any).lighting?.renderMode ?? 0);
     const isPT = ptEnabled && renderMode === 1.0;
 
-    // PT runtime params — editable inline when PT is active. (Compile-time PT
-    // quality — NEE / env sampling / area lights — is owned by the Path Tracer
-    // quality tier in the Per Subsystem list, not by inline toggles.)
+    // PT runtime params — editable inline when PT is active. The path tracer has
+    // no quality tier (ADR-0143): sky sampling is always compiled; Sample All
+    // Lights and True Area Lights are scene switches in the Shader Compiler panel.
     const ptBounces = useEngineStore(s => (s as any).lighting?.ptBounces ?? 3);
     const ptGIStrength = useEngineStore(s => (s as any).lighting?.ptGIStrength ?? 1.0);
     // Seeds the PT-family gate in the compile estimate (PT integrator compiles
@@ -55,7 +55,7 @@ export const ViewportQuality: React.FC = () => {
     const containerRef = useRef<HTMLDivElement>(null);
 
     // Local pending state for batching (changes staged until Apply).
-    // Subsystem tier changes (incl. the Path Tracer quality tier) stage here;
+    // Subsystem tier changes stage here;
     // runtime params (`ptBounces`, `ptGIStrength`) push through `setLighting`
     // instantly and aren't batched.
     const [pendingSubsystems, setPendingSubsystems] = useState<Record<string, number> | null>(null);
@@ -180,8 +180,7 @@ export const ViewportQuality: React.FC = () => {
                                 {getShaderCompilerSubsystems().filter(s => !s.isAdvanced || advancedMode).map(sub => {
                                     const currentTier = effectiveSubsystems[sub.id] ?? 0;
                                     // Direct subsystems are irrelevant in PT and vice-versa — dim the
-                                    // off-mode ones. The Path Tracer tier is the PT analogue of the
-                                    // Reflections (Direct) tier.
+                                    // off-mode ones.
                                     const isDimmed = (isPT && sub.renderContext === 'direct')
                                         || (!isPT && sub.renderContext === 'pathtracer');
                                     return (
@@ -246,9 +245,6 @@ export const ViewportQuality: React.FC = () => {
                                             <span className={`text-[10px] ${PT_COLOR} font-mono w-7 text-right`}>{ptGIStrength.toFixed(2)}</span>
                                         </div>
                                     </div>
-                                    {/* Sample All Lights / Env sampling are now owned by the
-                                        Path Tracer quality tier (Balanced / Full) in the Per
-                                        Subsystem list above — no separate inline toggles. */}
                                 </div>
                             </div>
                         )}

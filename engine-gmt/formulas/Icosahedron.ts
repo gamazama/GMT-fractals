@@ -212,7 +212,6 @@ export const Icosahedron: FractalDefinition = {
                 shadowAlgorithm: 0,
                 ptStochasticShadows: true,
                 ptNEEAllLights: false,
-                ptEnvNEE: false,
                 ptMaxLuminance: 10,
                 shadows: true,
                 areaLights: false,

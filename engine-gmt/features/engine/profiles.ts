@@ -30,10 +30,10 @@ const isPathTracing = (state: any): boolean =>
     state?.renderMode === 'PathTracing' || state?.renderMode === 1.0 || state?.lighting?.renderMode === 1.0;
 
 /** The PT-family compile switches (ptEnabled + everything parented under it:
- *  ptReflMode, ptAreaLights, ptNEEAllLights, …). MEASURED
+ *  ptAreaLights, ptNEEAllLights, …). MEASURED
  *  2026-06-20: these cost ~nothing in Direct render — the path-tracer GLSL only
  *  compiles when renderMode=PathTracing. So they're counted ONLY in PT, else
- *  Direct estimates were inflated by ~3.7s (ptEnabled 2.5s + ptReflMode 1.7s) for
+ *  Direct estimates were inflated by ~3.7s (ptEnabled 2.5s + env sampling 1.7s; both are ptEnabled's since ADR-0143) for
  *  costs that never compiled. @see docs/adr/0079 */
 const isPtFamily = (paramKey: string, pc: ParamConfig): boolean =>
     paramKey === 'ptEnabled' || (pc as any).parentId === 'ptEnabled';

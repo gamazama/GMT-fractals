@@ -259,7 +259,6 @@ if (uParamD > 0.5) {
                 shadowAlgorithm: 0,
                 ptStochasticShadows: true,
                 ptNEEAllLights: false,
-                ptEnvNEE: false,
                 ptMaxLuminance: 10,
                 shadows: true,
                 areaLights: false,

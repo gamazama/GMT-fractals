@@ -6,7 +6,7 @@
  *   npm run lab:pt -- --only=grey-ball,chrome-ball
  *   npm run lab:pt -- --quick           16x fewer samples, for checking the harness
  *   npm run lab:pt -- --scenes-only     just write each lab scene as a .gmf to open in GMT
- *   npm run lab:pt -- --only=grey-ball --set='{"lighting":{"ptReflMode":1}}'   A/B one setting
+ *   npm run lab:pt -- --only=grey-ball --set='{"lighting":{"ptNEEAllLights":true}}'   A/B one setting
  *   npm run lab:pt -- --only=bonetower --gradients=linear                  gradient Output Mode for every scene
  *
  * Output: debug/scratch/pt-lab/out/ — open http://localhost:3400/debug/scratch/pt-lab/out/index.html
@@ -42,7 +42,7 @@ const BASE_URL = (process.env.ENGINE_URL ?? 'http://localhost:3400/').replace(/\
 const URL_ROOT = '/debug/scratch/pt-lab';
 
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
-/** --set='{"lighting":{"ptReflMode":1}}' merges into every scene's features (lab and hero): A/B one setting. */
+/** --set='{"lighting":{"ptNEEAllLights":true}}' merges into every scene's features (lab and hero): A/B one setting. */
 const SET = arg('set') ? JSON.parse(arg('set')!) : null;
 /** --gradients=linear (or srgb / aces_inverse): every scene's gradient Output Mode, layers 1 and 2 —
  *  e.g. the gallery scenes with physical (linear) albedo. Old stop-list gradients are wrapped. */

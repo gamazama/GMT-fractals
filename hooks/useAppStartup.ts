@@ -162,7 +162,7 @@ export const useAppStartup = (options?: UseAppStartupOptions) => {
         // Compile times on mobile GPUs are 2–3× longer than desktop, and
         // `balanced` (the engine default) typically takes ~10s. `fastest` is
         // much cheaper. Only override the *default*: if the user previously
-        // chose a different preset (preview/full/ultra), we respect it.
+        // chose a different preset (preview/full), we respect it.
         // Persisted-preset hydration runs before this hook.
         //
         // Mobile also applies any app-specific hardware caps via the

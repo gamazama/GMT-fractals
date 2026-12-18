@@ -6,6 +6,10 @@
 > seam `registerShaderCompilerProfiles`/`getShaderCompiler{Subsystems,Presets}`). The
 > old `engineSettings` feature id is migrated via app-gmt/migrations.ts v2.
 
+> **Update 2026-12-18 (ADR-0143; decision unchanged):** `lighting.ptReflMode` (cited below as an
+> example) is deleted, and with it GMT's Path Tracer subsystem and the Ultra preset; the seam is
+> unchanged.
+
 Status: Accepted
 Date: 2026-06-20
 

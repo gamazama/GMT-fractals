@@ -285,7 +285,7 @@ Unlike most sliders (which update instantly), changes here are **queued** and ap
 - **Blue dot** = updates instantly (no recompile needed).
 
 ## Viewport Quality
-For quick quality switching, use the **Viewport Quality** dropdown in the top bar. It provides master presets (Preview, Fastest, Lite, Balanced, Full, Ultra) and per-subsystem tier controls without needing the full Engine panel.
+For quick quality switching, use the **Viewport Quality** dropdown in the top bar. It provides master presets (Preview, Fastest, Balanced, Full) and per-subsystem tier controls without needing the full Engine panel.
 
 ## Estimated Compile Time
 The bottom bar shows the estimated compile time for the current configuration. Complex setups (raymarched reflections + bounce shadows + volumetrics) can take 15 seconds or more.
