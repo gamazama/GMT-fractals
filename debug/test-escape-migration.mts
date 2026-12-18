@@ -93,6 +93,11 @@ assert((p6.features as any).quality?.deBailout === 5, 'pre-existing deBailout (5
 delete (p6 as any)._migrationVersion; // simulate save/reload (version not persisted)
 const p6b = applyMigrations(p6);
 assert((p6b.features as any).coloring?.escape === 20 && (p6b.features as any).quality?.deBailout === 5, 'second pass is a no-op');
+// v6 on a scene saved since the inversion: its own Fog Tint survives the reload (it was reset to 1).
+const p6c = applyMigrations({ formula: 'Mandelbulb', features: { atmosphere: { fogIntensity: 0.5, fogTint: 0 } } });
+assert((p6c.features as any).atmosphere?.fogTint === 0, 'v6 keeps a saved Fog Tint of 0 with fog on');
+const p6d = applyMigrations({ formula: 'Mandelbulb', features: { atmosphere: { fogIntensity: 0.5, fogEnvTint: 0.25 } } });
+assert((p6d.features as any).atmosphere?.fogTint === 0.75, 'v6 still inverts a pre-inversion Sky Tint');
 
 // --- Test 7: v7 modulation bands, nyquist-fraction → real Hz -----------------
 // @see docs/adr/0106-modulation-bands-in-hz.md

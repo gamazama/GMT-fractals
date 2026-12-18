@@ -216,9 +216,15 @@ registerMigration({
     apply: (p: any) => {
         const a = p?.features?.atmosphere;
         if (a && typeof a === 'object') {
+            // Idempotent by key, as v7 and v9 are: the version tag is not persisted, so every
+            // load replays this chain. Only a pre-inversion scene converts: one still carrying
+            // fogEnvTint, or one naming no fogTint at all (fogEnvTint's default 0 then). A scene
+            // saved since writes fogTint with the whole slice and keeps it. Until 2026-12-18 this
+            // reset Fog Tint to 1 on every load of a scene with fog on.
+            const legacy = typeof a.fogEnvTint === 'number' || a.fogTint === undefined;
             const old = typeof a.fogEnvTint === 'number' ? a.fogEnvTint : 0;
             delete a.fogEnvTint;
-            if ((a.fogIntensity ?? 0) > 0.001) {
+            if (legacy && (a.fogIntensity ?? 0) > 0.001) {
                 a.fogTint = 1 - Math.min(1, Math.max(0, old));
             }
         }
