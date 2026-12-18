@@ -42,6 +42,10 @@ The **Sky** switch lays a physical daylight sky over the upper half, with the Gr
 
 **Horizon** raises or lowers the sky's edge, in degrees: the sky ends there and the Ground shows below it. Sunset happens at that line, so a sun sitting on it sets, and below it is night.
 
+**Twilight and night.** A sun that sets keeps lighting the sky for a while: the sky overhead deepens to the blue of the blue hour, a warm glow lingers low where the sun went down and turns from orange to red, and opposite it a dark blue band (the Earth's shadow) rises with a pink one above it. Clouds stay lit pink just after sunset. When the last sun is far enough below the horizon, it is night: a very dark blue sky (raise the **Exposure** to see it) with stars. A Moon above the horizon gives a dim blue moonlit sky.
+
+**Stars** sets how bright the stars are, from none at 0 to bright at 2. They come out as the sky darkens, a Moon above the horizon washes the faint ones out, clouds hide them, and the Ground below the horizon covers them. They are sharp points at any render size, seen in the background only.
+
 **Clouds** fills the sky with a cloud layer, from clear at 0 to overcast at 1. The sun lights them: white at noon, golden underneath at sunset, with bright edges when they pass in front of it, and they fade into the haze toward the horizon. **Size** runs from many small puffs to broad banks, **Density** from thin wisps to thick clouds with grey cores, and **Drift** slides them across the sky; keyframe it to make them move. A Sun behind a cloud gives softer, dimmer light, and an overcast sky casts no hard shadows.
 
 ## The two consumer sliders
