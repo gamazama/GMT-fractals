@@ -1,5 +1,20 @@
 # ADR-0145: Every Sun lights the sky; Horizon and Clouds are part of the Sky
 
+> **Update 2026-12-18 (Stage E and an owner's addition; decisions 1-5 unchanged):**
+> - The handler is now `engine-gmt/features/sunsky/skyTurnOn.ts`, renamed from `skyAddsSun.ts`.
+>   Turning the Sky on also sets Sky Visibility and Env. Light (renamed from "Environment Light")
+>   to 1 where either is 0, in the same undo entry. Owner's call: a first-time Sky showed nothing.
+> - A Sun below the Horizon line no longer fades to black by -6 deg. Its share of the sky follows
+>   a twilight model down to -18 deg: blue overhead, the afterglow toward its azimuth, and Earth's
+>   shadow under the Belt of Venus opposite it. The sky then reaches a night floor, about 1e-2 of a
+>   45 deg day zenith rather than physical airglow, so it reads as navy at +4 to +6 EV.
+> - Clouds keep direct sunlight to about 1.2 deg below the line, the geometric dip of a 1.5 km layer.
+> - Stars (`materials.skyStars`) are drawn per pixel on the camera ray's backdrop only
+>   (env.ts `envStars`), about one output pixel wide, never in lighting or reflections. They are
+>   seen as far as the night factor (`uEnvNight`, from the bake), the Sky's coverage and the
+>   clouds (`uEnvCloudAlpha`) allow.
+> - The twilight colours and the star field are tuned by eye. Daytime bakes are bit-identical.
+
 **Status:** Accepted, 2026-12-18. The owner's calls on my recommendations (`plans/sky-and-suns.md`,
 D and D2). Supersedes ADR-0144's rule that the first Sun of shape Sun alone lights the atmosphere;
 the rest of ADR-0144 stands.

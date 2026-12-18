@@ -100,7 +100,10 @@ no migrations; `materials.envRotation` has shipped and needs one.
     one undo step with the toggle; only on a user's toggle (never on load, undo, preset or
     animation); not when all 8 slots are used.
 - E. Next after D2: twilight, then night with stars, so no sun above the horizon is never a black
-  sky. Colours ride along where they belong.
+  sky. Colours ride along where they belong. DONE 2026-12-18 by a builder (42fff5ab .. c17f06a9;
+  ADR-0145 update): twilight to -18 deg, a night floor, per-pixel stars on the backdrop. With it,
+  the owner's addition: turning the Sky on sets Sky Visibility and Env. Light to 1 where 0
+  (skyTurnOn.ts), and "Environment Light" reads "Env. Light". Open: night reads only at +4..+6 EV.
 - Later: **fold Directional into Sun** as Shape "None" (invisible, sizeless, may follow the
   camera), old scenes loading as that, once a Sun has volumetric scatter and the Cast Shadows
   switch in path tracing. Until then Directional stays: it follows the camera, moves for free
