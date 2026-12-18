@@ -103,7 +103,9 @@ no migrations; `materials.envRotation` has shipped and needs one.
   sky. Colours ride along where they belong. DONE 2026-12-18 by a builder (42fff5ab .. c17f06a9;
   ADR-0145 update): twilight to -18 deg, a night floor, per-pixel stars on the backdrop. With it,
   the owner's addition: turning the Sky on sets Sky Visibility and Env. Light to 1 where 0
-  (skyTurnOn.ts), and "Environment Light" reads "Env. Light". Open: night reads only at +4..+6 EV.
+  (skyTurnOn.ts), and "Environment Light" reads "Env. Light". E2 (owner's calls; 18a561fa .. e5899da0):
+  night reads at 0 EV (navy, ~190 stars at Stars 1); the Ground gets a Lit switch (colour = albedo x
+  E/pi). Open for the owner: Lit is physical, so a picked grey reads ~1/3 as bright at midday.
 - Later: **fold Directional into Sun** as Shape "None" (invisible, sizeless, may follow the
   camera), old scenes loading as that, once a Sun has volumetric scatter and the Cast Shadows
   switch in path tracing. Until then Directional stays: it follows the camera, moves for free

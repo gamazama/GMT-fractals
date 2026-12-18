@@ -1,5 +1,15 @@
 # ADR-0145: Every Sun lights the sky; Horizon and Clouds are part of the Sky
 
+> **Update 2026-12-18, later (owner's calls; decisions 1-5 unchanged):**
+> - **Night reads at normal exposure.** The night is navy at 0 EV, about 1/6 of a clear day's
+>   zenith, with brighter stars. This replaces the 1e-2 floor in the note below. It comes in only
+>   as twilight fades and is 0 while any Sun is above the line, so daytime stays bit-identical.
+>   The constants are in sunSky.ts, `@assumption` tuned by eye.
+> - **The Ground has a Lit switch** (`materials.groundLit`). When on, the Ground's colour is its
+>   albedo, lit by the Suns (through the clouds) and the Sky. The bake computes one RGB value
+>   (`uGroundLight`, E / pi on a surface facing the environment's up). The shader and the CPU
+>   composite for the importance map both multiply the ground by it.
+
 > **Update 2026-12-18 (Stage E and an owner's addition; decisions 1-5 unchanged):**
 > - The handler is now `engine-gmt/features/sunsky/skyTurnOn.ts`, renamed from `skyAddsSun.ts`.
 >   Turning the Sky on also sets Sky Visibility and Env. Light (renamed from "Environment Light")
