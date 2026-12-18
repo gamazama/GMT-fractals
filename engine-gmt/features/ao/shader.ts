@@ -78,6 +78,14 @@ float GetAO(vec3 p_ray, vec3 n, float seed) {
     int limit = uAOSamples;
     float jitterBias = isMoving ? 0.0 : jitter * 0.1 * spread;
 
+    // A probe h along dir stands h * cos(dir, n) clear of an open surface, not h: the free
+    // distance it should see. Measured against h, a tilted probe (Stochastic mode's directions)
+    // read an open flat surface as a third occluded, AO 0.83 at the default Intensity 0.2 (0.86
+    // measured on a ball, Stage H; until 2026-12-18); against its free distance an open surface
+    // reads 1, as Fixed mode always did (dir = n, cosine 1). Each probe is weighted by its free
+    // distance too, so the result stays the occluded share of the free distance.
+    float freeCos = max(dot(dir, n), 0.0);
+
     // Use dynamic limit injected from DDFS
     for(int i = 0; i < ${maxSamples}; i++) {
         if (i >= limit) break;
@@ -89,12 +97,12 @@ float GetAO(vec3 p_ray, vec3 n, float seed) {
         // OPTIMIZATION: Use DE_Dist for geometry-only check
         float d = DE_Dist(aopos);
 
-        if (d < h) {
-            float diff = h - d;
-            occ += diff * weight;
+        float freeDist = h * freeCos;
+        if (d < freeDist) {
+            occ += (freeDist - d) * weight;
         }
 
-        totalWeight += h * weight;
+        totalWeight += freeDist * weight;
         weight *= 0.8;
     }
 
