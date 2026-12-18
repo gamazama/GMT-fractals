@@ -296,6 +296,15 @@ export interface FeatureDefinition {
     groups?: Record<string, GroupConfig>;
     state?: any;       // Extra state not covered by params (e.g. arrays, complex objects)
     actions?: Record<string, (state: any, payload: any) => Partial<any>>;
+    /**
+     * Params removed from `params` whose share-link aliases still DECODE: old key -> the shortId
+     * it had. A link made before the removal carries the value under that alias; `getDictionary`
+     * maps it back to the old key, so a load migration (engine/migrations.ts) can read and convert
+     * it (an unknown alias would pass through as itself and be dropped unseen). The alias stays
+     * claimed in the collision check, so no later param can reuse it and change what an old link
+     * means. Never encoded: no live slice holds the old key.
+     */
+    retiredParams?: Record<string, string>;
 
     /**
      * Opt-in seam for features whose slice can hold LIVE SESSION state —
@@ -735,6 +744,19 @@ class FeatureRegistry {
                 }
                 seenWireKeys.set(wireKey, key);
                 if (config.shortId) paramMap[key] = config.shortId;
+            });
+            // Retired params decode under their old alias (FeatureDefinition.retiredParams).
+            Object.entries(feat.retiredParams ?? {}).forEach(([key, alias]) => {
+                const pClash = seenWireKeys.get(alias) ?? (key in feat.params ? key : undefined);
+                if (pClash) {
+                    problems.push(
+                        `retired param '${key}' of feature '${feat.id}' keeps share-link alias '${alias}', ` +
+                        `which '${pClash}' also occupies (or '${key}' is a live param again): old links ` +
+                        `would decode into the wrong param. Give the live param another shortId.`,
+                    );
+                }
+                seenWireKeys.set(alias, key);
+                paramMap[key] = alias;
             });
 
             dict.features.children[feat.id] = {
