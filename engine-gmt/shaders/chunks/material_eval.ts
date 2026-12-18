@@ -108,6 +108,21 @@ void getSurfaceMaterial(vec3 p_ray_in, vec3 p_fractal_in, vec4 result, float d, 
     bool useL3 = (uLayer3Strength > 0.0 || abs(uLayer3Bump) > 0.0 || abs(uEmissionMode - 3.0) < 0.1);
     
     if (useL3) {
+#ifdef RENDER_MODE_PATHTRACING
+        // The value (k = 0) and the three bump taps (k = 1-3, along x, y, z) through ONE
+        // getLayer3Noise call site: in the bounce loop each inline of the noise cost the cold
+        // compile over a second, and written out there were four. The bump taps on highQuality
+        // only (the camera ray's hit), as below. uOpaqueZero keeps it a loop.
+        // @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
+        bool l3Bump = abs(uLayer3Bump) > 0.001 && highQuality;
+        vec3 l3Grad = vec3(0.0);
+        for (int k = 0; k < (l3Bump ? 4 : 1) + uOpaqueZero; k++) {
+            vec3 axis = vec3(k == 1 ? 1.0 : 0.0, k == 2 ? 1.0 : 0.0, k == 3 ? 1.0 : 0.0);
+            float v = getLayer3Noise(noiseP + axis * 0.01);   // the same 0.01 step as below
+            if (k == 0) noiseVal = v; else l3Grad += axis * (v - noiseVal);
+        }
+        if (l3Bump) n = normalize(n - l3Grad * uLayer3Bump * 10.0);
+#else
         noiseVal = getLayer3Noise(noiseP);
 
         // Bump-map finite-difference is gated on highQuality at the apply
@@ -123,6 +138,7 @@ void getSurfaceMaterial(vec3 p_ray_in, vec3 p_fractal_in, vec4 result, float d, 
             vec3 grad = vec3(nx, ny, nz);
             n = normalize(n - grad * uLayer3Bump * 10.0);  // 10x amplification to make bump visually significant at world scale
         }
+#endif
     }
 
     // --- Coloring Calculation ---

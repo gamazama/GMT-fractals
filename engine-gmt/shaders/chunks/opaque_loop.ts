@@ -1,0 +1,35 @@
+/**
+ * ONE CALL SITE IN AN OPAQUE LOOP: how the path tracer keeps its cold compile down.
+ *
+ * The cost (measured 2026-12-18 on ANGLE D3D11 -> fxc, the boot scene; the numbers are in
+ * docs/policy/shader-compile-optimization.md, Session 6): fxc inlines every function call, and it
+ * does NOT unroll the path tracer's loops (the DXBC keeps them; a `[loop]` attribute changes
+ * nothing). But code INSIDE the bounce loop costs fxc about 2.5x the same code outside it, and
+ * 5-14x what the same block costs in Direct mode, where most code sits outside any loop. So in the
+ * path tracer the unit of compile cost is one inline inside the bounce loop: a function called four
+ * times there is compiled four times, at about a second per inline for the bigger bodies.
+ *
+ * The pattern: route the repeated calls through ONE call site, inside a small loop whose trip
+ * count fxc cannot fold, `for (int k = 0; k < 4 + uOpaqueZero; k++)`, picking each call's
+ * arguments by k. fxc compiles the body once. A literal bound (`k < 4`) does NOT do it: fxc folds
+ * the count and unrolls the loop back into four inlines. Each call keeps the arguments and the
+ * order it had, so the output is unchanged.
+ *
+ * uOpaqueZero is an int uniform that is ALWAYS 0. Its backing is created at 0 (OPAQUE_ZERO_UNIFORM,
+ * in the lighting feature's extraUniforms) and nothing ever writes it; path-tracing programs declare
+ * it (the lighting feature's inject). Its only job is to be a number the compiler cannot see. Do not
+ * replace it with 0, a #define or a const, and do not "simplify" a loop that uses it back into
+ * straight-line calls: either brings back one inline per call, seconds of cold compile per site.
+ *
+ * Runtime: a loop of four costs a counter and a few selects, at the noise floor of PT ms/spp.
+ *
+ * Sites (grep uOpaqueZero; each @sees the ADR): the Layer 3 noise value and bump taps
+ * (material_eval.ts getSurfaceMaterial).
+ * @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
+ */
+import type { UniformDefinition } from '../../../engine/UniformSchema';
+
+export const OPAQUE_ZERO = 'uOpaqueZero';
+
+/** The backing: 0, written by nobody. backingOnly, so only programs that use it declare it. */
+export const OPAQUE_ZERO_UNIFORM: UniformDefinition = { name: OPAQUE_ZERO, type: 'int', default: 0, backingOnly: true };

@@ -10,6 +10,7 @@ import { getShadowsGLSL } from '../../shaders/chunks/lighting/shadows';
 import { getLightingPBRSimple, getLightingPBRFull, getLightingPBRFastFresnel } from '../../shaders/chunks/lighting/pbr';
 import { LIGHTING_SHARED, LIGHTING_SHARED_CORE } from '../../shaders/chunks/lighting/shared';
 import { getPathTracerGLSL } from '../../shaders/chunks/pathtracer';
+import { OPAQUE_ZERO, OPAQUE_ZERO_UNIFORM } from '../../shaders/chunks/opaque_loop';
 
 import { QualityState } from '../quality';
 import { Uniforms } from '../../engine/UniformNames';
@@ -154,6 +155,9 @@ export const LightingFeature: FeatureDefinition = {
         // env load. GetEnvMap blends rough reflections toward it instead of the
         // pole-biased box-mip top. (-1,-1,-1) = none yet → LOD-cap fallback.
         { name: Uniforms.EnvAvgColor, type: 'vec3', default: new THREE.Vector3(-1, -1, -1) },
+        // Always 0, and the shader compiler cannot see it: the path tracer's loop trip counts carry
+        // it so fxc compiles a repeated call once. @see chunks/opaque_loop.ts
+        OPAQUE_ZERO_UNIFORM,
     ],
     params: {
         // --- ENGINE MASTER ---
@@ -481,6 +485,7 @@ export const LightingFeature: FeatureDefinition = {
             builder.addIntegrator(LIGHTING_SHARED); // PT needs fresnelSchlick
             builder.setRenderMode('PathTracing');
             builder.addDefine('RENDER_MODE_PATHTRACING', '1');
+            builder.addUniform(OPAQUE_ZERO, 'int');   // backingOnly; path-tracing code reads it (chunks/opaque_loop.ts)
             builder.addIntegrator(getPathTracerGLSL(isLite, MAX_LIGHTS, stochasticShadows));
         } else {
             const useCookTorrance = state?.specularModel === 1.0;
