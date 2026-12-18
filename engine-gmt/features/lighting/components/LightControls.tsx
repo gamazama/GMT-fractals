@@ -36,6 +36,9 @@ const POWER_SPHERE_MAPPING = mappingForVirtual('lighting.light0_intensity', 'Sph
 const POWER_MAPPING = mappingForVirtual('lighting.light0_intensity', 'Point');
 const RANGE_MAPPING = mappingForVirtual('lighting.light0_falloff');
 
+/** How far a press on a light orb moves before it is a drag rather than a tap (CSS px). */
+const ORB_DRAG_SLOP_PX = 6;
+
 export const LightOrb = ({ index, color, active, type, rotation, onClick, onDragStart }: { index: number, color: string, active: boolean, type?: LightType, rotation?: {x:number, y:number, z:number}, onClick: () => void, onDragStart: () => void }) => {
     
     // Calculate highlight position for Directional Light
@@ -58,10 +61,27 @@ export const LightOrb = ({ index, color, active, type, rotation, onClick, onDrag
         <div 
             className={`group relative flex flex-col items-center justify-center cursor-grab active:cursor-grabbing transition-all duration-300 touch-none ${active ? 'opacity-100 scale-100' : 'opacity-50 hover:opacity-100 scale-90 hover:scale-100'}`}
             onPointerDown={(e) => {
-                if (e.button === 0) {
-                    e.stopPropagation();
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                // A press becomes a drag only once the pointer moves (open on move, not
+                // on down). Starting it on down hid the light's popup for the length of
+                // every tap and showed it again on release; on a phone that change under
+                // the finger cost the tap its click, so a second tap re-showed the popup
+                // instead of turning the light off.
+                const x0 = e.clientX, y0 = e.clientY;
+                const move = (ev: PointerEvent) => {
+                    if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < ORB_DRAG_SLOP_PX) return;
+                    stop();
                     onDragStart();
-                }
+                };
+                const stop = () => {
+                    window.removeEventListener('pointermove', move);
+                    window.removeEventListener('pointerup', stop);
+                    window.removeEventListener('pointercancel', stop);
+                };
+                window.addEventListener('pointermove', move);
+                window.addEventListener('pointerup', stop);
+                window.addEventListener('pointercancel', stop);
             }}
             onClick={(e) => {
                 e.stopPropagation();
