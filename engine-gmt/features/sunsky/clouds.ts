@@ -33,7 +33,8 @@
  * Haze (about 40 km at 2, 10 km at 10).
  *
  * The same field dims the suns (`cloudTransmittance`): a Sun light behind cloud loses its direct
- * light in the path tracer's baked suns and in Direct mode's directional light alike.
+ * light in the path tracer's baked suns and in Direct mode's directional light alike, and hides the
+ * stars (`opacityOut`, the shader's uEnvCloudAlpha).
  *
  * Twilight: a Sun just below the line still lights the layer (it is 1.5 km up, so it sees about
  * 1.2 deg further down; sunSky.ts `cloudSunlight`, the caller's light), then the clouds have only
@@ -241,6 +242,10 @@ export interface CloudBake {
     /** The Suns lighting the atmosphere (`skySuns`): direction toward each, environment frame, and
      *  its light on the layer (sunSky.ts `cloudSunlight`); none = the clouds take only the sky's light. */
     suns: readonly { dir: ArrayLike<number>; irradiance: ArrayLike<number> }[];
+    /** Optional, W x H, rows from +Y down: written with each sky texel's cloud opacity (the share of
+     *  the sky behind it the cloud hides, a / cover) x 255, for the stars (MaterialController
+     *  uEnvCloudAlpha); left 0 where there is no cloud. */
+    opacityOut?: Uint8Array;
 }
 
 /**
@@ -380,6 +385,7 @@ export function bakeClouds(overlay: Float32Array, W: number, H: number, p: Cloud
             lg += (amb[1] + (ambOpen[1] - amb[1]) * open) * ka;
             lb += (amb[2] + (ambOpen[2] - amb[2]) * open) * ka;
             const o4 = (j * W + i) * 4, keep = 1 - a / cover;
+            if (p.opacityOut) p.opacityOut[j * W + i] = Math.round(255 * (1 - keep));
             overlay[o4] = overlay[o4] * keep + lr * a;
             overlay[o4 + 1] = overlay[o4 + 1] * keep + lg * a;
             overlay[o4 + 2] = overlay[o4 + 2] * keep + lb * a;

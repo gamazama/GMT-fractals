@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { ShaderConfig, ShaderFactory } from './ShaderFactory';
 import { createUniforms } from './UniformSchema';
 import { createGGXAlbedoTexture } from '../shaders/ggxAlbedoTable';
-import { bakeSky, cloudSunlight, sunIrradiance } from '../features/sunsky/sunSky';
+import { bakeSky, cloudSunlight, starVisibility, sunIrradiance } from '../features/sunsky/sunSky';
 import { bakeSun, skySuns, type EnvSun } from '../features/sunsky/sunShapes';
 import { bakeClouds, cloudParamsFrom, cloudTransmittance } from '../features/sunsky/clouds';
 import { groundPixels, groundFromImage, groundAlbedo, averageRGB, composeEnvironment, asEnvImageSource, inverseACES, type GroundSpec } from '../features/sunsky/environment';
@@ -408,6 +408,9 @@ export class MaterialController {
     // keeps the suns there and samples them through the importance map, built from the same
     // composite the shader forms (features/sunsky/environment.ts); Direct mode lights them as
     // directional lights (UniformManager, grep SUN LIGHTS) and bakes only the sky.
+    // NIGHT (Stage E): the bake also sets how visible the stars are (uEnvNight, sunSky.ts
+    // starVisibility) and, while that is above 0, the clouds' opacity per texel (uEnvCloudAlpha,
+    // R8, the overlay's size and frame); the shader draws the stars (env.ts envStars).
     //
     // envSettle: a change bakes at 256 x 128 at once (~15 ms; 1024 x 512 with the importance map
     // cost the worker ~190 ms, measured 2026-12-18, so a drag stalled the render; Clouds 0.3 to 1
@@ -421,6 +424,7 @@ export class MaterialController {
     private envGround: { tex: THREE.Texture; rgb: Float32Array } | null = null;
     private overlayTex: THREE.DataTexture | null = null;
     private sunsTex: THREE.DataTexture | null = null;
+    private cloudAlphaTex: THREE.DataTexture | null = null;
     private overlayCDF: EnvCDFTextures | null = null;
     private overlayOn = false;
     private envKey = '';
@@ -544,6 +548,7 @@ export class MaterialController {
                 this.overlayOn = false;
                 this.setUniform('uEnvOverlayOn', 0);
                 this.setUniform('uEnvSunsOn', 0);
+                this.setUniform('uEnvNight', 0);
                 if (this.overlayCDF) {
                     this.applyCDF(this.envImageCDF);
                     this.disposeCDF(this.overlayCDF);
@@ -575,8 +580,11 @@ export class MaterialController {
         const overlay = skyOn
             ? bakeSky({ suns: lit, turbidity, albedo: groundAlbedo(groundRGB, W, H), horizon }, W, H)
             : new Float32Array(W * H * 4);
+        // The stars' visibility, and the clouds' opacity for them while they show.
+        const night = skyOn ? starVisibility(lit, horizon) : 0;
+        const cloudAlpha = night > 0 ? new Uint8Array(W * H) : undefined;
         if (clouds.cover > 0) {
-            bakeClouds(overlay, W, H, { clouds, horizon, turbidity,
+            bakeClouds(overlay, W, H, { clouds, horizon, turbidity, opacityOut: cloudAlpha,
                 suns: lit.map((s) => ({ dir: s.dir, irradiance: cloudSunlight(s.rgb, s.dir, turbidity, horizon) })) });
         }
         let sunsImg: Float32Array | null = null;
@@ -607,6 +615,21 @@ export class MaterialController {
         }
         this.setUniform('uEnvSunsOn', sunsImg ? 1 : 0);
         this.setUniform('uEnvOverlayOn', 1);
+        if (cloudAlpha) {
+            // Read per pixel at the base level only (no mips), laid out as the overlay (flipY).
+            const tex = new THREE.DataTexture(cloudAlpha, W, H, THREE.RedFormat, THREE.UnsignedByteType);
+            tex.minFilter = THREE.LinearFilter;
+            tex.magFilter = THREE.LinearFilter;
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.generateMipmaps = false;
+            tex.unpackAlignment = 1;
+            tex.flipY = true;
+            tex.needsUpdate = true;
+            this.assignTexture('uEnvCloudAlpha', tex);
+            this.cloudAlphaTex?.dispose();
+            this.cloudAlphaTex = tex;
+        }
+        this.setUniform('uEnvNight', night);
         // The importance map (path tracing only): the light the shader returns,
         // (ground · (1 - a) + sky) · Environment Light + suns.
         if (pt) {

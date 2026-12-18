@@ -19,7 +19,8 @@
  * that line through `aboveHorizon`, so a sun on the line sets.
  *
  * Below the line (Stage E): each sun's share has a twilight down to 18° (`twilightOf`), the night
- * floor comes in as the last sun sets (NIGHT_FLOOR). Sky that has a Sun above the line is
+ * floor comes in as the last sun sets (NIGHT_FLOOR), and the stars are the shader's, shown as far
+ * as `starVisibility` says (chunks/lighting/env.ts envStars). Sky that has a Sun above the line is
  * bit-identical to the sky before twilight existed.
  *
  * Units (SKY_UNIT): the sun overhead in the clearest air (elevation 90°, turbidity 1) delivers
@@ -212,6 +213,22 @@ export function nightFloorWeight(suns: readonly SkySun[], horizonDeg: number): n
     return w;
 }
 
+/**
+ * How visible the stars are (0 to 1, uniform `uEnvNight`; the shader draws them, env.ts
+ * envStars): 1 when every Sun (not a Moon) is at least 12 deg below the line, 0 while any is above
+ * -2 deg, smooth between; a Moon above the line halves it (moonlight washes the faint ones out).
+ * No Suns at all: 1. The Sky off: the caller's 0.
+ */
+export function starVisibility(suns: readonly SkySun[], horizonDeg: number): number {
+    let night = 1, moon = 0;
+    for (const s of suns) {
+        const el = elevationOf(s.dir, horizonDeg);
+        if (s.shape === 'Moon') moon = Math.max(moon, smoothstep(-2, 2, el));
+        else night = Math.min(night, 1 - smoothstep(-12, -2, el));
+    }
+    return night * (1 - 0.5 * moon);
+}
+
 /** The cloud layer's height (km; clouds.ts LAYER_KM) and how far below the line it still sees a
  *  sun: the dip of its own horizon, acos(R / (R + H)), about 1.24 deg. */
 const CLOUD_DIP_DEG = Math.acos(6371 / (6371 + 1.5)) / RAD;
@@ -275,7 +292,7 @@ export interface SkyParams {
  * the true one, so the glow round it stays round. No disc: suns are lights (sunShapes.ts bakes
  * them). A sun below the line gives its share a twilight (`twilightOf`) down to TWILIGHT_END_DEG,
  * and as the last one sets the night floor comes in (NIGHT_FLOOR, `nightFloorWeight`); with no sun
- * the sky is the night floor. Clouds are laid over
+ * the sky is the night floor (the stars are the shader's, env.ts envStars). Clouds are laid over
  * it afterwards (clouds.ts). Cost: one sky's worth per sun.
  */
 export function bakeSky(p: SkyParams, W: number, H: number): Float32Array {

@@ -11,6 +11,10 @@ export const getFragmentMainGLSL = (enablePathTracing: boolean, maxLights: numbe
             ${shadingCall}
         } else {
             if (d < 0.001) d = MISS_DIST;
+            // The stars (env.ts envStars), on the backdrop only, in both render modes (the path
+            // tracer's camera ray starts on a hit, so its misses are here too): at Sky Visibility
+            // and through the fog, as the sky behind them is.
+            col += envStars(rd) * (uEnvBackgroundStrength * (1.0 - clamp(uFogIntensity, 0.0, 1.0)));
         }
 
         // --- FEATURE INJECTION: POST-INTEGRATOR COMPOSITING ---

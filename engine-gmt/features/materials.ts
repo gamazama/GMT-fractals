@@ -33,6 +33,8 @@ export interface MaterialState {
     cloudSize: number;
     cloudDensity: number;
     cloudDrift: number;
+    /** The stars' brightness in a night sky (env.ts envStars): 0 none, 1 natural, 2 bright. */
+    skyStars: number;
     envGradientStops: GradientStop[] | GradientConfig;
     emission: number;
     emissionMode: number;
@@ -327,7 +329,7 @@ export const MaterialFeature: FeatureDefinition = {
         // uniforms only carry the values there.
         skyEnabled: {
             type: 'boolean', default: false, label: 'Sky', shortId: 'sk', uniform: 'uSkyEnabled', group: 'env',
-            description: 'A physical daylight sky over the upper half, lit by your Sun lights (add one with the + in the light bar): each sun\'s height sets the colour and brightness of its sky and sunlight. With no sun, or the suns below the horizon, the sky is dark. The Source shows below the horizon.',
+            description: 'A physical sky over the upper half, lit by your Sun lights (add one with the + in the light bar): each sun\'s height sets the colour and brightness of its sky and sunlight. Below the horizon a sun gives twilight, then a starry night. The Source shows below the horizon.',
             helpId: 'scene.background',
         },
         skyTurbidity: {
@@ -366,6 +368,14 @@ export const MaterialFeature: FeatureDefinition = {
             type: 'float', default: 0, label: 'Drift', shortId: 'cf', uniform: 'uCloudDrift',
             min: -10, max: 10, step: 0.01, group: 'env', parentId: 'cloudCover', condition: { gt: 0 },
             description: 'Slides the clouds across the sky, about one cloud Size per unit; any value works. Keyframe it to make the clouds move.',
+            helpId: 'scene.background',
+        },
+        // Stars (chunks/lighting/env.ts envStars): drawn per pixel on the backdrop, at night only
+        // (uEnvNight, set by the bake). A runtime uniform: no recompile.
+        skyStars: {
+            type: 'float', default: 1, label: 'Stars', shortId: 'st', uniform: 'uSkyStars',
+            min: 0, max: 2, step: 0.01, group: 'env', parentId: 'skyEnabled', condition: { bool: true },
+            description: 'How bright the stars are. They come out as the last sun sets below the horizon, dim under a Moon, hide behind clouds and stay out of the Ground. 0 hides them.',
             helpId: 'scene.background',
         },
 
@@ -450,6 +460,10 @@ export const MaterialFeature: FeatureDefinition = {
         { name: 'uEnvSuns', type: 'sampler2D', default: null },
         { name: 'uEnvSunsOn', type: 'float', default: 0 },
         { name: 'uEnvSunsScale', type: 'float', default: 1 },
+        // NIGHT (Stage E): how visible the stars are (0 by day) and the clouds' opacity per texel
+        // (R, the overlay's size and frame), both from the bake.
+        { name: 'uEnvNight', type: 'float', default: 0 },
+        { name: 'uEnvCloudAlpha', type: 'sampler2D', default: null },
     ],
     customUI: [
         {
