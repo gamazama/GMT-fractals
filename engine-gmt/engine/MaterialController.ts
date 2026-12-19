@@ -4,7 +4,7 @@ import { ShaderConfig, ShaderFactory } from './ShaderFactory';
 import { createUniforms } from './UniformSchema';
 import { createGGXAlbedoTexture } from '../shaders/ggxAlbedoTable';
 import { cloudSunlight, elevationOf, packSky, starVisibility, sunIrradiance, type V3 } from '../features/sunsky/sunSky';
-import { packSuns, refractionSquash, skySuns, sunsPeak, type EnvSun, type SunBake } from '../features/sunsky/sunShapes';
+import { packSuns, refractionSquash, skySuns, sunsPeak, sunHalfAngle, DIRECT_BAKED_SUN_MIN, type EnvSun, type SunBake } from '../features/sunsky/sunShapes';
 import { cloudParamsFrom, fieldStatsFrom, packClouds, type CloudParams, type FieldStats } from '../features/sunsky/clouds';
 import { groundPixels, groundFromImage, groundAlbedo, inverseACES, type GroundSpec } from '../features/sunsky/environment';
 import { EnvironmentPasses, ENV_W, ENV_H } from './EnvironmentPasses';
@@ -747,7 +747,12 @@ export class MaterialController {
         const groundLit = this.num('uGroundLit', 0) > 0.5;
         const suns = this.envSuns;
         const sunsInBake = pt && suns.length > 0;
-        const overlay = skyOn || sunsInBake;
+        // DIRECT_BAKED_SUN: Direct lights a Sun as a directional light, but a large one (a Softbox, Strip
+        // or Ring) takes its highlight from this bake of it: the overlay's Sun image is drawn in Direct
+        // too, with the large ones only, and copied onto an octahedral map (uEnvSunsOct) that
+        // shading.ts reads (sunsHighlight); pbr.ts drops their own while it is live (directSunsBaked).
+        const directSuns = !pt && suns.some((s) => sunHalfAngle(s) > DIRECT_BAKED_SUN_MIN);
+        const overlay = skyOn || sunsInBake || directSuns;
         // With the Sky on, the Suns skySuns picks (every one) light the atmosphere and the clouds and
         // have the real sun's light; a Moon's share follows its phase (sunShapes.ts moonLightOf).
         const physical = new Set(skyOn ? skySuns(suns) : []);
@@ -798,15 +803,19 @@ export class MaterialController {
         // A small sun is very bright (the real one: ~18000 per unit of Power): stored scaled to fit
         // half floats, scaled back by the shader.
         this.sunPeak = sunsPeak(bakes);
-        if (sunsInBake) this.setUniform('uEnvSunsScale', this.sunPeak > 30000 ? this.sunPeak / 30000 : 1);
+        if (sunsInBake || directSuns) this.setUniform('uEnvSunsScale', this.sunPeak > 30000 ? this.sunPeak / 30000 : 1);
         this.baked = { gen, pt, skyOn, groundLit, suns: suns.slice(), physical, lit, turbidity, horizon, clouds, envStrength };
-        const stats = passes.bake(renderer, { sky: skyOn, suns: suns.length > 0, overlay, sunsInBake, gen, sync });
+        const stats = passes.bake(renderer, { sky: skyOn, suns: suns.length > 0, overlay, sunsInBake: sunsInBake || directSuns,
+            sunsMin: pt ? -1 : DIRECT_BAKED_SUN_MIN, sunsOct: directSuns, gen, sync });
         if (overlay) {
             this.assignTexture('uEnvOverlay', passes.overlayTexture);
             this.assignTexture('uEnvSuns', passes.sunsTexture);
+            this.assignTexture('uEnvSunsOct', directSuns ? passes.sunsOctTexture : null);
+            this.directSunsLive = directSuns;
             this.setUniform('uEnvOverlayMaxMip', Math.log2(ENV_W));
-            this.setUniform('uEnvSunsOn', sunsInBake ? 1 : 0);
-            this.setUniform('uEnvOverlayOn', 1);
+            this.setUniform('uEnvSunsOn', sunsInBake || directSuns ? 1 : 0);
+            // Direct reads the Sky layer only with the Sky on (its rough end would blend to the average).
+            this.setUniform('uEnvOverlayOn', pt || skyOn ? 1 : 0);
             this.overlayOn = true;
             if (!pt) this.dropOverlayCDF();
             if (stats) this.applyStats(stats, this.baked);
@@ -821,7 +830,13 @@ export class MaterialController {
         return true;
     }
 
+    /** DIRECT_BAKED_SUN: the large Sun lights' octahedral map is live (Direct), so UniformManager marks
+     *  them and pbr.ts drops their own highlight. */
+    public directSunsBaked(): boolean { return this.directSunsLive; }
+    private directSunsLive = false;
+
     private setOverlayOff() {
+        this.directSunsLive = false;
         if (!this.overlayOn) return;
         this.overlayOn = false;
         this.setUniform('uEnvOverlayOn', 0);

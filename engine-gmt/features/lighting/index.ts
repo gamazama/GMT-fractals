@@ -158,6 +158,9 @@ export const LightingFeature: FeatureDefinition = {
         // Always 0, and the shader compiler cannot see it: the path tracer's loop trip counts carry
         // it so fxc compiles a repeated call once. @see chunks/opaque_loop.ts
         OPAQUE_ZERO_UNIFORM,
+        // Direct's large Sun lights on an octahedral map (MaterialController, grep DIRECT_BAKED_SUN);
+        // declared by Direct programs only (inject). @see docs/adr/0148
+        { name: 'uEnvSunsOct', type: 'sampler2D', default: null, backingOnly: true },
     ],
     params: {
         // --- ENGINE MASTER ---
@@ -492,6 +495,7 @@ export const LightingFeature: FeatureDefinition = {
             builder.addIntegrator(useCookTorrance ? LIGHTING_SHARED : LIGHTING_SHARED_CORE);
             // shading.ts and the reflections take the path tracer's material split under it (ADR-0148).
             if (useCookTorrance) builder.addDefine('SPECULAR_COOK_TORRANCE', '1');
+            builder.addUniform('uEnvSunsOct', 'sampler2D');   // backingOnly; shading.ts sunsHighlight reads it
             builder.setRenderMode('Direct');
             builder.addIntegrator(useCookTorrance ? getLightingPBRFull(stochasticShadows)
                 : state?.specularModel === 2.0 ? getLightingPBRFastFresnel(stochasticShadows)

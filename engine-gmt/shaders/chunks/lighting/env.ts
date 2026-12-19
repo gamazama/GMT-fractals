@@ -109,7 +109,8 @@ float envConeLod(vec3 dir, float coneAngle) { return envConeLodAt(vec2(textureSi
 // sky image (equirect, mipmapped, the bicubic base filter near LOD 0). Two of them, both drawn
 // by the environment's own GPU pass (MaterialController, grep ENV OVERLAY): uEnvOverlay is the Sky (rgb
 // premultiplied, a = how much of the ground it covers: 1 above the horizon), uEnvSuns the Sun
-// lights (path tracing only; Direct lights them as directional lights). dirEnv is already in the
+// lights (path tracing; Direct lights them as directional lights, and bakes the large ones only, onto
+// an octahedral map for their highlight: shading.ts sunsHighlight). dirEnv is already in the
 // environment's frame. lod comes back for the caller's rough-end blend.
 vec4 envOverlayTex(sampler2D tex, vec3 dirEnv, float roughness, bool baseFilter, out float lod) {
     vec2 uv = vec2(atan(dirEnv.z, dirEnv.x) * INV_TAU + 0.5, 1.0 - acos(clamp(dirEnv.y, -1.0, 1.0)) * INV_PI);

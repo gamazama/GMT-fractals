@@ -68,6 +68,26 @@ export function sunShapeOf(l: Partial<LightParams>): SunShapeDefaults & { shape:
 }
 
 /** Half the angle across a shape's widest extent, radians: Direct mode's shadow penumbra. */
+/**
+ * Direct mode lights a Sun as a directional light. On a smooth surface (roughness under
+ * DIRECT_BAKED_SUN_ROUGH) one whose half-size passes DIRECT_BAKED_SUN_MIN (radians: a Softbox, Strip
+ * or Ring at their sizes, or a Sun drawn larger than 4 deg) takes its highlight from the
+ * environment's bake of it instead of a point's, so a mirror reflects its shape and not a dot:
+ * MaterialController bakes the large ones (grep DIRECT_BAKED_SUN) onto an octahedral map that
+ * shading.ts reads along the reflection, and while that map is live UniformManager gives each such
+ * light the type DIRECT_BAKED_SUN_TYPE (a directional light, 0.5..1.5) so pbr.ts drops its own.
+ * Rougher, the light's own highlight stays: a box-filtered lookup along the reflection lacks the GGX
+ * lobe's tails and its shift off the mirror direction (a 0.4 metal read 12% short, a 0.6 one 30%),
+ * where the point's highlight is within 1% in total (debug/scratch/stage-h2/model_softbox.py). The
+ * two agree within 2% at 0.2, where the switch is. The switch reads the material's roughness on the
+ * CPU and the pixel's on the GPU (the same: materials.ts clamps uRoughness), as a per-pixel weight in
+ * the light loop cost 0.04-0.09 s of Direct's cold compile.
+ * @see docs/adr/0148-direct-lights-with-the-environment-as-the-path-tracer-does.md
+ */
+export const DIRECT_BAKED_SUN_MIN = 2 * Math.PI / 180;
+export const DIRECT_BAKED_SUN_TYPE = 1.25;
+export const DIRECT_BAKED_SUN_ROUGH = 0.2;
+
 export function sunHalfAngle(s: SunShapeDefaults & { shape: SunShape }): number {
     return Math.max(1e-4, s.size * 0.5 * Math.PI / 180);
 }

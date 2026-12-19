@@ -59,7 +59,30 @@ export const ENV_AMB_COLS = 128;
 export const ENV_AMB_ROWS = 32;
 export const ENV_TOTAL_COLS = 64;
 
+/** Direct's large Sun lights, resampled on an ENV_OCT x ENV_OCT octahedral map (y up). */
+export const ENV_OCT = 512;
+
+/**
+ * The octahedral map, both ways: envOctUv (direction -> uv, the main shader's read: shading.ts
+ * sunsHighlight) and envOctDir (uv -> direction, the bake's SUNS OCT pass). No trigonometry, which is
+ * the point: the equirect's atan and acos cost Direct's cold compile ~0.05 s (Stage H2).
+ */
+export const ENV_OCT_GLSL = `
+vec2 envOctUv(vec3 d) {
+    d /= abs(d.x) + abs(d.y) + abs(d.z);
+    vec2 q = d.y >= 0.0 ? d.xz : (1.0 - abs(d.zx)) * vec2(d.x >= 0.0 ? 1.0 : -1.0, d.z >= 0.0 ? 1.0 : -1.0);
+    return q * 0.5 + 0.5;
+}
+vec3 envOctDir(vec2 uv) {
+    vec2 f = uv * 2.0 - 1.0;
+    vec3 d = vec3(f.x, 1.0 - abs(f.x) - abs(f.y), f.y);
+    if (d.y < 0.0) d.xz = (1.0 - abs(d.zx)) * vec2(d.x >= 0.0 ? 1.0 : -1.0, d.z >= 0.0 ? 1.0 : -1.0);
+    return normalize(d);
+}
+`;
+
 export const ENV_BAKE_FRAG = `${COMMON}
+${ENV_OCT_GLSL}
 uniform int uEnvPass;
 uniform vec2 uEnvSize;                 // the lighting image, W x H
 uniform sampler2D uEnvAmbCols;         // AMB's output
@@ -67,7 +90,8 @@ uniform sampler2D uEnvTotals;          // TOTALS' output
 uniform sampler2D uEnvSunT;            // the CLOUD program's SUN T
 uniform sampler2D uEnvBakeOverlay;     // OVERLAY's outputs (mipmapped)
 uniform sampler2D uEnvBakeSuns;
-uniform float uEnvBakeSunsOn;          // OVERLAY writes the suns (path tracing)
+uniform float uEnvBakeSunsOn;          // OVERLAY writes the suns (path tracing; Direct: the large ones)
+uniform float uEnvBakeSunsMin;         // ... those whose half-size passes this (radians; -1: all)
 uniform float uEnvCompositeStrength;   // Strength, for COMPOSITE
 uniform ivec4 uEnvLoops;               // (AMB rows, AMB columns, TOTALS columns, 64): loop bounds as uniforms (sky.ts)
 
@@ -161,7 +185,7 @@ vec4 passReduce(ivec2 p) {
 vec3 sunsBaked(vec3 dc, int i, int j) {
     vec3 sum = vec3(0.0);
     for (int k = 0; k < uSnCount; k++) {
-        if (dot(dc, uSnDir[k]) < uSnInfo[k].x) continue;
+        if (dot(dc, uSnDir[k]) < uSnInfo[k].x || uSnShape[k].y <= uEnvBakeSunsMin) continue;
         vec2 tc = texelFetch(uEnvConst, ivec2(k, 1), 0).xy;
         if (!(tc.x > 0.0)) continue;
         sum += uSnE[k] * (tc.y * sunTexel(k, i, j).x / tc.x);
@@ -185,6 +209,14 @@ void passOverlay(ivec2 p, out vec4 sky, out vec4 suns) {
         }
     }
     suns = vec4(uEnvBakeSunsOn > 0.5 ? sunsBaked(envDirAt(float(p.x) + 0.5, float(j) + 0.5, uEnvSize), p.x, j) / uEnvSunsScale : vec3(0.0), 0.0);
+}
+
+// SUNS OCT (Direct): OVERLAY's Sun image (the large Suns only, uEnvBakeSunsMin) resampled onto the
+// octahedral map the main shader reads (ENV_OCT_GLSL), in the environment's frame.
+vec4 passSunsOct(ivec2 p) {
+    vec3 d = envOctDir((vec2(p) + 0.5) / float(${ENV_OCT}));
+    vec2 uv = vec2(atan(d.z, d.x) * INV_TAU + 0.5, 1.0 - acos(clamp(d.y, -1.0, 1.0)) * INV_PI);
+    return vec4(textureLod(uEnvBakeSuns, uv, 0.0).rgb, 1.0);
 }
 
 // STATS and COMPOSITE share one Ground lookup (one call site; fxc inlines each): STATS walks
@@ -222,6 +254,7 @@ void main() {
     else if (uEnvPass == 1) o0 = passTotals(p);
     else if (uEnvPass == 2) o0 = passReduce(p);
     else if (uEnvPass == 3) passOverlay(p, o0, o1);
+    else if (uEnvPass == 6) o0 = passSunsOct(p);
     else o0 = passGround(p, uEnvPass == 4);
 }
 `;

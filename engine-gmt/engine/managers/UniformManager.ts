@@ -8,7 +8,7 @@ import { LightingState } from '../../features/lighting';
 import { MAX_LIGHTS } from '../../../data/constants';
 import { EngineRenderState } from '../FractalEngine';
 import { sunIrradiance } from '../../features/sunsky/sunSky';
-import { sunShapeOf, sunHalfAngle, sunUpAxis, skySuns, moonLightOf, MOON_PHASE_DEFAULT, type EnvSun } from '../../features/sunsky/sunShapes';
+import { sunShapeOf, sunHalfAngle, sunUpAxis, skySuns, moonLightOf, MOON_PHASE_DEFAULT, DIRECT_BAKED_SUN_MIN, DIRECT_BAKED_SUN_TYPE, DIRECT_BAKED_SUN_ROUGH, type EnvSun } from '../../features/sunsky/sunShapes';
 import { envBackdropScale } from '../../features/envLevels';
 import type { GeometryState } from '../../features/geometry';
 import type { DerivedRotationSpec } from '../../types/fractal';
@@ -448,6 +448,10 @@ export class UniformManager {
             const horizon = skyOn ? uv('uSkyHorizon', 0) : 0;
             const worldToEnv = this.uniforms[Uniforms.EnvRotationMatrix]?.value as THREE.Matrix3 | undefined;
             let firstSun: EnvSun | null = null;
+            // DIRECT_BAKED_SUN: on a smooth surface the large Suns' highlight comes from the environment's
+            // bake while it is live (the roughness the shader reads: materials.ts clamps uRoughness).
+            const sunsBaked = !pathTracing && Math.max(uv('uRoughness', 0.5), 0.02) < DIRECT_BAKED_SUN_ROUGH
+                && !!(materials as { directSunsBaked?: () => boolean } | null)?.directSunsBaked?.();
             this.envSuns.length = 0;
             this.envSunSlots.length = 0;
 
@@ -542,7 +546,8 @@ export class UniformManager {
                 // SUN LIGHTS (ADR-0144). Path tracing has them in the environment (the overlay the
                 // MaterialController bakes from envSuns), so they leave the analytic light list
                 // (intensity 0: ptActiveLight skips them). Direct mode lights each as this
-                // directional light, its angular size in uLightRadius (pbr.ts shadow penumbra); the
+                // directional light, its angular size in uLightRadius (pbr.ts shadow penumbra; a large
+                // one's highlight comes from the bake instead, sunShapes.ts DIRECT_BAKED_SUN_TYPE); the
                 // Suns that light the atmosphere (skySuns, with the Sky on: all of them) have the real
                 // sun's colour and strength at their height (sunIrradiance), and clouds in front of a
                 // Sun dim it as the GPU drew them (MaterialController sunTransmittance), as in the path
@@ -561,7 +566,10 @@ export class UniformManager {
                     this.envSuns.push(sun);
                     this.envSunSlots.push(i);
                     if (pathTracing) intArr[i] = 0;
-                    else radArr[i] = Math.tan(sunHalfAngle(shape));
+                    else {
+                        radArr[i] = Math.tan(sunHalfAngle(shape));
+                        if (sunsBaked && sunHalfAngle(shape) > DIRECT_BAKED_SUN_MIN) typeArr[i] = DIRECT_BAKED_SUN_TYPE;
+                    }
                 }
             }
             // A Moon: lit by the first Sun of shape Sun (Auto) or from its own Phase, sending the share

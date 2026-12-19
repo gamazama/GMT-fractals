@@ -148,6 +148,12 @@ ${stochasticShadows ? `
         }
 
         vec3 radiance = uLightColor[i] * intensity * att * shadow;
+
+        // A large Sun light whose highlight Direct reads from the environment's bake of it (type 1.25,
+        // sunShapes.ts DIRECT_BAKED_SUN_TYPE: on a smooth surface, while the bake is live) draws none of
+        // its own (shading.ts sunsHighlight). Its type, already read, carries it: a per-light uniform
+        // test here cost ~0.05 s of cold compile, a per-pixel weight 0.04 (Stage H2). @see docs/adr/0148
+        float specW = type > 1.2 ? 0.0 : 1.0;
 `;
 
 const LOOP_CLOSE = `
@@ -170,7 +176,7 @@ ${getLoopOpen(stochasticShadows)}
         float spec = pow(NdotH, bpShininess) * bpSpecNorm;
         vec3 specular = specularTint * spec;
 
-        Lo += (diffuseTerm + specular * uSpecular) * radiance * NdotL;
+        Lo += (diffuseTerm + specular * (uSpecular * specW)) * radiance * NdotL;
 ${LOOP_CLOSE}
 `;
 
@@ -225,7 +231,7 @@ ${getLoopOpen(stochasticShadows, `
         // No surface energy in here — see the note on this function.
         vec3 lit = radiance * NdotL;
         LoBase += lit;
-        Lo     += specular * lit;
+        Lo     += specular * (lit * specW);
     }
 
     // The GGX lobe's energy (shared.ts ggxLobeEnergy): the light the single-scattering lobe loses
@@ -282,7 +288,7 @@ ${getLoopOpen(stochasticShadows, `
         // No surface colour in here — see the note on this function.
         vec3 lit = radiance * NdotL;
         Lo     += lit;
-        LoSpec += lit * spec;
+        LoSpec += lit * (spec * specW);
     }
 
     return Lo * (diffuseTerm * (vec3(1.0) - F0)) + LoSpec * F0 * uSpecular;

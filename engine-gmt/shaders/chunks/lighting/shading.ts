@@ -1,4 +1,7 @@
 
+import { ENV_OCT_GLSL } from '../envPasses';
+import { DIRECT_BAKED_SUN_ROUGH } from '../../../features/sunsky/sunShapes';
+
 export const getShadingGLSL = (reflectionCode: string = '') => {
     // If no feature injects reflection code, use simple env-map fallback
     const reflectionBlock = reflectionCode || `
@@ -76,6 +79,8 @@ float envSpecRoughness(float roughness) {
     return clamp(lod / maxMip, 0.0, 1.0);
 }
 
+// The octahedral map's encoding (envPasses.ts ENV_OCT_GLSL): the large Sun lights' highlight (step 5b).
+${ENV_OCT_GLSL}
 // Sample environment for a miss ray (reflection/bounce), with fog and feature overrides.
 // The flat far-plane env fog spares the fraction covered by a self-fogged overlay
 // (light spheres fog themselves by their own distance inside sampleMiss and report
@@ -169,6 +174,21 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     //   calculatePBRContribution, getBlueNoise4, traceReflectionRay (if injected)
     ${reflectionBlock}
 
+    // 5b. The large Sun lights' highlight on a smooth surface (a Softbox, Strip or Ring, under
+    // roughness ${DIRECT_BAKED_SUN_ROUGH}: sunShapes.ts DIRECT_BAKED_SUN_ROUGH, where pbr.ts drops their own): their
+    // shape, read along the reflection from the environment's bake of them, as the path tracer reads
+    // every Sun from its own; a mirror showed a dot. The bake is copied onto a 512 x 512 octahedral
+    // map (uEnvSunsOct, live while uEnvSunsOn: MaterialController, grep DIRECT_BAKED_SUN), read at the
+    // mip that matches the GGX lobe (envSpecRoughness's mapping; the map's texel is ~0.2 of a mip
+    // coarser than the 1024 equirect's at its equator, and it has no rough-end average). It is
+    // environment light to the path tracer, and the AO is Direct's visibility for that (step 8): a
+    // shadow handed out of the light loop cost ~0.05 s of cold compile. @see docs/adr/0148
+    vec3 sunsHighlight = vec3(0.0);
+    if (uEnvSunsOn > 0.5 && roughness < ${DIRECT_BAKED_SUN_ROUGH.toFixed(2)}) {
+        float sunsLod = clamp(9.0 - 1.2 - 0.2 + 2.0 * log2(max(roughness, 1.0e-4)), 0.0, 9.0);
+        sunsHighlight = textureLod(uEnvSunsOct, envOctUv(uEnvRotationMatrix * reflDir), sunsLod).rgb * uEnvSunsScale * Fspec;
+    }
+
     // 6. Rim
     float fresnelTerm = pow(1.0 - NdotV, uRimExponent);
     vec3 rimColor = uRimColor * fresnelTerm * uRim;
@@ -185,11 +205,12 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     }
 
     // 8. Compose. AO is the environment's visibility, so it shades the environment's light only:
-    // the ambient and the untraced environment reflection. The lights (their own shadows), the
+    // the ambient, the untraced environment reflection and the large Suns' baked highlight (5b, the
+    // environment's to the path tracer). The lights (their own shadows), the
     // traced reflection, the rim and emission are left as they are; path tracing has no AO at all.
     // AO Tint: black = classic darkening. Custom color = tinted occlusion. @see docs/adr/0148
     vec3 aoTerm = mix(uAOColor, vec3(1.0), ao);
-    return directLighting + reflectionLighting + rimColor + emission + (ambient + envReflection) * aoTerm;
+    return directLighting + reflectionLighting + rimColor + emission + (ambient + envReflection + sunsHighlight) * aoTerm;
 }
 `;
 };

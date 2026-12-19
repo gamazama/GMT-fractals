@@ -35,7 +35,7 @@
  */
 import * as THREE from 'three';
 import { VERTEX_SHADER } from '../shaders/chunks/vertex';
-import { ENV_BAKE_FRAG, ENV_BACKDROP_FRAG, ENV_CLOUD_FRAG, ENV_IRRADIANCE_FRAG, ENV_IRR_GRID, ENV_AMB_COLS, ENV_AMB_ROWS, ENV_TOTAL_COLS } from '../shaders/chunks/envPasses';
+import { ENV_BAKE_FRAG, ENV_BACKDROP_FRAG, ENV_CLOUD_FRAG, ENV_IRRADIANCE_FRAG, ENV_IRR_GRID, ENV_AMB_COLS, ENV_AMB_ROWS, ENV_TOTAL_COLS, ENV_OCT } from '../shaders/chunks/envPasses';
 import type { SkyPack } from '../features/sunsky/sunSky';
 import type { CloudPack } from '../features/sunsky/clouds';
 import type { SunPack } from '../features/sunsky/sunShapes';
@@ -46,7 +46,7 @@ export const ENV_W = 1024;
 export const ENV_H = 512;
 const MAX_SUNS = 8;
 
-const PASS = { AMB: 0, TOTALS: 1, REDUCE: 2, OVERLAY: 3, STATS: 4, COMPOSITE: 5 } as const;
+const PASS = { AMB: 0, TOTALS: 1, REDUCE: 2, OVERLAY: 3, STATS: 4, COMPOSITE: 5, SUNS_OCT: 6 } as const;
 
 /** A pixel-pack readback: readPixels into a buffer behind a fence, collected when the GPU is done. */
 class Readback {
@@ -124,6 +124,8 @@ export class EnvironmentPasses {
     private irradianceTarget = floatTarget(9, 1);
     private composited: THREE.WebGLRenderTarget | null = null;
     private overlay: THREE.WebGLRenderTarget;
+    /** Direct's large Sun lights on an octahedral map (made at its first use). */
+    private sunsOct: THREE.WebGLRenderTarget | null = null;
     private backdropTarget: THREE.WebGLRenderTarget | null = null;
 
     readonly statsRead = new Readback();
@@ -147,6 +149,7 @@ export class EnvironmentPasses {
             uEnvBakeOverlay: { value: null },
             uEnvBakeSuns: { value: null },
             uEnvBakeSunsOn: { value: 0 },
+            uEnvBakeSunsMin: { value: -1 },
             uEnvCompositeStrength: { value: 1 },
             uEnvLoops: { value: [ENV_AMB_ROWS, ENV_AMB_COLS, ENV_TOTAL_COLS, 64] },
             uEnvNight: { value: 0 },
@@ -196,6 +199,9 @@ export class EnvironmentPasses {
     get overlayTexture(): THREE.Texture { return this.overlay.textures[0]; }
     /** The Sun lights (/ uEnvSunsScale), mipmapped; alpha = the clouds' opacity (the stars). */
     get sunsTexture(): THREE.Texture { return this.overlay.textures[1]; }
+    /** Direct's large Sun lights (/ uEnvSunsScale) on an ENV_OCT octahedral map, mipmapped (envPasses.ts
+     *  ENV_OCT_GLSL): drawn by a bake with `sunsOct`; null before the first. */
+    get sunsOctTexture(): THREE.Texture | null { return this.sunsOct?.texture ?? null; }
     /** Direct's ambient: texel k = spherical-harmonic coefficient k of the irradiance / pi. Zeros
      *  until the first `irradiance()`. */
     get irradianceTexture(): THREE.Texture { return this.irradianceTarget.texture; }
@@ -326,10 +332,13 @@ export class EnvironmentPasses {
     /**
      * The bake. `sky`: the Sky layer (AMB and the overlay's Sky); `suns`: there are Sun lights (their
      * totals, for the overlay in path tracing and the backdrop in both modes); `overlay`: the
-     * lighting image is wanted (the Sky is on, or path tracing has suns); `sunsInBake`: path tracing.
+     * lighting image is wanted (the Sky is on, or path tracing has suns, or Direct large ones);
+     * `sunsInBake`: the image carries Sun lights, those whose half-size passes `sunsMin` (radians; -1,
+     * the default: all, as path tracing has them; Direct: the large ones, DIRECT_BAKED_SUN_MIN);
+     * `sunsOct`: copy them onto the octahedral map (`sunsOctTexture`) Direct reads.
      * Starts the STATS readback (tag `gen`) when the overlay was drawn.
      */
-    bake(renderer: THREE.WebGLRenderer, o: { sky: boolean; suns: boolean; overlay: boolean; sunsInBake: boolean; gen: number; sync: boolean }): Float32Array | null {
+    bake(renderer: THREE.WebGLRenderer, o: { sky: boolean; suns: boolean; overlay: boolean; sunsInBake: boolean; sunsMin?: number; sunsOct?: boolean; gen: number; sync: boolean }): Float32Array | null {
         let stats: Float32Array | null = null;
         this.within(renderer, () => {
             if (o.sky) this.draw(renderer, this.bakeMat, this.amb, PASS.AMB);
@@ -341,7 +350,16 @@ export class EnvironmentPasses {
             this.draw(renderer, this.bakeMat, this.consts, PASS.REDUCE);
             if (!o.overlay) return;
             this.own.uEnvBakeSunsOn.value = o.sunsInBake ? 1 : 0;
+            this.own.uEnvBakeSunsMin.value = o.sunsMin ?? -1;
             this.draw(renderer, this.bakeMat, this.overlay, PASS.OVERLAY);
+            if (o.sunsOct) {
+                this.sunsOct ??= new THREE.WebGLRenderTarget(ENV_OCT, ENV_OCT, {
+                    type: THREE.HalfFloatType, format: THREE.RGBAFormat,
+                    minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
+                    depthBuffer: false, stencilBuffer: false, generateMipmaps: true,
+                });
+                this.draw(renderer, this.bakeMat, this.sunsOct, PASS.SUNS_OCT);
+            }
             (this.bakeMat.uniforms.uGroundLight.value as THREE.Vector3).set(1, 1, 1);
             this.draw(renderer, this.bakeMat, this.stats, PASS.STATS);
             if (o.sync) {
@@ -420,7 +438,7 @@ export class EnvironmentPasses {
     }
 
     dispose() {
-        for (const t of [this.amb, this.totals, this.consts, this.sunT, this.scratch, this.stats, this.irradianceTarget, this.overlay, this.composited, this.backdropTarget]) t?.dispose();
+        for (const t of [this.amb, this.totals, this.consts, this.sunT, this.scratch, this.stats, this.irradianceTarget, this.overlay, this.sunsOct, this.composited, this.backdropTarget]) t?.dispose();
         this.bakeMat.dispose();
         this.cloudMat.dispose();
         this.backdropMat.dispose();
