@@ -67,7 +67,6 @@ export function sunShapeOf(l: Partial<LightParams>): SunShapeDefaults & { shape:
     };
 }
 
-/** Half the angle across a shape's widest extent, radians: Direct mode's shadow penumbra. */
 /**
  * Direct mode lights a Sun as a directional light. On a smooth surface (roughness under
  * DIRECT_BAKED_SUN_ROUGH) one whose half-size passes DIRECT_BAKED_SUN_MIN (radians: a Softbox, Strip
@@ -88,6 +87,7 @@ export const DIRECT_BAKED_SUN_MIN = 2 * Math.PI / 180;
 export const DIRECT_BAKED_SUN_TYPE = 1.25;
 export const DIRECT_BAKED_SUN_ROUGH = 0.2;
 
+/** Half the angle across a shape's widest extent, radians: Direct mode's shadow penumbra. */
 export function sunHalfAngle(s: SunShapeDefaults & { shape: SunShape }): number {
     return Math.max(1e-4, s.size * 0.5 * Math.PI / 180);
 }
