@@ -21,6 +21,7 @@ import { useCompileProgress, selectProgress } from '../store/CompileProgressStor
 import { FractalEvents, FRACTAL_EVENTS } from '../engine/FractalEvents';
 import { submitFeedback } from '../engine-gmt/feedback/FeedbackClient';
 import { collectBootDiagnostics } from '../engine-gmt/engine/webglDiagnostics';
+import { webgl2Refused, webglUnblockSteps, WEBGL_BLOCKED_INTRO } from '../engine/utils/webglBlocked';
 import { darkThemeVars } from '../engine/store/colorSchemeStore';
 
 // Injected by Vite's `define` from package.json (see vite.config.ts).
@@ -131,6 +132,9 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({ isReady, onFinishe
     useEffect(() => {
         if (bootError && !diagnostics) setDiagnostics(collectBootDiagnostics());
     }, [bootError, diagnostics]);
+    // The browser refusing WebGL 2 (often a block after a GPU reset): say how to lift it.
+    const [webglOff, setWebglOff] = useState(false);
+    useEffect(() => { if (bootError) setWebglOff(webgl2Refused()); }, [bootError]);
 
     const [reportState, setReportState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
     const sendReport = async () => {
@@ -268,6 +272,15 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({ isReady, onFinishe
                 </div>
 
                 <div className="relative z-10 w-[500px] max-w-[90vw] bg-surface-sunken/80 border border-danger/40 rounded-xl p-5 shadow-[0_0_50px_rgb(var(--danger)/0.15)] backdrop-blur-sm">
+                    {webglOff && (
+                        <div className="mb-4">
+                            <div className="text-[10px] font-bold uppercase tracking-widest text-danger/80 mb-2">WebGL is turned off for this page</div>
+                            <p className="text-xs text-fg-secondary leading-relaxed mb-2">{WEBGL_BLOCKED_INTRO}</p>
+                            <ol className="list-decimal pl-5 text-xs text-fg leading-relaxed space-y-1">
+                                {webglUnblockSteps().map((step) => <li key={step}>{step}</li>)}
+                            </ol>
+                        </div>
+                    )}
                     <div className="text-[10px] font-bold uppercase tracking-widest text-danger/80 mb-2">Reason</div>
                     <div className="font-mono text-xs text-fg-secondary whitespace-pre-wrap break-words max-h-[140px] overflow-auto">
                         {bootError}

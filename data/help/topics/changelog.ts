@@ -58,6 +58,7 @@ Every GMT release, newest first.
 - **Exposure and colour.** A new **Exposure** slider in the Scene panel. AgX tone mapping is no longer two stops too bright, and new scenes use Linear gradient colours and the Neutral tone mapper, so a picked colour renders as picked.
 - **Lights.** On a phone a second tap turns a light off. Keyframes on a light's Radius, Edge Softness and Range now play back (Range keys need setting again), and a deleted light no longer lights a path-traced scene.
 - **Older path-traced scenes lose a false shadow.** Scenes saved path traced before October load with matched shadows and more light; raise Shadow Tolerance to bring it back.
+- **When the browser turns WebGL off.** If a very heavy render makes the graphics card stop responding, browsers can turn WebGL off for the site. The error page now says how to turn it back on in yours: restart Firefox, or in Chrome and Edge reload with F5.
 - **Fixes.** Fog Tint is kept when a scene reopens, depth of field blurs a Gradient background, video renders count their samples (265 / 800), and in Advanced mode the camera's Rotation no longer reads 57 times too large.
 
 ---

@@ -11,13 +11,16 @@
  * Pure on purpose: zero store imports, zero theme tokens, no `<Layer>` / z-index.
  * This is the one component that has to render when the thing that just broke
  * may be the store, the colour-scheme machinery or a portal host, so it depends
- * on nothing but React. Colours are inline for that reason, not as a style
+ * on nothing but React and the DOM-only `webglBlocked` helper. Colours are inline for that reason, not as a style
  * choice. When the fallback shows, the children are gone, so it IS the page —
  * nothing to stack against.
  *
  * What it does with a caught error:
  *   - `console.error('[AppErrorBoundary] …', error, componentStack)`
  *   - `window.__lastBoundaryError = error` — read by `debug/smoke-boot.mts`.
+ *   - If the browser refuses a WebGL 2 context (a canvas that can't get one throws during
+ *     React's commit and lands here), the page says WebGL is off and lists the steps that turn
+ *     it back on in this browser (`engine/utils/webglBlocked.ts`) above the error.
  *
  * @invariant A render throw caught here still fails `npm run smoke:boot`; the
  *   boundary never turns a boot-breaking error into a green smoke. Proven by:
@@ -38,7 +41,8 @@
  * Per-panel boundaries are deliberately absent — one root boundary only
  * (plans/overnight-audit/TRIAGE-2026-08-02.md, L1816).
  */
-import React from 'react';
+import React, { useState } from 'react';
+import { webgl2Refused, webglUnblockSteps, WEBGL_BLOCKED_INTRO } from '../utils/webglBlocked';
 
 declare global {
     interface Window {
@@ -126,6 +130,8 @@ const S = {
     },
     title: { margin: '0 0 8px', fontSize: 18, fontWeight: 600 },
     body: { margin: '0 0 16px', fontSize: 13, lineHeight: 1.5, opacity: 0.8 },
+    steps: { margin: '0 0 16px', paddingLeft: 20, fontSize: 13, lineHeight: 1.5, listStyle: 'decimal' },
+    step: { marginBottom: 6 },
     pre: {
         margin: '0 0 16px',
         padding: 12,
@@ -152,15 +158,29 @@ const S = {
 
 const AppErrorFallback: React.FC<{ error: unknown }> = ({ error }) => {
     const { message, stack } = describe(error);
+    // Probed once: the browser refusing WebGL is the cause whatever component threw.
+    const [webglOff] = useState(webgl2Refused);
     return (
         <div role="alert" style={S.page}>
             <div style={S.card}>
-                <h1 style={S.title}>Something broke while drawing the app</h1>
-                <p style={S.body}>
-                    A component threw an error during render, so the page has been replaced with this
-                    notice instead of going blank. Reload to get back to a working app. The full error and
-                    component stack are in the browser console.
-                </p>
+                {webglOff ? (
+                    <>
+                        <h1 style={S.title}>WebGL is turned off for this page</h1>
+                        <p style={S.body}>{WEBGL_BLOCKED_INTRO}</p>
+                        <ol style={S.steps}>
+                            {webglUnblockSteps().map((step) => <li key={step} style={S.step}>{step}</li>)}
+                        </ol>
+                    </>
+                ) : (
+                    <>
+                        <h1 style={S.title}>Something broke while drawing the app</h1>
+                        <p style={S.body}>
+                            A component threw an error during render, so the page has been replaced with this
+                            notice instead of going blank. Reload to get back to a working app. The full error and
+                            component stack are in the browser console.
+                        </p>
+                    </>
+                )}
                 {/* V8 stacks begin with "Name: message"; JavaScriptCore and SpiderMonkey
                     stacks do NOT — a Safari user pasting this block sent frames and no
                     message (owner, 2026-09-11). So the message leads unless the stack

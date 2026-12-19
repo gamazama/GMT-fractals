@@ -10,11 +10,16 @@
  * the `gmt.gpuCrashed` sessionStorage flag), so the user isn't dropped back into
  * the same crashing scene → black screen.
  *
+ * If the browser then refuses the page WebGL (it can block a site after a GPU reset), a reload
+ * can't start; the line under the button gives this browser's first step to lift the block
+ * (`engine/utils/webglBlocked.ts`).
+ *
  * Additive + self-contained: renders nothing until the event fires.
  */
 import React, { useEffect, useState } from 'react';
 import { FractalEvents, FRACTAL_EVENTS } from '../engine/FractalEvents';
 import { Layer } from '../components/ui';
+import { webglUnblockSteps } from '../engine/utils/webglBlocked';
 
 export const RenderContextLostOverlay: React.FC = () => {
     const [reason, setReason] = useState<string | null>(null);
@@ -54,6 +59,9 @@ export const RenderContextLostOverlay: React.FC = () => {
             >
                 Reload
             </button>
+            <p className="text-fg-dim text-xs max-w-xs mt-6">
+                If it won&rsquo;t start again, the browser has turned WebGL off for this site. {webglUnblockSteps()[0]}
+            </p>
         </Layer>
     );
 };
