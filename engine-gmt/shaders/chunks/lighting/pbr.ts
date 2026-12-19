@@ -295,8 +295,3 @@ ${getLoopOpen(stochasticShadows, `
     return Lo * (diffuseTerm * (vec3(1.0) - F0)) + LoSpec * F0 * uSpecular;
 }
 `;
-
-// Backwards compat constants (stochastic enabled — full codepath)
-export const LIGHTING_PBR_SIMPLE = getLightingPBRSimple(true);
-export const LIGHTING_PBR_FULL = getLightingPBRFull(true);
-export const LIGHTING_PBR = LIGHTING_PBR_SIMPLE;

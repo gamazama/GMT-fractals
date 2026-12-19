@@ -81,18 +81,11 @@ float envSpecRoughness(float roughness) {
 
 // The octahedral map's encoding (envPasses.ts ENV_OCT_GLSL): the large Sun lights' highlight (step 5b).
 ${ENV_OCT_GLSL}
-// Sample environment for a miss ray (reflection/bounce), with fog and feature overrides.
-// The flat far-plane env fog spares the fraction covered by a self-fogged overlay
-// (light spheres fog themselves by their own distance inside sampleMiss and report
-// coverage via g_missSelfFogCover) — otherwise reflected emitters wipe to fog colour
-// at full intensity even when they sit right next to the reflector.
-vec3 sampleMissEnv(vec3 ro, vec3 rd, float roughness, vec3 throughput) {
-    g_missSelfFogCover = 0.0;
-    vec3 raw = sampleMiss(ro, rd, roughness, uEnvStrength, 1.0);
-    return mix(applyEnvFog(raw, rd), raw, g_missSelfFogCover) * throughput;
-}
-
-// Fog-hoisted twin of sampleMissEnv for the raymarched reflection block: takes the
+// The environment for a reflection's miss ray, with fog and feature overrides, for the raymarched
+// reflection block. The flat far-plane env fog spares the fraction covered by a self-fogged overlay
+// (light spheres fog themselves by their own distance inside sampleMiss and report coverage via
+// g_missSelfFogCover) — otherwise reflected emitters wipe to fog colour at full intensity even when
+// they sit right next to the reflector. Fog-hoisted: takes the
 // caller's precomputed fog radiance + weight instead of running the per-direction
 // applyEnvFog -> fogRadiance -> env-sample chain per call site. fxc inlines that
 // chain at EVERY call site (~260ms each cold, section 2.6.2) — the reflection block
@@ -170,7 +163,7 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     // Variables in scope: p_ray, p_fractal, v, n, albedo, roughness, F0, F, Fspec, NdotV,
     //   reflDir, reflectionLighting and envReflection (outputs), stochasticSeed, d, uReflection, uSpecular;
     //   ggxMsComp under SPECULAR_COOK_TORRANCE
-    // Functions available: GetEnvMap, applyEnvFog, sampleMissEnv, getSurfaceMaterial,
+    // Functions available: GetEnvMap, applyEnvFog, sampleMissEnvPre, getSurfaceMaterial,
     //   calculatePBRContribution, getBlueNoise4, traceReflectionRay (if injected)
     ${reflectionBlock}
 
