@@ -5,7 +5,7 @@ export const getShadingGLSL = (reflectionCode: string = '') => {
         // --- REFLECTIONS OFF (default) ---
         // Fog wraps the raw env radiance before the surface response (Fspec) —
         // same treatment as the ENV-mode injection; the dome sits at the fog far plane.
-        vec3 envColor = applyEnvFog(GetEnvMap(reflDir, roughness) * uEnvStrength, reflDir);
+        vec3 envColor = applyEnvFog(GetEnvMap(reflDir, envSpecRoughness(roughness)) * uEnvStrength, reflDir);
         envReflection = envColor * Fspec;
     `;
 
@@ -50,6 +50,30 @@ vec3 envIrradiance(vec3 n) {
            + texelFetch(uEnvIrradiance, ivec2(7, 0), 0).rgb * (n.x * n.z)
            + texelFetch(uEnvIrradiance, ivec2(8, 0), 0).rgb * (n.x * n.x - n.y * n.y);
     return max(e, vec3(0.0));
+}
+
+// The roughness to hand GetEnvMap for a specular reflection's environment lookup along the mirror
+// direction (Direct's split sum: the coat's albedo times the environment prefiltered around R).
+// GetEnvMap reads the box-filtered mip at lod = roughness * maxMip, about 2 mips sharper than the
+// GGX lobe. The box that matches the lobe's width is at about maxMip - 1.2 + 2 log2(roughness): the
+// Stage H report (section 5) gives 1.3 from the lobe's half-maximum width, and 1.2 fits the GGX
+// integral best at roughness 0.2-0.4. Past roughness ~0.4 that lod enters the last four mips, where
+// the Sky and an image blend toward the environment's average colour (env.ts envSampleCore), so the
+// lod is held to maxMip - 4.6 + 2.1 * roughness there, fitted under the Stage H sky. A metal ball's
+// regions then read within 4% of the GGX integral at roughness 0.2-0.4 and within 10% up to 1,
+// where the linear mapping read up to 1.9x at 0.8-1 and the matched lod alone up to 1.9x at 0.5-1
+// (the top, which sees the dark zenith; debug/scratch/stage-h2/model_scan4.py, git-ignored). The
+// Gradient ground has no such blend and takes the matched width whole. maxMip is the visible
+// ground's: an image's own chain, else the 1024-wide overlay's, the width the Gradient's blur is
+// measured against. GetEnvMap's own mapping stays: fogRadiance and the path tracer's backdrop blur
+// assume it. Lookups along a sampled (VNDF) direction keep the plain roughness.
+// @see docs/adr/0148-direct-lights-with-the-environment-as-the-path-tracer-does.md
+float envSpecRoughness(float roughness) {
+    bool imageGround = uEnvSource < 0.5 && uUseEnvMap > 0.5;
+    float maxMip = max(imageGround ? uEnvMaxMip : uEnvOverlayMaxMip, 1.0);
+    float lod = maxMip - 1.2 + 2.0 * log2(max(roughness, 1.0e-4));
+    if (imageGround || uEnvOverlayOn > 0.5) lod = min(lod, maxMip - 4.6 + 2.1 * roughness);
+    return clamp(lod / maxMip, 0.0, 1.0);
 }
 
 // Sample environment for a miss ray (reflection/bounce), with fog and feature overrides.

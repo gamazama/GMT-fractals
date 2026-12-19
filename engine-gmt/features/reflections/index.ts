@@ -49,7 +49,7 @@ export const reflEnvShading = (coneAA: boolean) => `
         g_envConeAngle = 2.0 * length(nOff - n) + pixelSizeScale;
     }
     }` : ''}
-    vec3 envColor = applyEnvFog(GetEnvMap(reflDir, roughness) * uEnvStrength, reflDir);
+    vec3 envColor = applyEnvFog(GetEnvMap(reflDir, envSpecRoughness(roughness)) * uEnvStrength, reflDir);
     envReflection = envColor * Fspec;${coneAA ? `
     g_envConeAngle = 0.0;` : ''}
 `;
@@ -234,7 +234,7 @@ export const reflRaymarchShading = (coneAA: boolean) => `
                     // at this hit (single bounce), so the env stands in for the
                     // ray we don't spawn.
                     vec3  r_specDir = reflect(currRd, r_n);
-                    vec3  r_envSpec = r_F * mix(GetEnvMap(r_specDir, r_rough) * uEnvStrength, reflFogLit, reflFogW);
+                    vec3  r_envSpec = r_F * mix(GetEnvMap(r_specDir, envSpecRoughness(r_rough)) * uEnvStrength, reflFogLit, reflFogW);
                     // Ambient occlusion on the reflected surface's env fill — the
                     // same treatment the primary surface gets (shading.ts step 8:
                     // AO shades the environment's light only), so reflected
@@ -280,7 +280,8 @@ export const reflRaymarchShading = (coneAA: boolean) => `
             envReflection = mix(GetEnvMap(currRd, roughness) * uEnvStrength, reflFogLit, reflFogW) * currentThroughput;
         }
 
-        vec3 simpleEnv = mix(GetEnvMap(reflDir, roughness) * uEnvStrength, reflFogLit, reflFogW);
+        // Along the mirror direction: the GGX-matched mip (shading.ts envSpecRoughness, ADR-0148).
+        vec3 simpleEnv = mix(GetEnvMap(reflDir, envSpecRoughness(roughness)) * uEnvStrength, reflFogLit, reflFogW);
         simpleEnv *= currentThroughput;
 
         // Raymarch Mix blends the trace toward the untraced lookup: mix(simpleEnv, trace, s) kept apart as
