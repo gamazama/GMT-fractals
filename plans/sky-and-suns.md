@@ -136,6 +136,13 @@ no migrations; `materials.envRotation` has shipped and needs one.
   AO physical, no option (owner); Stochastic AO bias fixed; SH9 ambient. Both: grey 0.52 -> 0.95,
   Mandelbulb 0.31 -> 0.71. Open: kD on the matte base, the specular LOD (~2 mips too sharp) and an
   unblurred Gradient, a Softbox lit as a point, fractal interreflection.
+- H2. Three of H's four open items closed, overnight 2026-12-19 by a builder (a091020f .. 4deacbe7,
+  my fix 0f7a46a1; ADR-0148 update): Cook-Torrance takes the path tracer's material split (boot
+  material 0.87 -> 1.00 of PT), the GGX-matched specular mip, the Gradient ground blurred by
+  roughness, and a large Sun's highlight from a bake of it under roughness 0.2. Direct compile +0.09 s
+  over the four, ms/frame flat. Open: a rough Softbox (0.77-1.04 of PT at 0.4), a large Sun past the
+  terminator, fractal interreflection; the 14 presets with Reflectivity above 1 wait on the owner
+  (OWNER-CALLS).
 - Later: **fold Directional into Sun** as Shape "None" (invisible, sizeless, may follow the
   camera), old scenes loading as that, once a Sun has volumetric scatter and the Cast Shadows
   switch in path tracing. Until then Directional stays: it follows the camera, moves for free

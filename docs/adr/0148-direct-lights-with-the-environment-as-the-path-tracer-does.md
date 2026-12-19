@@ -91,3 +91,53 @@ AO change: "no option, physical ao, the sheet looks like the examples all improv
   - keyframed environment rotation;
   - a Lit or Image ground in Direct, by eye;
   - phones and Firefox.
+
+## Update 2026-12-19 (Stage H2: three of the four open items closed; decision extended)
+
+Four changes, each Direct-only unless it says otherwise, each measured on the Stage H harness
+(`debug/scratch/stage-h2/compare-s*-s*.md`, git-ignored) against the path tracer, AO off.
+
+1. **Cook-Torrance takes the path tracer's material split** (`a091020f`). F0 carries Specular,
+   `mix(0.04 * Specular, albedo, Metallic)`, with no Specular multiplier after it. The matte base is
+   weighted by `(1 - specAlbedo) * (1 - Metallic)` from `ggxLobeEnergy`, per light and for the
+   ambient, and the environment reflection by specAlbedo. The raymarched reflections take it under
+   `SPECULAR_COOK_TORRANCE`. Legacy and Fast keep their split. Grey ball at Specular 0, Sun:
+   0.961 → 1.001; boot material, Sun: 0.870 → 1.001, studio 0.905 → 1.000. Metals are unchanged.
+   The shape is load-bearing (pbr.ts note): reading the albedo table before the light loop cost 10%
+   of the frame.
+2. **Specular lookups read the GGX-matched mip** (`35e7393a`, grep `envSpecRoughness`):
+   `lod = maxMip - 1.2 + 2 log2(roughness)`, held to `maxMip - 4.6 + 2.1 r` past ~0.4 on the Sky
+   and image grounds, whose last four mips blend to the average. `GetEnvMap`'s own mapping is
+   unchanged (fog and the path tracer's backdrop rely on it). Rough metal 0.4, Sky only: top
+   0.876 → 0.983, away 1.106 → 1.036.
+3. **The Gradient ground blurs by roughness** (`2b045644`, grep `envGradient`): two taps across
+   elevation. Shared with the path tracer, where roughness 0 reads the texture as before; depth of
+   field now blurs a Gradient background in both modes. Rough metal 0.4, Studio gradient,
+   underside: 0.552 → 0.964.
+4. **A large Sun's highlight on a smooth surface comes from a bake of it** (`4deacbe7`, grep
+   `DIRECT_BAKED_SUN`). Under roughness 0.2, a Sun whose half-size passes 2° (Softbox, Strip,
+   Ring) is baked onto a 512 × 512 octahedral map that `shading.ts` reads along the reflection; its
+   light keeps its diffuse and drops its own highlight (light type 1.25, set on the CPU). Chrome
+   ball, Softbox: the softbox's shape where it showed a dot, whole ball 1.016 → 0.999. Each
+   simpler form cost Direct's cold compile more than the 0.05 s budget: the equirect lookup, a
+   per-light uniform, the shadow handed out of the loop, a per-pixel crossfade.
+   `0f7a46a1` fixed the type test, which had also dropped Sphere lights' highlights (type 2).
+
+- **Compile** (boot scene, paired cold, n=7 each): Direct +0.04, −0.01, +0.03, +0.03 s by item, about
+  +0.09 s on 2.8 s. The path tracer: within noise (only item 3 touches its source, +0.03).
+- **Speed:** Direct 1.79 → 1.80 ms/frame, path tracing 7.25 → 7.23 ms/spp.
+- **The built-in scenes:** item 1 changes the boot Mandelbulb ×1.15 and PseudoKleinian ×0.55
+  (Specular 2 on Metallic 0.52 no longer doubles its metal, which is how it always path traced).
+  The other presets move by 3% or less, and items 2–4 leave all eight ×1.000. No migration keeps a
+  Specular above 1's old Direct look, so that is left for the owner (`plans/OWNER-CALLS.md`).
+- **Still open:**
+  - a rough Softbox: at roughness 0.4 it reads 0.77–1.04 of path traced by region. A box lookup
+    along R lacks the GGX lobe's tails, so above 0.2 the light keeps its own highlight. Closing it
+    needs a GGX-prefiltered bake or an area highlight in the light loop, and the loop costs compile;
+  - a large Sun's light past the terminator (its diffuse is still a directional light's);
+  - the switch reads the material's roughness on the CPU and the pixel's on the GPU, which agree
+    while nothing varies roughness across a surface;
+  - on fractals, the interreflection and shadow differences.
+- **Not verified:** an image ground whose mip chain is not 1024 wide; Legacy and Fast with a large
+  Sun; a large Sun in raymarched reflection mode (a reflected surface loses that Sun's highlight);
+  exports and bucket renders with the Suns bake; phones and Firefox.
