@@ -118,6 +118,24 @@ vec4 envOverlayTex(sampler2D tex, vec3 dirEnv, float roughness, bool baseFilter,
     return textureLod(tex, uv, max(lod, 0.0));
 }
 
+// The Gradient ground along dir, blurred for a roughness. It varies with elevation only, so a lobe's
+// blur is taken across elevation: two taps at e +- 0.57 s, s the side of the box the 1024-wide
+// overlay's mips filter with at this roughness (lod = roughness * 10, as the backdrop pass's blur
+// reads it; Direct's specular lookups hand in the GGX-matched roughness, shading.ts
+// envSpecRoughness). 0.57 s puts a rough metal's underside, which reflects the gradient's dark end,
+// within ~5% of the GGX integral at roughness 0.2-0.8 (it was 0.58 of it at 0.4, 0.13 at 0.8); the
+// offset stops at 0.85 rad, as a lobe that wide reaches no further down
+// (debug/scratch/stage-h2/model_scan5.py, git-ignored). sin() carries a tap past a pole to the far
+// side, as the lobe goes. Roughness 0 reads the texture as it always did: path tracing's bounces and
+// light sampling, and the irradiance pass. @see docs/adr/0148
+vec3 envGradient(vec3 dir, float roughness) {
+    if (roughness <= 0.0) return textureLod(uEnvGradient, vec2(dir.y * 0.5 + 0.5, 0.5), 0.0).rgb;
+    float off = min(0.57 * exp2(roughness * 10.0) * (TAU / 1024.0), 0.85);
+    float e = asin(clamp(dir.y, -1.0, 1.0));
+    return 0.5 * (textureLod(uEnvGradient, vec2(sin(e - off) * 0.5 + 0.5, 0.5), 0.0).rgb
+                + textureLod(uEnvGradient, vec2(sin(e + off) * 0.5 + 0.5, 0.5), 0.0).rgb);
+}
+
 // Core env sample — shared by GetEnvMap (baseFilter on) and fogRadiance
 // (baseFilter off). Callers MUST pass a constant baseFilter so fxc can DCE.
 vec3 envSampleCore(vec3 dir, float roughness, bool baseFilter) {
@@ -134,9 +152,10 @@ vec3 envSampleCore(vec3 dir, float roughness, bool baseFilter) {
         col = uFogColorLinear;
     }
     else if (uEnvSource > 0.5) {
-        // Path 1: Gradient Texture
-        float t = dir.y * 0.5 + 0.5;
-        col = textureLod(uEnvGradient, vec2(t, 0.5), 0.0).rgb;   // no mips: an explicit LOD costs nothing and keeps fxc off derivatives in loops
+        // Path 1: Gradient Texture. No mips: an explicit LOD costs nothing and keeps fxc off
+        // derivatives in loops. Blurred by roughness (envGradient); not for the fog (baseFilter off),
+        // which reads it sharp as it always has, and loses the taps at compile time.
+        col = envGradient(dir, baseFilter ? roughness : 0.0);
     }
     else if (uUseEnvMap > 0.5) {
         // Path 2: EnvMap Texture (Flattened else-if for compiler safety)
