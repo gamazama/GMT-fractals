@@ -88,3 +88,25 @@ separate from the main shader?"
 - A Sun on the horizon still fades rather than being cut by the ground.
 - Not verified: phones, devices without float render targets, Firefox, and the importance map's
   nested worker in a production build (the build passes but was not run).
+
+## Update 2026-12-19 (a dragged Sun gave no light in path tracing; the owner's call)
+
+Point 3 had a cost nobody saw. While a Sun light moves, every bake's stats are superseded before
+they land, so the importance map stays the one from before the drag and aims at where the Sun was. A
+Sun is a few texels of the map, so path tracing showed almost none of its light until the drag
+stopped.
+
+Now, while the live map was not built from the visible Sun lights as they are
+(`MaterialController.sunsLagging`, grep `SUNS WHILE THE MAP LAGS`), path tracing lights the Suns as
+Direct mode does, as directional lights (`UniformManager`, `sunIrradiance`), and they leave the
+environment (`uEnvSunsOn` 0) until the map catches up.
+
+- No shader change: the Direct and path-tracing programs are byte-identical.
+- An approximation while it lasts: hard shadows, a Softbox lights from one direction, and the Sun's
+  disc leaves the view. A still Sun lit this way gives 1.007 of the environment Sun's mean.
+- A still render, an export or a bucket render samples the map as before (`flushEnvironment` builds
+  it first).
+- Rejected: a cone round the Sun in the path tracer's sky sampling. Unbiased and free to compile,
+  but every form of it tried made bonetower render ~35% slower in the PT Lab (15.5 to 21 ms/spp),
+  even with the cone off. The owner chose the directional lights over building the importance map
+  on the GPU, the bigger job.

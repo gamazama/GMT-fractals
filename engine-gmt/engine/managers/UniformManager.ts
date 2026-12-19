@@ -545,7 +545,9 @@ export class UniformManager {
 
                 // SUN LIGHTS (ADR-0144). Path tracing has them in the environment (the overlay the
                 // MaterialController bakes from envSuns), so they leave the analytic light list
-                // (intensity 0: ptActiveLight skips them). Direct mode lights each as this
+                // (intensity 0: ptActiveLight skips them), except while its importance map lags them
+                // (a drag; MaterialController, grep SUNS WHILE THE MAP LAGS), when it lights them as
+                // Direct mode does and they leave the environment. Direct mode lights each as this
                 // directional light, its angular size in uLightRadius (pbr.ts shadow penumbra; a large
                 // one's highlight comes from the bake instead, sunShapes.ts DIRECT_BAKED_SUN_TYPE); the
                 // Suns that light the atmosphere (skySuns, with the Sky on: all of them) have the real
@@ -565,11 +567,8 @@ export class UniformManager {
                     if (shape.shape === 'Sun' && !firstSun) firstSun = sun;
                     this.envSuns.push(sun);
                     this.envSunSlots.push(i);
-                    if (pathTracing) intArr[i] = 0;
-                    else {
-                        radArr[i] = Math.tan(sunHalfAngle(shape));
-                        if (sunsBaked && sunHalfAngle(shape) > DIRECT_BAKED_SUN_MIN) typeArr[i] = DIRECT_BAKED_SUN_TYPE;
-                    }
+                    radArr[i] = Math.tan(sunHalfAngle(shape));
+                    if (sunsBaked && sunHalfAngle(shape) > DIRECT_BAKED_SUN_MIN) typeArr[i] = DIRECT_BAKED_SUN_TYPE;
                 }
             }
             // A Moon: lit by the first Sun of shape Sun (Auto) or from its own Phase, sending the share
@@ -582,8 +581,14 @@ export class UniformManager {
                 s.moonLight = m.light;
                 s.phase = m.phase;
             });
-            if (!pathTracing) {
-                const mats = materials as { sunTransmittance?: (k: number) => number } | null;
+            // The environment's suns (MaterialController, grep ENV OVERLAY): it rebakes only when
+            // this changes, and says whether path tracing's importance map lags them; while it does,
+            // path tracing lights them here and they leave the environment, both in this sync.
+            const mats = materials as { setEnvSuns?: (s: EnvSun[]) => void; sunsLagging?: () => boolean; setSunsAnalytic?: (on: boolean) => void; sunTransmittance?: (k: number) => number } | null;
+            mats?.setEnvSuns?.(this.envSuns);
+            const sunsAnalytic = pathTracing && !!mats?.sunsLagging?.();
+            mats?.setSunsAnalytic?.(sunsAnalytic);
+            if (!pathTracing || sunsAnalytic) {
                 const lit = skyOn ? skySuns(this.envSuns) : [];
                 for (let k = 0; k < this.envSuns.length; k++) {
                     const s = this.envSuns[k], i = this.envSunSlots[k];
@@ -592,14 +597,10 @@ export class UniformManager {
                     intArr[i] = peak * (mats?.sunTransmittance?.(k) ?? 1) * s.phase;
                     if (peak > 0) (colArr[i] as THREE.Color).setRGB(e[0] / peak, e[1] / peak, e[2] / peak);
                 }
-            }
+            } else for (const i of this.envSunSlots) intArr[i] = 0;
             // Slots past the list would keep their last values, and the path tracer picks
             // lights by intensity: a deleted light went on lighting PT renders (2026-12-17).
             for (let i = count; i < MAX_LIGHTS; i++) intArr[i] = 0;
-
-            // The environment's suns (MaterialController, grep ENV OVERLAY): it rebakes only when
-            // this changes.
-            (materials as { setEnvSuns?: (s: EnvSun[]) => void } | null)?.setEnvSuns?.(this.envSuns);
         }
 
         // --- 3-STAGE ROTATION MATRIX UPDATE (Branchless via mix) ---

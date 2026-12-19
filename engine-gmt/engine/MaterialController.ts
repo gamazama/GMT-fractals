@@ -66,6 +66,9 @@ interface BakedEnv {
     horizon: number;
     clouds: CloudParams;
     envStrength: number;
+    /** Each Sun light's key (setEnvSuns) as the bake drew them: the importance map built from the
+     *  bake holds those Suns (sunsLagging). */
+    sunKeys: string[];
 }
 
 export class MaterialController {
@@ -456,12 +459,19 @@ export class MaterialController {
     /** The image resampled to GROUND_SIZE RGB (raw), for the Sky's ground albedo: read once per image. */
     private envGround: { tex: THREE.Texture; rgb: Float32Array } | null = null;
     private overlayCDF: EnvCDFTextures | null = null;
+    /** The Sun lights (their keys) the live importance map was built from (null: none), and those of
+     *  the composite in flight and of the worker's job. */
+    private cdfSunKeys: Set<string> | null = null;
+    private compositeSunKeys: string[] = [];
+    private cdfJobSunKeys: string[] = [];
     private overlayOn = false;
     private envKey = '';
     private envDirty = true;
     /** The visible Sun lights, environment frame, light order (setEnvSuns). */
     private envSuns: EnvSun[] = [];
     private envSunsKey = '';
+    /** Each visible Sun light's own key, in envSuns order (sunsLagging). */
+    private envSunKeys: string[] = [];
     private passes: EnvironmentPasses | null = null;
     private renderer: THREE.WebGLRenderer | null = null;
     /** What the last bake drew: its readbacks belong to it. */
@@ -510,10 +520,11 @@ export class MaterialController {
      * acted on only when they change.
      */
     public setEnvSuns(suns: EnvSun[]) {
-        let key = '';
-        for (const s of suns) key += `${s.shape} ${s.size} ${s.aspect} ${s.roll} ${s.softness} ${s.dir} ${s.up} ${s.rgb} ${s.phase} ${s.moonLight};`;
+        const keys = suns.map((s) => `${s.shape} ${s.size} ${s.aspect} ${s.roll} ${s.softness} ${s.dir} ${s.up} ${s.rgb} ${s.phase} ${s.moonLight};`);
+        const key = keys.join('');
         if (key === this.envSunsKey) return;
         this.envSunsKey = key;
+        this.envSunKeys = keys;
         this.envSuns = suns.map((s) => ({ ...s, dir: [...s.dir], up: [...s.up], rgb: [...s.rgb], moonLight: s.moonLight ? [...s.moonLight] : null }));
         this.scheduleEnv();
     }
@@ -804,7 +815,7 @@ export class MaterialController {
         // half floats, scaled back by the shader.
         this.sunPeak = sunsPeak(bakes);
         if (sunsInBake || directSuns) this.setUniform('uEnvSunsScale', this.sunPeak > 30000 ? this.sunPeak / 30000 : 1);
-        this.baked = { gen, pt, skyOn, groundLit, suns: suns.slice(), physical, lit, turbidity, horizon, clouds, envStrength };
+        this.baked = { gen, pt, skyOn, groundLit, suns: suns.slice(), physical, lit, turbidity, horizon, clouds, envStrength, sunKeys: this.envSunKeys };
         const stats = passes.bake(renderer, { sky: skyOn, suns: suns.length > 0, overlay, sunsInBake: sunsInBake || directSuns,
             sunsMin: pt ? -1 : DIRECT_BAKED_SUN_MIN, sunsOct: directSuns, gen, sync });
         if (overlay) {
@@ -813,10 +824,10 @@ export class MaterialController {
             this.assignTexture('uEnvSunsOct', directSuns ? passes.sunsOctTexture : null);
             this.directSunsLive = directSuns;
             this.setUniform('uEnvOverlayMaxMip', Math.log2(ENV_W));
-            this.setUniform('uEnvSunsOn', sunsInBake || directSuns ? 1 : 0);
             // Direct reads the Sky layer only with the Sky on (its rough end would blend to the average).
             this.setUniform('uEnvOverlayOn', pt || skyOn ? 1 : 0);
             this.overlayOn = true;
+            this.syncSunsOn();
             if (!pt) this.dropOverlayCDF();
             if (stats) this.applyStats(stats, this.baked);
             else this.pollSoon();
@@ -828,6 +839,41 @@ export class MaterialController {
         }
         this.onEnvChanged?.();
         return true;
+    }
+
+    /**
+     * SUNS WHILE THE MAP LAGS: in path tracing a Sun light is in the environment, lit through its
+     * importance map, which is built in the background ~150 ms after a change (CDF WORKER); while a
+     * Sun moves every rebuild is superseded, so the map aims where it was and the Sun lit almost
+     * nothing until the drag stopped (2026-12-19). True while a visible Sun is one the live map was
+     * not built from: UniformManager then lights the Suns as Direct does, as directional lights, and
+     * takes them out of the environment (setSunsAnalytic) until the map catches up. The owner's call
+     * over a cone in the path tracer's sky sampling, which made the PT Lab's bonetower render ~35%
+     * slower even when off (ADR-0147 update).
+     */
+    public sunsLagging(): boolean {
+        const have = this.cdfSunKeys;
+        return this.envSuns.length > 0 && (!have || this.envSunKeys.some((k) => !have.has(k)));
+    }
+
+    /** Path tracing lights the Sun lights as directional lights, not through the environment
+     *  (sunsLagging). Set by UniformManager in the same sync as their intensities, so the shader
+     *  never sees a Sun both ways, whenever the importance map lands. */
+    public setSunsAnalytic(on: boolean) {
+        if (on === this.sunsAnalytic) return;
+        this.sunsAnalytic = on;
+        this.syncSunsOn();
+    }
+    private sunsAnalytic = false;
+
+    /** uEnvSunsOn: the Sun lights are in the environment the shaders read. In path tracing, the bake's
+     *  unless they are lit as directional lights (setSunsAnalytic); in Direct, the large Suns'
+     *  octahedral map (DIRECT_BAKED_SUN). */
+    private syncSunsOn() {
+        if (!this.overlayOn) return;   // setOverlayOff zeroes it
+        const b = this.baked;
+        const on = !!b && (b.pt ? b.suns.length > 0 && !this.sunsAnalytic : this.directSunsLive);
+        this.setUniform('uEnvSunsOn', on ? 1 : 0);
     }
 
     /** DIRECT_BAKED_SUN: the large Sun lights' octahedral map is live (Direct), so UniformManager marks
@@ -850,6 +896,7 @@ export class MaterialController {
         this.applyCDF(this.envImageCDF);
         this.disposeCDF(this.overlayCDF);
         this.overlayCDF = null;
+        this.cdfSunKeys = null;
     }
 
     /**
@@ -897,7 +944,7 @@ export class MaterialController {
         if (passes.compositeRead.pending) {
             const data = passes.compositeRead.collect(r);
             if (!data) again = true;
-            else if (this.overlayOn && this.currentMode === 'PathTracing') this.buildCDF(data);
+            else if (this.overlayOn && this.currentMode === 'PathTracing') this.buildCDF(data, this.compositeSunKeys);
         }
         if (again) this.pollSoon();
     }
@@ -910,30 +957,34 @@ export class MaterialController {
         if (!sync && (this.cdfBusy || passes.compositeRead.pending)) return;
         this.compositeWanted = false;
         const gl = this.mainUniforms['uGroundLight']?.value as THREE.Vector3;
+        this.compositeSunKeys = baked.sunKeys;
         const data = passes.composite(renderer, gl, baked.envStrength, baked.suns.length > 0, baked.gen, sync);
-        if (data) this.applyCDFData(buildEnvCDFData({ data, width: ENV_W, height: ENV_H, channels: 4, isByteData: false }));
+        if (data) this.applyCDFData(buildEnvCDFData({ data, width: ENV_W, height: ENV_H, channels: 4, isByteData: false }), baked.sunKeys);
         else this.pollSoon();
     }
 
     // CDF WORKER: the importance map's tables are built in a helper worker (features/reflections/
     // envCdfWorker.ts), so the render thread never stalls on them; the previous map keeps sampling
-    // until they land (unbiased: the pdf the path tracer evaluates is always the map it samples).
-    private buildCDF(data: Float32Array) {
+    // until they land (unbiased: the pdf the path tracer evaluates is always the map it samples). A
+    // Sun light it was not built from is lit as a directional light meanwhile (sunsLagging).
+    private buildCDF(data: Float32Array, sunKeys: string[]) {
         if (!this.cdfWorker) {
             this.cdfWorker = new Worker(new URL('../features/reflections/envCdfWorker.ts', import.meta.url), { type: 'module' });
             this.cdfWorker.onmessage = (e: MessageEvent<{ id: number; cdf: EnvCDFData }>) => {
                 if (e.data.id !== this.cdfGen) return;
                 this.cdfBusy = false;
-                if (this.overlayOn && this.currentMode === 'PathTracing') this.applyCDFData(e.data.cdf);
+                if (this.overlayOn && this.currentMode === 'PathTracing') this.applyCDFData(e.data.cdf, this.cdfJobSunKeys);
             };
         }
         this.cdfBusy = true;
+        this.cdfJobSunKeys = sunKeys;
         this.cdfWorker.postMessage({ id: ++this.cdfGen, data, width: ENV_W, height: ENV_H }, [data.buffer]);
     }
 
-    private applyCDFData(d: EnvCDFData) {
+    private applyCDFData(d: EnvCDFData, sunKeys: string[]) {
         const old = this.overlayCDF;
         this.overlayCDF = cdfTexturesOf(d);
+        this.cdfSunKeys = new Set(sunKeys);
         this.applyCDF(this.overlayCDF);
         this.disposeCDF(old);
         this.onEnvChanged?.();
