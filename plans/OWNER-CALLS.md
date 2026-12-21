@@ -24,14 +24,19 @@ How this file is kept:
    path-traced look), or retune the 14 presets (AmazingBox, AmazingSurf, Borromean, BoxBulb, Claude,
    Dodecahedron, Icosahedron, Octahedron, Phoenix, the three PseudoKleinians, RhombicDodecahedron,
    Tetrabrot). Recommendation: accept, and retune only the ones you dislike by eye. (2026-12-19)
+3. **Glow lighting its surroundings in path tracing costs +0.22 s of compile on every PT program
+   with glow compiled (the default), and changes the look of saved scenes.** kleinsideoutside gets
+   18% brighter, its dark interior lifted and flatter (`debug/scratch/fogcheck/klein/klein-glow-ab.png`).
+   It sits alone in commit 65e25e23. Options: an opt-in switch, compiled only when on (no cost and
+   no change by default); keep it as is; or take it out. Recommendation: the switch. (2026-12-21)
 ## Gradient Explorer
 
-3. **The tray covers the set rail.** Faces hanging below the rail were rejected ("that isnt the
+4. **The tray covers the set rail.** Faces hanging below the rail were rejected ("that isnt the
    solution"); you were still thinking. (2026-09-26)
 
 ## mandelbulb_deepzoom (the standalone repo)
 
-4. **You said yes to all four** (2026-10-16): merge `kernel-perf` into its `main` and push; hit
+5. **You said yes to all four** (2026-10-16): merge `kernel-perf` into its `main` and push; hit
    landing on (then mirrored in `pertMarchJS`); BLA tolerance 1e-3; soften the "First ever!" GitHub
    description. Held, because your standing rule is that this page is FROZEN as the deep-zoom shell's
    reference: never edit it or its suites. Hit landing and the BLA change are edits. Does the yes
@@ -39,5 +44,5 @@ How this file is kept:
 
 ## Export and interop
 
-5. **FBX camera rig: the After Effects Euler-order check** is still owed (C4D validated it). Needs you in AE.
-6. **MB3D importer: DsyneGrafix DE** stays deferred (its IdesFormula slot has no analytic derivative). Your call.
+6. **FBX camera rig: the After Effects Euler-order check** is still owed (C4D validated it). Needs you in AE.
+7. **MB3D importer: DsyneGrafix DE** stays deferred (its IdesFormula slot has no analytic derivative). Your call.
