@@ -203,7 +203,6 @@ export const MandelMap: FractalDefinition = {
       "ptStochasticShadows": false,
       "shadows": true,
       "shadowIntensity": 1,
-      "shadowSoftness": 33.96487304923489,
       "shadowSteps": 304,
       "shadowBias": 0,
       "lights": [
@@ -225,7 +224,8 @@ export const MandelMap: FractalDefinition = {
           "falloffType": "Quadratic",
           "fixed": false,
           "visible": true,
-          "castShadow": true
+          "castShadow": true,
+          "size": 6.74,
         },
         {
           "type": "Point",
@@ -245,7 +245,9 @@ export const MandelMap: FractalDefinition = {
           "falloffType": "Quadratic",
           "fixed": false,
           "visible": false,
-          "castShadow": true
+          "castShadow": true,
+          "radius": 0.1405,
+          "hideSphere": true,
         },
         {
           "type": "Point",
@@ -265,7 +267,9 @@ export const MandelMap: FractalDefinition = {
           "falloffType": "Quadratic",
           "fixed": true,
           "visible": false,
-          "castShadow": true
+          "castShadow": true,
+          "radius": 0.502,
+          "hideSphere": true,
         }
       ]
     },

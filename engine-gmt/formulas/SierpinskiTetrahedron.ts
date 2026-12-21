@@ -112,7 +112,7 @@ export const SierpinskiTetrahedron: FractalDefinition = {
                 juliaMode: false, juliaX: 0, juliaY: 0, juliaZ: 0,
                 hybridMode: false, hybridIter: 2, hybridScale: 2, hybridMinR: 0.5, hybridFixedR: 1, hybridFoldLimit: 1
             },
-            lighting: { specularModel: 1, shadows: true, shadowSoftness: 16, shadowIntensity: 1, shadowBias: 0.002 },
+            lighting: { specularModel: 1, shadows: true, shadowIntensity: 1, shadowBias: 0.002 },
             quality: { detail: 1, fudgeFactor: 1, pixelThreshold: 0.5, maxSteps: 300, estimator: 1.0 }, // Linear (Unit 1.0) = (r-1)/dr — correct for IFS with scale 2, offset 1
             optics: { dofStrength: 0, dofFocus: 0.38 }
         },
@@ -122,7 +122,7 @@ export const SierpinskiTetrahedron: FractalDefinition = {
         sceneOffset: { x: 0, y: 0, z: 0, xL: 0.6573301623370098, yL: -0.6573301623370098, zL: -0.6573301623370111 },
         cameraMode: "Orbit",
         lights: [
-            { type: 'Point', position: { x: 0.435, y: 1.031, z: 2.022 }, rotation: { x: 0, y: 0, z: 0 }, color: "#ffffff", intensity: 1.4, falloff: 1, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true },
+            { type: 'Point', position: { x: 0.435, y: 1.031, z: 2.022 }, rotation: { x: 0, y: 0, z: 0 }, color: "#ffffff", intensity: 1.4, falloff: 1, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true, radius: 0.2984, hideSphere: true },
             { type: 'Point', position: { x: 0.05, y: 0.075, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 }, color: "#FFD6AA", useTemperature: true, temperature: 3500, intensity: 0.5, falloff: 0.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: false },
             { type: 'Point', position: { x: 0.25, y: 0.075, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 }, color: "#E0EEFF", useTemperature: true, temperature: 7500, intensity: 0.5, falloff: 0.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: false }
         ]

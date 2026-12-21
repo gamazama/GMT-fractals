@@ -95,7 +95,7 @@ export const BoxBulb: FractalDefinition = {
                 rim: 0, rimExponent: 4, emission: 0.01, emissionColor: "#ffffff", emissionMode: 0
             },
             geometry: { juliaMode: false, juliaX: 0.19, juliaY: -0.93, juliaZ: -0.41, hybridMode: false, hybridIter: 2, hybridScale: 2, hybridMinR: 0.5, hybridFixedR: 1, hybridFoldLimit: 1 },
-            lighting: { specularModel: 0, shadows: true, shadowSoftness: 8, shadowIntensity: 0.98, shadowBias: 0.002 },
+            lighting: { specularModel: 0, shadows: true, shadowIntensity: 0.98, shadowBias: 0.002 },
             quality: { detail: 2.4, fudgeFactor: 0.65, pixelThreshold: 0.9, maxSteps: 300, aaMode: "Auto", aaLevel: 1, estimator: 4.0 }, // Estimator 4 = Linear (2.0)
             optics: { dofStrength: 0, dofFocus: 1.368 }
         },
@@ -105,7 +105,7 @@ export const BoxBulb: FractalDefinition = {
         sceneOffset: { x: 0, y: 0, z: 0, xL: 0.06415813902081223, yL: 0.10257047639815663, zL: 0.48918654020794206 },
         cameraMode: "Orbit",
         lights: [
-            { type: 'Point', position: { x: 0.3559846285676508, y: 0.08248395080524681, z: 2.1100465907611543 }, rotation: { x: 0, y: 0, z: 0 }, color: "#99A4FF", intensity: 5, falloff: 0, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true },
+            { type: 'Point', position: { x: 0.3559846285676508, y: 0.08248395080524681, z: 2.1100465907611543 }, rotation: { x: 0, y: 0, z: 0 }, color: "#99A4FF", intensity: 5, falloff: 0, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true, radius: 0.7985, hideSphere: true },
             { type: 'Point', position: { x: 0.05, y: 0.075, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 }, color: "#FFD6AA", useTemperature: true, temperature: 3500, intensity: 0.5, falloff: 0.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: false },
             { type: 'Point', position: { x: 0.25, y: 0.075, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 }, color: "#E0EEFF", useTemperature: true, temperature: 7500, intensity: 0.5, falloff: 0.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: false }
         ]

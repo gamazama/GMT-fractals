@@ -193,7 +193,6 @@ export const MengerAdvanced: FractalDefinition = {
             lighting: {
                 specularModel: 1,
                 shadows: true,
-                shadowSoftness: 16,
                 shadowIntensity: 0.68,
                 shadowBias: 0.001,
                 ptBounces: 3,
@@ -209,7 +208,9 @@ export const MengerAdvanced: FractalDefinition = {
                         falloffType: "Quadratic",
                         fixed: false,
                         visible: true,
-                        castShadow: true
+                        castShadow: true,
+                        radius: 0.2616,
+                        hideSphere: true,
                     }
                 ]
             },

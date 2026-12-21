@@ -167,6 +167,7 @@ export const Julia3DZorich: FractalDefinition = {
                 fixed: false,
                 visible: true,
                 castShadow: true,
+                size: 14.25,
             },
         ],
     },

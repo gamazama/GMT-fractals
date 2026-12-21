@@ -604,10 +604,15 @@ console.log('\n[14] v14 — the Hardness becomes each light\'s Size, keeping the
   assert(near(legacy.lights[0].radius, 0.25) && !('softness' in legacy.shadows), 'an old-format scene converts at Hardness 16, its own `shadows.softness` deleted');
   const newSave = run(scene({ shadows: true }, [lights[0]]));
   assert(!(newSave.features.lighting.lights[0].radius > 0), 'a scene saved since (no key) keeps its Size-0 lights crisp');
-  // The schema and share links.
+  // The schema, share links and the repo's presets.
   assert(!('shadowSoftness' in featureRegistry.get('lighting')!.params), 'the Hardness param is gone');
   const ld = (featureRegistry.getDictionary() as any).features.children.lighting.children;
   assert(ld.shadowSoftness === 'ss', 'old share links still decode the Hardness (retiredParams)');
+  const withKey = registry.getAll().filter((d: any) => d.defaultPreset?.features?.lighting && 'shadowSoftness' in d.defaultPreset.features.lighting);
+  assert(withKey.length === 0, `no formula preset names the Hardness (${withKey.map((d: any) => d.id).join(', ')})`);
+  const boot = registry.get('Mandelbulb')!.defaultPreset as any;
+  assert(boot.lights[0].radius > 0.1 && boot.lights[0].hideSphere === true && boot.lights[1].radius > 0.1 && !(boot.lights[2].radius > 0),
+    'the boot scene\'s two shadow-casting lights have the Size Hardness 16 gave them, balls hidden');
 }
 
 console.log(`\n${failures === 0 ? '✓ all assertions passed' : `✗ ${failures} assertion(s) failed`}`);

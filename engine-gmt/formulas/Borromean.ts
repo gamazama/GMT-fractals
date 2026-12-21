@@ -132,7 +132,6 @@ export const Borromean: FractalDefinition = {
       "ptStochasticShadows": false,
       "shadows": true,
       "shadowIntensity": 0.82,
-      "shadowSoftness": 8,
       "shadowSteps": 128,
       "shadowBias": 0.002,
       "lights": [
@@ -154,7 +153,8 @@ export const Borromean: FractalDefinition = {
           "falloffType": "Quadratic",
           "fixed": false,
           "visible": true,
-          "castShadow": true
+          "castShadow": true,
+          "size": 28.07,
         },
         {
           "type": "Point",
@@ -174,7 +174,9 @@ export const Borromean: FractalDefinition = {
           "falloffType": "Quadratic",
           "fixed": false,
           "visible": false,
-          "castShadow": true
+          "castShadow": true,
+          "radius": 0.5718,
+          "hideSphere": true,
         },
         {
           "type": "Point",
@@ -194,7 +196,9 @@ export const Borromean: FractalDefinition = {
           "falloffType": "Quadratic",
           "fixed": true,
           "visible": false,
-          "castShadow": true
+          "castShadow": true,
+          "radius": 1.612,
+          "hideSphere": true,
         }
       ]
     },

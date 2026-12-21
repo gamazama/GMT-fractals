@@ -270,7 +270,6 @@ export const JuliaMorph: FractalDefinition = {
             lighting: {
                 specularModel: 1,
                 shadows: true,
-                shadowSoftness: 41.7859226170808,
                 shadowIntensity: 0.92,
                 shadowBias: 0.002,
                 ptBounces: 3,
@@ -309,7 +308,9 @@ export const JuliaMorph: FractalDefinition = {
                 color: "#ffffff",
                 intensity: 11.7,
                 falloff: 0,
-                falloffType: "Quadratic", fixed: false, visible: true, castShadow: true
+                falloffType: "Quadratic", fixed: false, visible: true, castShadow: true,
+                radius: 0.138,
+                hideSphere: true,
             },
             {
                 type: 'Point',
@@ -318,7 +319,9 @@ export const JuliaMorph: FractalDefinition = {
                 color: "#ff8800",
                 intensity: 0.665,
                 falloff: 0,
-                falloffType: "Quadratic", fixed: false, visible: true, castShadow: true
+                falloffType: "Quadratic", fixed: false, visible: true, castShadow: true,
+                radius: 0.08671,
+                hideSphere: true,
             },
             {
                 type: 'Point',
@@ -327,7 +330,9 @@ export const JuliaMorph: FractalDefinition = {
                 color: "#E0EEFF", useTemperature: true, temperature: 7500,
                 intensity: 0.333,
                 falloff: 0,
-                falloffType: "Quadratic", fixed: false, visible: false, castShadow: true
+                falloffType: "Quadratic", fixed: false, visible: false, castShadow: true,
+                radius: 0.2334,
+                hideSphere: true,
             }
         ]
     }

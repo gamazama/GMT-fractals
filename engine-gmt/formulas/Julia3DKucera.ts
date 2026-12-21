@@ -156,6 +156,7 @@ export const Julia3DKucera: FractalDefinition = {
                 fixed: false,
                 visible: true,
                 castShadow: true,
+                size: 14.25,
             },
         ],
     },

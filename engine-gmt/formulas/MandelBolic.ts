@@ -152,7 +152,6 @@ export const MandelBolic: FractalDefinition = {
                 ptStochasticShadows: false,
                 shadows: false,
                 shadowIntensity: 1,
-                shadowSoftness: 381.09214359264973,
                 shadowSteps: 352,
                 shadowBias: 0.0010409787880182823,
                 lights: [

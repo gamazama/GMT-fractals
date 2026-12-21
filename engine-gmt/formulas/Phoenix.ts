@@ -333,7 +333,6 @@ export const Phoenix: FractalDefinition = {
                 shadows: true,
                 areaLights: false,
                 shadowIntensity: 1,
-                shadowSoftness: 2000,
                 shadowSteps: 128,
                 shadowBias: 0.002
             },
@@ -369,8 +368,8 @@ export const Phoenix: FractalDefinition = {
         targetDistance: 0.443495,
         cameraMode: 'Orbit',
         lights: [
-            { type: 'Point', position: { x: 0.62723, y: 0.240437, z: 2.202913 }, rotation: { x: 0, y: 0, z: 0 }, color: '#ffffff', intensity: 40.5769, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true, id: 'l7', range: 7.015838 },
-            { type: 'Point', position: { x: -0.473801, y: -1.102272, z: 0.725389 }, rotation: { x: 0, y: 0, z: 0 }, color: '#FF6C00', useTemperature: true, temperature: 1500, intensity: 22.7529, falloff: 0.5, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true, id: 'l8' },
+            { type: 'Point', position: { x: 0.62723, y: 0.240437, z: 2.202913 }, rotation: { x: 0, y: 0, z: 0 }, color: '#ffffff', intensity: 40.5769, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true, id: 'l7', range: 7.015838, radius: 0.001865, hideSphere: true },
+            { type: 'Point', position: { x: -0.473801, y: -1.102272, z: 0.725389 }, rotation: { x: 0, y: 0, z: 0 }, color: '#FF6C00', useTemperature: true, temperature: 1500, intensity: 22.7529, falloff: 0.5, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true, id: 'l8', radius: 0.001221, hideSphere: true },
             { type: 'Point', position: { x: 0.25, y: 0.075, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 }, color: '#E0EEFF', useTemperature: true, temperature: 7500, intensity: 0.5, falloff: 0.5, falloffType: 'Quadratic', fixed: false, visible: false, castShadow: false, id: 'l9' }
         ]
     }

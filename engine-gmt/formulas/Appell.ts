@@ -139,7 +139,6 @@ export const Appell: FractalDefinition = {
       "ptStochasticShadows": false,
       "shadows": true,
       "shadowIntensity": 1,
-      "shadowSoftness": 16,
       "shadowSteps": 128,
       "shadowBias": 0.002,
       "lights": [
@@ -161,7 +160,9 @@ export const Appell: FractalDefinition = {
           "falloffType": "Quadratic",
           "fixed": false,
           "visible": false,
-          "castShadow": true
+          "castShadow": true,
+          "radius": 0.412,
+          "hideSphere": true,
         },
         {
           "type": "Point",
@@ -181,7 +182,9 @@ export const Appell: FractalDefinition = {
           "falloffType": "Quadratic",
           "fixed": false,
           "visible": false,
-          "castShadow": true
+          "castShadow": true,
+          "radius": 0.2812,
+          "hideSphere": true,
         },
         {
           "type": "Point",
@@ -201,7 +204,9 @@ export const Appell: FractalDefinition = {
           "falloffType": "Quadratic",
           "fixed": true,
           "visible": false,
-          "castShadow": true
+          "castShadow": true,
+          "radius": 0.7334,
+          "hideSphere": true,
         }
       ]
     },

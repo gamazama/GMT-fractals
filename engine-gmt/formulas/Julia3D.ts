@@ -220,6 +220,7 @@ void kk_invert(inout vec3 z, inout float dr, vec3 cen, float R2) {
                 fixed: false,
                 visible: true,
                 castShadow: true,
+                size: 14.25,
             },
         ],
     },

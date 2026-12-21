@@ -71,7 +71,7 @@ export const Kleinian: FractalDefinition = {
                 glowIntensity: 0.035, glowSharpness: 52, glowColor: "#ffffff", glowMode: false,
                 aoIntensity: 0.29, aoSpread: 0.1, aoMode: false
             },
-            lighting: { specularModel: 1, shadows: true, shadowSoftness: 82.64, shadowIntensity: 1, shadowBias: 0.0014 },
+            lighting: { specularModel: 1, shadows: true, shadowIntensity: 1, shadowBias: 0.0014 },
             quality: { detail: 1, fudgeFactor: 0.8, pixelThreshold: 0.9, maxSteps: 300, aaMode: "Auto", aaLevel: 1, distanceMetric: 1.0, estimator: 4.0 }, // Estimator 4 = Linear (2.0)
             geometry: { juliaMode: false, juliaX: 0.5, juliaY: 0.5, juliaZ: 0.5, hybridMode: false, hybridIter: 2, hybridScale: 2, hybridMinR: 0.5, hybridFixedR: 1, hybridFoldLimit: 1, hybridSkip: 1 },
             optics: { dofStrength: 0.0001, dofFocus: 0.577 }
@@ -83,9 +83,9 @@ export const Kleinian: FractalDefinition = {
         targetDistance: 0.965,
         cameraMode: "Fly",
         lights: [
-            { type: 'Point', position: { x: 0.06202062498807429, y: 0.022274010144572264, z: 3.439439471330585 }, rotation: { x: 0, y: 0, z: 0 }, color: "#8FA9FF", intensity: 0.4, falloff: 0.6760000000000002, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true },
-            { type: 'Point', position: { x: 0.00041247989335695644, y: -0.00142172416335363, z: 3.0187219870917428 }, rotation: { x: 0, y: 0, z: 0 }, color: "#FFB333", intensity: 5, falloff: 142.88399999999996, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true },
-            { type: 'Point', position: { x: -0.12319987256138526, y: -0.0954216385692699, z: 2.9890303407494763 }, rotation: { x: 0, y: 0, z: 0 }, color: "#E8F0FF", useTemperature: true, temperature: 7000, intensity: 0.5, falloff: 0.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: true }
+            { type: 'Point', position: { x: 0.06202062498807429, y: 0.022274010144572264, z: 3.439439471330585 }, rotation: { x: 0, y: 0, z: 0 }, color: "#8FA9FF", intensity: 0.4, falloff: 0.6760000000000002, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true, radius: 0.02195, hideSphere: true },
+            { type: 'Point', position: { x: 0.00041247989335695644, y: -0.00142172416335363, z: 3.0187219870917428 }, rotation: { x: 0, y: 0, z: 0 }, color: "#FFB333", intensity: 5, falloff: 142.88399999999996, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true, radius: 0.01171, hideSphere: true },
+            { type: 'Point', position: { x: -0.12319987256138526, y: -0.0954216385692699, z: 2.9890303407494763 }, rotation: { x: 0, y: 0, z: 0 }, color: "#E8F0FF", useTemperature: true, temperature: 7000, intensity: 0.5, falloff: 0.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: true, radius: 0.01162, hideSphere: true }
         ]
     }
 };

@@ -218,6 +218,7 @@ export const Julia3DLattes: FractalDefinition = {
                 fixed: false,
                 visible: true,
                 castShadow: true,
+                size: 14.25,
             },
         ],
     },

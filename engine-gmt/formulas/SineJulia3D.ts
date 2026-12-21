@@ -179,6 +179,7 @@ export const SineJulia3D: FractalDefinition = {
                 fixed: false,
                 visible: true,
                 castShadow: true,
+                size: 14.25,
             },
         ],
     },

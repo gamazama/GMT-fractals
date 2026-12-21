@@ -120,7 +120,6 @@ export const AmazingBox: FractalDefinition = {
             lighting: {
                 specularModel: 1,
                 shadows: true,
-                shadowSoftness: 2000.0,
                 shadowIntensity: 1,
                 shadowBias: 0.0029
             },
@@ -164,7 +163,9 @@ export const AmazingBox: FractalDefinition = {
                 color: "#FFFFFF",
                 intensity: 79,
                 falloff: 50,
-                falloffType: "Quadratic", fixed: false, visible: true, castShadow: true
+                falloffType: "Quadratic", fixed: false, visible: true, castShadow: true,
+                radius: 0.001142,
+                hideSphere: true,
             },
             {
                 type: 'Point', position: { x: 0.05, y: 0.075, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 },

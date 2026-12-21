@@ -129,7 +129,7 @@ export const PseudoKleinian06: FractalDefinition = {
                 glowIntensity: 0.02, glowSharpness: 30, glowColor: '#88ccff', glowMode: false,
                 aoIntensity: 0.4, aoSpread: 0.1, aoMode: false,
             },
-            lighting: { specularModel: 1, shadows: true, shadowSoftness: 60, shadowIntensity: 1, shadowBias: 0.002 },
+            lighting: { specularModel: 1, shadows: true, shadowIntensity: 1, shadowBias: 0.002 },
             quality: {
                 detail: 1, fudgeFactor: 0.8, pixelThreshold: 0.9, maxSteps: 500,
                 aaMode: 'Auto', aaLevel: 1, distanceMetric: 1.0, estimator: 4.0,
@@ -146,10 +146,14 @@ export const PseudoKleinian06: FractalDefinition = {
         lights: [
             { type: 'Point', position: { x: -3.5, y: -1.2, z: 0.8 }, rotation: { x: 0, y: 0, z: 0 },
               color: '#fffacd', intensity: 10, falloff: 30, falloffType: 'Quadratic',
-              fixed: false, visible: true, castShadow: true },
+              fixed: false, visible: true, castShadow: true,
+              radius: 0.1697,
+              hideSphere: true, },
             { type: 'Point', position: { x: 2, y: 3, z: 4 }, rotation: { x: 0, y: 0, z: 0 },
               color: '#c8deff', intensity: 2, falloff: 40, falloffType: 'Quadratic',
-              fixed: false, visible: true, castShadow: true },
+              fixed: false, visible: true, castShadow: true,
+              radius: 0.2387,
+              hideSphere: true, },
         ],
     },
 };

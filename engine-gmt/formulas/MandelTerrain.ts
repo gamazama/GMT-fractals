@@ -344,7 +344,6 @@ export const MandelTerrain: FractalDefinition = {
                 "ptStochasticShadows": false,
                 "shadows": true,
                 "shadowSteps": 128,
-                "shadowSoftness": 19.5,
                 "shadowIntensity": 1,
                 "shadowBias": 0.0001,
                 "lights": [
@@ -358,7 +357,9 @@ export const MandelTerrain: FractalDefinition = {
                         "falloffType": "Quadratic",
                         "fixed": false,
                         "visible": true,
-                        "castShadow": true
+                        "castShadow": true,
+                        "radius": 0.2086,
+                        "hideSphere": true,
                     },
                     {
                         "type": "Point",

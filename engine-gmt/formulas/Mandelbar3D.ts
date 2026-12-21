@@ -83,14 +83,14 @@ export const Mandelbar3D: FractalDefinition = {
                 emission: 2.59, emissionColor: "#ffffff", emissionMode: 0
             },
             geometry: { juliaMode: false, juliaX: 0.04, juliaY: -0.12, juliaZ: -0.24 },
-            lighting: { specularModel: 1, shadows: true, shadowSoftness: 78, shadowIntensity: 1, shadowBias: 0 },
+            lighting: { specularModel: 1, shadows: true, shadowIntensity: 1, shadowBias: 0 },
             quality: { detail: 1.17, fudgeFactor: 0.7, pixelThreshold: 0.13, aaMode: "Auto", aaLevel: 1 }
         },
         cameraPos: { x: -0.9750951483888902, y: 0.4967096298390524, z: -1.878572142465631 },
         cameraRot: { x: -0.35319547668295764, y: 0.8984954585062485, z: 0.19510512782513617, w: -0.17289550425237224 },
         sceneOffset: { x: 0, y: 0, z: 0, xL: -0.003768067067355675, yL: 0.19239495665458275, zL: -0.5314800136479048 },
         lights: [
-            { type: 'Point', position: { x: -0.34, y: 0.2, z: 1.76 }, rotation: { x: 0, y: 0, z: 0 }, color: "#F0F0FF", useTemperature: true, temperature: 6500, intensity: 5, falloff: 61.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: true },
+            { type: 'Point', position: { x: -0.34, y: 0.2, z: 1.76 }, rotation: { x: 0, y: 0, z: 0 }, color: "#F0F0FF", useTemperature: true, temperature: 6500, intensity: 5, falloff: 61.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: true, radius: 0.03868, hideSphere: true },
             { type: 'Point', position: { x: 0.05, y: 0.075, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 }, color: "#FFD6AA", useTemperature: true, temperature: 3500, intensity: 0.5, falloff: 0.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: false },
             { type: 'Point', position: { x: 0.25, y: 0.075, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 }, color: "#E0EEFF", useTemperature: true, temperature: 7500, intensity: 0.5, falloff: 0.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: false }
         ]

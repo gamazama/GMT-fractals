@@ -139,7 +139,7 @@ export const Quaternion: FractalDefinition = {
                 juliaMode: true, juliaX: 0.65, juliaY: -0.2, juliaZ: -1.2,
                 hybridMode: false, hybridIter: 2, hybridScale: 2, hybridMinR: 0.5, hybridFixedR: 1, hybridFoldLimit: 1
             },
-            lighting: { specularModel: 1, shadows: true, shadowSoftness: 16, shadowIntensity: 1, shadowBias: 0.002 },
+            lighting: { specularModel: 1, shadows: true, shadowIntensity: 1, shadowBias: 0.002 },
             quality: { detail: 1, fudgeFactor: 0.8, pixelThreshold: 0.5, maxSteps: 300, aaMode: "Always", aaLevel: 1 },
             optics: { dofStrength: 0, dofFocus: 10 }
         },
@@ -149,7 +149,7 @@ export const Quaternion: FractalDefinition = {
         sceneOffset: { x: 0, y: 0, z: 0, xL: -0.5453734613707567, yL: 0.10050638429037613, zL: -0.211008843702685 },
         cameraMode: "Orbit",
         lights: [
-            { type: 'Point', position: { x: -2.0026065897203154, y: 0.7668302923678636, z: 0.21579993050482316 }, rotation: { x: 0, y: 0, z: 0 }, color: "#ffffff", intensity: 1, falloff: 1, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true },
+            { type: 'Point', position: { x: -2.0026065897203154, y: 0.7668302923678636, z: 0.21579993050482316 }, rotation: { x: 0, y: 0, z: 0 }, color: "#ffffff", intensity: 1, falloff: 1, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true, radius: 0.32, hideSphere: true },
             { type: 'Point', position: { x: 0.05, y: 0.075, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 }, color: "#FFD6AA", useTemperature: true, temperature: 3500, intensity: 0.5, falloff: 0.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: false },
             { type: 'Point', position: { x: 0.25, y: 0.075, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 }, color: "#E0EEFF", useTemperature: true, temperature: 7500, intensity: 0.5, falloff: 0.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: false }
         ]

@@ -202,11 +202,10 @@ export const Octahedron: FractalDefinition = {
                 shadows: true,
                 areaLights: false,
                 shadowIntensity: 1,
-                shadowSoftness: 200,
                 shadowSteps: 128,
                 shadowBias: 0,
                 lights: [
-                    { type: "Directional", position: { x: 0.4, y: 1.1, z: 2.5 }, rotation: { x: -0.18, y: -0.04, z: 0 }, color: "#FFE6D1", intensity: 0.835, falloff: 6.4, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true, useTemperature: true, temperature: 5100, id: "l7" },
+                    { type: "Directional", position: { x: 0.4, y: 1.1, z: 2.5 }, rotation: { x: -0.18, y: -0.04, z: 0 }, color: "#FFE6D1", intensity: 0.835, falloff: 6.4, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true, useTemperature: true, temperature: 5100, id: "l7", size: 1.146 },
                     { type: "Point", position: { x: 0.05, y: 0.075, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 }, color: "#FFD6AA", useTemperature: true, temperature: 3500, intensity: 0.835, falloff: 0.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: false, id: "l8" },
                     { type: "Point", position: { x: 0.25, y: 0.075, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 }, color: "#E0EEFF", useTemperature: true, temperature: 7500, intensity: 0.835, falloff: 0.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: false, id: "l9" },
                 ],
@@ -237,7 +236,7 @@ export const Octahedron: FractalDefinition = {
         targetDistance: 2.5878,
         cameraMode: "Orbit",
         lights: [
-            { type: "Directional", position: { x: 0.4, y: 1.1, z: 2.5 }, rotation: { x: -0.18, y: -0.04, z: 0 }, color: "#FFE6D1", intensity: 0.835, falloff: 6.4, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true, useTemperature: true, temperature: 5100 },
+            { type: "Directional", position: { x: 0.4, y: 1.1, z: 2.5 }, rotation: { x: -0.18, y: -0.04, z: 0 }, color: "#FFE6D1", intensity: 0.835, falloff: 6.4, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true, useTemperature: true, temperature: 5100, size: 1.146 },
             { type: "Point", position: { x: 0.05, y: 0.075, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 }, color: "#FFD6AA", useTemperature: true, temperature: 3500, intensity: 0.835, falloff: 0.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: false },
             { type: "Point", position: { x: 0.25, y: 0.075, z: -0.1 }, rotation: { x: 0, y: 0, z: 0 }, color: "#E0EEFF", useTemperature: true, temperature: 7500, intensity: 0.835, falloff: 0.5, falloffType: "Quadratic", fixed: false, visible: false, castShadow: false },
         ]

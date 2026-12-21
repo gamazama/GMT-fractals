@@ -180,7 +180,6 @@ export const Mandelorus: FractalDefinition = {
       "ptStochasticShadows": false,
       "shadows": true,
       "shadowIntensity": 1,
-      "shadowSoftness": 16,
       "shadowSteps": 128,
       "shadowBias": 0.002,
       "lights": [
@@ -202,7 +201,8 @@ export const Mandelorus: FractalDefinition = {
           "falloffType": "Quadratic",
           "fixed": false,
           "visible": true,
-          "castShadow": true
+          "castShadow": true,
+          "size": 14.25,
         },
         {
           "type": "Point",
@@ -222,7 +222,9 @@ export const Mandelorus: FractalDefinition = {
           "falloffType": "Quadratic",
           "fixed": false,
           "visible": false,
-          "castShadow": true
+          "castShadow": true,
+          "radius": 0.3043,
+          "hideSphere": true,
         },
         {
           "type": "Point",
@@ -242,7 +244,9 @@ export const Mandelorus: FractalDefinition = {
           "falloffType": "Quadratic",
           "fixed": true,
           "visible": false,
-          "castShadow": true
+          "castShadow": true,
+          "radius": 1.097,
+          "hideSphere": true,
         }
       ]
     },

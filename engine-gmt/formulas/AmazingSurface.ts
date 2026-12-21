@@ -231,7 +231,6 @@ export const AmazingSurface: FractalDefinition = {
             lighting: {
                 specularModel: 1,
                 shadows: true,
-                shadowSoftness: 12,
                 shadowIntensity: 1,
                 shadowBias: 0.0001,
                 ptBounces: 3,
@@ -297,6 +296,11 @@ export const AmazingSurface: FractalDefinition = {
         sceneOffset: { x: 0, y: -2, z: 2, xL: 0.04868238113505319, yL: -0.4245626359584309, zL: 0.3428044731107205 },
         targetDistance: 2.077035516500473,
         cameraMode: "Orbit",
-        lights: []
+        // The default rig, its Sizes from this preset's Hardness 12 (ADR-0154)
+        lights: [
+            { type: 'Point', position: { x: -2, y: 1, z: 2 }, rotation: { x: 0, y: 0, z: 0 }, color: '#fff4e6', intensity: 1.67, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true, useTemperature: true, temperature: 5500, radius: 0.4818, hideSphere: true },
+            { type: 'Point', position: { x: 2, y: -1, z: 1 }, rotation: { x: 0, y: 0, z: 0 }, color: '#FFD6AA', intensity: 0.56, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: false, castShadow: true, useTemperature: true, temperature: 3500, radius: 0.3376, hideSphere: true },
+            { type: 'Point', position: { x: 0, y: -5, z: 2 }, rotation: { x: 0, y: 0, z: 0 }, color: '#E0EEFF', intensity: 0.28, falloff: 0, falloffType: 'Quadratic', fixed: true, visible: false, castShadow: true, useTemperature: true, temperature: 7500, radius: 1.075, hideSphere: true },
+        ]
     }
 };

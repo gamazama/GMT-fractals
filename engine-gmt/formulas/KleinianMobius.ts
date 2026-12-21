@@ -224,7 +224,7 @@ void formula_KleinianMobius(inout vec4 z, inout float dr, inout float trap, vec4
                 glowIntensity: 0.0, glowSharpness: 3.0, glowMode: false, glowColor: '#ffffff',
                 aoIntensity: 0.3, aoSpread: 0.1, aoMode: false,
             },
-            lighting: { specularModel: 1, shadows: true, shadowSoftness: 12.0, shadowIntensity: 1, shadowBias: 0.002 },
+            lighting: { specularModel: 1, shadows: true, shadowIntensity: 1, shadowBias: 0.002 },
             quality: {
                 detail: 2, fudgeFactor: 0.53, pixelThreshold: 1.0, stepJitter: 0.15,
                 maxSteps: 454, estimator: 1, distanceMetric: 0,
@@ -264,6 +264,8 @@ void formula_KleinianMobius(inout vec4 z, inout float dr, inout float trap, vec4
                 rotation: { x: -1.4820303914992985, y: -0.07592122408558381, z: 0.06946977426910066 },
                 color: '#2DAEFF', intensity: 1.81, falloff: 0.5,
                 falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true,
+                radius: 0.2558,
+                hideSphere: true,
             },
             {
                 type: 'Point',
