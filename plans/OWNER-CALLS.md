@@ -17,20 +17,15 @@ How this file is kept:
    later; the phone posture (at most two images, refraction off); how it leaves the dev-only Shader
    Compiler panel for a user "Advanced Material" section. (2026-06-21)
 2. **Path-traced fog needs an edge before it is built.** You said yes (2026-12-17) to rebuilding
-   Volumetric Scatter as a real medium in path tracing, Direct to revisit later. Designing it showed my
-   recommendation had a hole: a real medium with no edge hides the sky and puts out the sun. At the
-   default density 0.01 the sky is at ~2% behind 400 units of fog, and Height Falloff defaults to 0
-   (fog everywhere), so every Volumetric Scatter scene would become a fog-filled sky. "Sunlight
-   unattenuated" does not save it (camera rays still lose the sky) and cannot be checked against
-   Mitsuba. Options: (a) a Fog Extent control, the fog filling a sphere of that radius around the
-   fractal: physical, checkable against Mitsuba, the sky visible past it; (b) only Height Falloff
-   fog (which thins out upward) becomes a real medium, and uniform fog keeps today's god rays.
-   Recommendation: (a), with a default extent of a few times the fractal's size so current scenes
-   stay close to how they look. Not built; adaptive sampling, which I put after it, waits too.
-   (2026-12-17) Scope grown 2026-12-18 at your word ("add glow to the fog work"): glow becomes a
-   light-emitting medium in path tracing, so it lights the surfaces around it (today it is added
-   along the camera ray and dropped on bounce rays: grep `bounceGlow` in pathtracer.ts). The edge
-   question covers it too.
+   Volumetric Scatter as a real medium in path tracing (Direct later). A medium with no edge hides the
+   sky and puts out the sun. A Fog Extent sphere around the fractal was rejected (2026-12-21: "silly for
+   fractals where we are usually in the sphere"). Options now: (a) the fog reaches a distance from the
+   camera (Fog Reach): you are always inside it, the sky shows past it, Height Falloff still shapes it;
+   (b) only Height Falloff fog becomes the medium, up taken from the Sky's frame, uniform fog stays as
+   today; (c) mist that hugs the fractal, its density from the distance to the surface, gathered in the
+   marches that already run (no edge needed). Recommendation: (a) now, (c) later as a Mist option.
+   Glow becomes a light-emitting medium in the same work (grep `bounceGlow` in pathtracer.ts), and
+   adaptive sampling waits behind it. (2026-12-17, options revised 2026-12-21)
 3. **14 built-in formulas have Reflectivity above 1, and Direct now shades them as path tracing
    does.** Direct's Cook-Torrance takes the path tracer's material split (ADR-0148 update), so
    Reflectivity no longer multiplies a metal's shine after the fact: PseudoKleinian ×0.55, the boot
