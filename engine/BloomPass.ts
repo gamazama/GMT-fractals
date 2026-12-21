@@ -15,6 +15,14 @@ import { createFullscreenPass, type FullscreenPass } from './utils/FullscreenQua
 
 const MIP_COUNT = 7;
 
+/**
+ * The brightest a pixel can be to the bloom. The picture may hold far more (a real sun is ~60000, a
+ * light ball its Power): the glow is spread over the whole frame and added, so without a ceiling one
+ * such pixel washes it out at any Bloom Intensity. 200 is what every sample was cut to until
+ * 2026-12-17 (engine-gmt's sanitizeColor), the look bloomed scenes were made with.
+ */
+const BLOOM_MAX_INPUT = 200;
+
 // ── Shared vertex shader (same as main app) ──
 const BLOOM_VERT = `
 precision highp float;
@@ -34,7 +42,7 @@ in vec2 vUv;
 layout(location = 0) out vec4 pc_fragColor;
 
 void main() {
-    vec3 col = texture(uInput, vUv).rgb;
+    vec3 col = min(texture(uInput, vUv).rgb, vec3(${BLOOM_MAX_INPUT.toFixed(1)}));
     float brightness = max(col.r, max(col.g, col.b));
 
     // Soft knee: smooth transition around threshold
