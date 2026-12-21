@@ -15,6 +15,7 @@
 
 import { useEngineStore } from '../store/engineStore';
 import { installStateLibrary } from '../engine/store/installStateLibrary';
+import { makeStateLibraryUndoable } from '../engine/store/stateLibraryUndo';
 import { lerp, easeInOutQuad } from '../engine/math/Easing';
 import { CameraIcon } from '../components/Icons';
 import type { StateSnapshot } from '../engine/store/createStateLibrarySlice';
@@ -286,6 +287,9 @@ export const installFluidToyViewLibrary = (opts: { autoSelectDefault?: boolean }
             slotLabelPrefix: 'View',
         },
     });
+
+    // Ctrl+Z brings a deleted view back.
+    makeStateLibraryUndoable({ arrayKey: 'savedViews', activeIdKey: 'activeViewId', deleteAction: 'deleteView' });
 
     // Seed defaults AFTER install so the slice exists. Idempotent —
     // only writes when the array is empty.
