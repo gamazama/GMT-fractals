@@ -202,6 +202,7 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, shadowsC
     // @see docs/adr/0150-the-coat-a-clear-layer-over-the-material.md
     const bsdfState = `
             F0 = mix(vec3(0.04) * uSpecular, albedo, uReflection);  // 0.04 = standard dielectric F0 (4% reflectance at normal incidence)
+            if (uFilm > 0.0) F0 = mix(F0, thinFilmF0(F0, NdotV), uFilm);
 
             // GGX alpha. The BRDF's masking is exact Smith G2 = G1(V)·G1(L)
             // (sampleGGXVNDFG1): the same BRDF the bounce sampler's weight assumes.

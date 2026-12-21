@@ -121,6 +121,7 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     // reflection's hit calls calculatePBRContribution again in step 5.
     vec3 ggxSpecAlbedo = g_ggxSpecAlbedo, ggxMsComp = g_ggxMsComp;
     float coatAlb = g_coatAlb;
+    vec3 F0 = g_F0;   // mix(0.04 * Specular, albedo, Reflection), and its Thin Film
     vec3 coatPass = g_coatPass;
 #endif
 
@@ -137,7 +138,6 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     // carries Specular, and F is the GGX lobe's directional albedo (ggxLobeEnergy), multiple
     // scattering included, so a Specular 0 surface reflects nothing and its base loses nothing.
     // @see docs/adr/0148-direct-lights-with-the-environment-as-the-path-tracer-does.md
-    vec3 F0 = mix(vec3(0.04) * uSpecular, albedo, uReflection);
     vec3 F = ggxSpecAlbedo;
     vec3 Fspec = F;
 #else

@@ -21,6 +21,47 @@ vec3 fresnelSchlick(float cosTheta, vec3 F0) {
     return F0 + (vec3(f90) - F0) * pow(1.0 - cosTheta, 5.0);
 }
 
+// THIN FILM (materials.film): the reflectance of a film uFilmThickness nanometres thick, IOR uFilmIor,
+// on a surface that reflects F0, seen at cosT, as the F0 that gives it back through fresnelSchlick at
+// that angle: everything downstream (the lobe, its energy, what the matte base gets) follows unchanged.
+// Belcour & Barla 2017 in the form glTF's KHR_materials_iridescence uses: Schlick at both sides, the
+// eye's response as Gaussians in wavelength, one order of interference (a second changed the error below
+// by under 0.01). Rms error per channel against the exact Airy sum over the spectrum, thickness 100 to
+// 1000 nm: on a non-metal 0.004 facing the camera and 0.025 at N.V 0.3; on a metal 0.025, 0.06 at N.V
+// 0.5 and 0.15 at 0.3, where Schlick itself is off. Per surface, not per light: evaluated once, at N.V.
+// The interference term at optical path opd (nm), linear sRGB: the four Gaussians' cosines, in XYZ, times
+// the matrix, written with the constants folded.
+vec3 filmInterference(float opd) {
+    float ph = 2.0e-9 * PI * opd;
+    vec4 g = vec4(0.846590, 1.000222, 1.001122, 0.153868) * cos(vec4(1.6810e+06, 1.7953e+06, 2.2084e+06, 2.2399e+06) * ph)
+           * exp(-ph * ph * vec4(4.3278e+09, 9.3046e+09, 6.6121e+09, 4.5282e+09));
+    float x = g.x + g.w;
+    return vec3(dot(vec3(x, g.yz), vec3(3.2404542, -1.5371385, -0.4985314)), dot(vec3(x, g.yz), vec3(-0.9692660, 1.8760108, 0.0415560)),
+                dot(vec3(x, g.yz), vec3(0.0556434, -0.2040259, 1.0572252)));
+}
+vec3 thinFilmF0(vec3 F0, float cosT) {
+    float n1 = max(uFilmIor, 1.0001);
+    float cosF = sqrt(max(1.0 - (1.0 - cosT * cosT) / (n1 * n1), 0.0));   // inside the film
+    // A metal under the film reflects 60% of its colour, as steel and titanium do: over a perfect
+    // mirror (a white gradient at Metallic 1) a film has nothing to interfere with and shows no colour.
+    vec3 sF = sqrt(clamp(F0 * (1.0 - 0.4 * uReflection), 0.0, 0.9999));
+    vec3 n2 = (1.0 + sF) / (1.0 - sF);                                      // the surface's IOR, from its F0
+    float r01 = (n1 - 1.0) / (n1 + 1.0);
+    vec3  r12 = (n2 - n1) / (n2 + n1);
+    float graze = pow(1.0 - cosT, 5.0);
+    float R01 = mix(r01 * r01, 1.0, graze);                                 // the film's outer side
+    vec3  R12 = mix(r12 * r12, vec3(1.0), pow(1.0 - cosF, 5.0));            // the surface, from inside the film
+    float T = 1.0 - R01;
+    // Half a wave is lost at each side that meets a denser medium: at the outer one always, at the
+    // surface where it is denser than the film, and then the two cancel.
+    vec3 sgn = 1.0 - 2.0 * step(n1, n2);
+    vec3 R = clamp(R01 * R12, 1.0e-5, 0.9999);
+    vec3 Rs = T * T * R12 / (1.0 - R);
+    vec3 I = R01 + Rs + 2.0 * (Rs - T) * sqrt(R) * sgn * filmInterference(2.0 * n1 * uFilmThickness * cosF);
+    // fresnelSchlick undone: the F0 (its grazing value 1) that reads I at cosT.
+    return clamp((I - graze) / max(1.0 - graze, 1.0e-3), 0.0, 1.0);
+}
+
 // Exact Smith masking for GGX, G1 = 2 / (1 + sqrt(1 + a^2 tan^2)): the lobe the multiple-
 // scattering table (uGGXAlbedo, ggxAlbedoTable.ts) was measured with. The path tracer's twin
 // is vndf.ts <fn>G1.

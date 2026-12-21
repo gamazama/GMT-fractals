@@ -62,17 +62,20 @@ const CASES: Array<{ name: string; mat: Record<string, number>; gate?: boolean; 
     { name: 'coat .5 r.1 / lambert', mat: { specular: 0, reflection: 0, roughness: 0.5, coat: 0.5, coatRoughness: 0.1, coatIor: 1.5 }, gate: true },
     { name: 'coat 1 r.3 ior2 / plas', mat: { specular: 1, reflection: 0, roughness: 0.2, coat: 1, coatRoughness: 0.3, coatIor: 2.0 }, gate: true },
     { name: 'coat 1 r.5 / metal .6', mat: { specular: 1, reflection: 1, roughness: 0.6, coat: 1, coatRoughness: 0.5, coatIor: 1.5 }, gate: true },
+    // A Thin Film over a white base: what the film's colour does not reflect, the base returns.
+    { name: 'film 400 / lambert',    mat: { specular: 0, reflection: 0, roughness: 0.3, coat: 0, film: 1, filmThickness: 400, filmIor: 1.8 }, gate: true },
+    { name: 'film 700, coat / plas', mat: { specular: 1, reflection: 0, roughness: 0.2, coat: 1, coatRoughness: 0, coatIor: 1.5, film: 1, filmThickness: 700, filmIor: 2.2 }, gate: true },
     // The fog as a medium (Volume Scatter, ADR-0151), white (albedo 1) around a white lambert object:
     // everything, object and sky, must read the sky WITHOUT fog. Last: they compile Volume Scatter in.
     // Thin enough (the sky through it alone: ~0.55, ~0.7) that paths needing more than the 8 bounces
     // are rare: a cut path is light lost, which the test would read as a fault.
-    { name: 'fog g0 / lambert',      mat: { specular: 0, reflection: 0, roughness: 0.5, coat: 0 }, gate: true,
+    { name: 'fog g0 / lambert',      mat: { specular: 0, reflection: 0, roughness: 0.5, coat: 0, film: 0 }, gate: true,
       vol: { volDensity: 0.15, volReach: 4, volAnisotropy: 0, volHeightFalloff: 0 } },
-    { name: 'fog g.7 height / lamb', mat: { specular: 0, reflection: 0, roughness: 0.5, coat: 0 }, gate: true,
+    { name: 'fog g.7 height / lamb', mat: { specular: 0, reflection: 0, roughness: 0.5, coat: 0, film: 0 }, gate: true,
       vol: { volDensity: 0.25, volReach: 4, volAnisotropy: 0.7, volHeightFalloff: 0.5, volHeightOrigin: -0.3 } },
     // The proof the fog rows above had fog: a black fog only absorbs, and the camera sits at the centre
     // of its ball, so the sky reads exp(-Density · Reach) exactly (the object: not gated).
-    { name: 'fog black (absorbs)',   mat: { specular: 0, reflection: 0, roughness: 0.5, coat: 0 }, gate: true,
+    { name: 'fog black (absorbs)',   mat: { specular: 0, reflection: 0, roughness: 0.5, coat: 0, film: 0 }, gate: true,
       vol: { volDensity: 0.15, volReach: 4, volAnisotropy: 0, volHeightFalloff: 0, volScatterTint: '#000000' }, skyExpect: Math.exp(-0.15 * 4) },
 ];
 

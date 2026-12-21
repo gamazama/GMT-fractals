@@ -309,6 +309,23 @@ A clear layer over the surface, like lacquer, varnish or car paint. It reflects 
 In Direct the coat reflects your lights and the environment, and the **Fastest** quality preset leaves it out. Path tracing also shows the fractal in it.
 `
     },
+    'mat.film': {
+        id: 'mat.film',
+        category: 'Rendering',
+        title: 'Thin Film',
+        parentId: 'panel.render',
+        content: `
+Colours the reflection the way a soap bubble, oil on water or heated metal does. The colours turn as the surface turns away from you.
+
+- **Thin Film** (0 to 1, default 0): how much of the effect there is. The other two appear above 0.
+- **Thickness** (50 to 1200 nm, default 400): which colours you get. Drag it and watch them cycle. Past about 1000 they fade together.
+- **IOR** (default 1.8): how strong the colours are. 1.33 is soapy water, 1.5 is oil, 2 and up is the skin on heated metal.
+
+It colours reflections, so it needs something to reflect: a light, or the **Environment**. It is strongest with **Reflectivity** at 1, and on dark surfaces. On a white matte surface you will hardly see it.
+
+It lies under the **Coat**. The **Fastest** quality preset leaves it out.
+`
+    },
     'mat.rim': {
         id: 'mat.rim',
         category: 'Rendering',

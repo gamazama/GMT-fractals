@@ -214,9 +214,12 @@ vec3 g_ggxMsComp = vec3(1.0);
 // the surface under it (shading.ts weights the environment's light with them).
 float g_coatAlb = 0.0;
 vec3 g_coatPass = vec3(1.0);
+// The surface's F0 there, its Thin Film included (shading.ts's reflections).
+vec3 g_F0 = vec3(0.04);
 ${getLoopOpen(stochasticShadows, `
     // Exact Smith masking on the view side; the light on the matte base, summed apart.
     float ggxG1Vx = ggxSmithG1(NdotV, roughnessSq);
+    if (uFilm > 0.0) F0 = mix(F0, thinFilmF0(F0, NdotV), uFilm);
     vec3 LoBase = vec3(0.0);`, 'mix(vec3(0.04) * uSpecular, albedo, metallic)')}
         // F0 / NdotV / ggxA2 / ggxKG / ggxG1V are hoisted in the prelude.
         vec3 h = normalize(l + v);
@@ -305,6 +308,7 @@ ${getLoopOpen(stochasticShadows, `
     float coatAlb = uCoat * coatAlbV.x;
     vec3 coatPass = (1.0 - coatAlb) * mix(vec3(1.0), uCoatColor, uCoat);
     g_coatAlb = coatAlb;
+    g_F0 = F0;
     g_coatPass = coatPass;
     return (Lo * ggxMsComp + LoBase * ((vec3(1.0) - ggxSpecAlbedo) * (1.0 - metallic) * albedo * (uDiffuse / PI))) * coatPass
          + LoCoat * (uCoat * coatMs.x);

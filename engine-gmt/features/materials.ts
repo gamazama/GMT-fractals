@@ -15,6 +15,11 @@ export interface MaterialState {
     coatRoughness: number;
     coatIor: number;
     coatColor: THREE.Color;
+    /** Thin Film: interference colours on the reflection (soap, oil, anodised metal), 0 none. */
+    film: number;
+    /** Nanometres. */
+    filmThickness: number;
+    filmIor: number;
     rim: number;
     rimExponent: number;
     rimColor: THREE.Color;
@@ -200,6 +205,48 @@ export const MaterialFeature: FeatureDefinition = {
             condition: { gt: 0.0 },
             description: 'Tints the surface seen through the coat. White is clear.',
             helpId: 'mat.coat',
+        },
+
+        // --- THIN FILM ---
+        // A film a few hundred nanometres thick on the surface, under the Coat: the light its two
+        // sides reflect interferes, so the reflection takes a colour that turns with the angle and
+        // the thickness (shared.ts, grep thinFilmF0). At 0 the shading is as before it existed.
+        film: {
+            type: 'float',
+            default: 0.0,
+            label: 'Thin Film',
+            shortId: 'tf',
+            uniform: 'uFilm',
+            min: 0.0, max: 1.0, step: 0.01,
+            group: 'surface',
+            description: 'Colours the reflection as soap, oil or heated metal does. 0 is none.',
+            helpId: 'mat.film',
+        },
+        filmThickness: {
+            type: 'float',
+            default: 400.0,
+            label: 'Thickness',
+            shortId: 'tft',
+            uniform: 'uFilmThickness',
+            min: 50.0, max: 1200.0, step: 1.0,
+            group: 'surface',
+            parentId: 'film',
+            condition: { gt: 0.0 },
+            description: 'In nanometres. It sets which colours appear; past about 1000 they fade together.',
+            helpId: 'mat.film',
+        },
+        filmIor: {
+            type: 'float',
+            default: 1.8,
+            label: 'IOR',
+            shortId: 'tfi',
+            uniform: 'uFilmIor',
+            min: 1.0, max: 3.0, step: 0.01,
+            group: 'surface',
+            parentId: 'film',
+            condition: { gt: 0.0 },
+            description: 'How strong the colours are. 1.33 is soapy water, 1.5 oil, 2 and up metal oxides.',
+            helpId: 'mat.film',
         },
 
         // --- RIM ---
