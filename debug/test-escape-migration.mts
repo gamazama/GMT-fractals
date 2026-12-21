@@ -465,5 +465,39 @@ console.log('\n[11] v11 — the environment levels convert exactly, by key, in t
   assert(withOld.length === 0, `no built-in default scene names an old key (${withOld.join(', ') || 'none'})`);
 }
 
+console.log('\n[12] v12 — Surface Color Scatter becomes Color Haze, its Strength off the fog Density');
+{
+  const m12 = (volumetric: any, extra: any = {}) => applyMigrations({ formula: 'Mandelbulb', features: { lighting: { specularModel: 1 }, volumetric, ...extra } } as any) as any;
+  // The owner's mandelmap (1): Density 0.001 (no real fog), Surface Color Scatter 0.7586, Step Jitter 0.08.
+  const mm = m12({ ptVolumetric: true, volEnabled: true, volDensity: 0.001, volEmissive: 0.7585775750291835, volEmissiveFalloff: 0, volQuality: 0, volStepJitter: 0.08, volMaxLights: 1, volScatterTint: '#ffffff' });
+  const ch = mm.features.colorHaze, v = mm.features.volumetric;
+  assert(ch.hazeCompile === true && ch.hazeEnabled === true && Math.abs(ch.hazeStrength - 0.7585776) < 1e-6
+    && ch.hazeStepJitter === 0.08 && ch.hazeQuality === 0 && ch.hazeFalloff === 0 && ch.hazeTint === '#ffffff',
+    `no real fog: Color Haze on with the same Strength, Falloff, Quality, Step Jitter and Tint (${JSON.stringify(ch)})`);
+  assert(v.ptVolumetric === false && v.volEnabled === false, 'no real fog (Density 0.001): Physical Fog switches off');
+  assert(!['volEmissive', 'volEmissiveFalloff', 'volQuality', 'volStepJitter', 'volMaxLights'].some((k) => k in v), 'the old keys are gone');
+  // The owner's RhombicDodecahedron v4: real fog (Density 0.0461), Surface Color Scatter 0.00515.
+  const rd = m12({ ptVolumetric: true, volEnabled: true, volDensity: 0.04611016836084705, volEmissive: 0.005152286445817572, volStepJitter: 0.29 });
+  assert(Math.abs(rd.features.colorHaze.hazeStrength - 0.005152286445817572 * 46.11016836084705) < 1e-5 && rd.features.volumetric.ptVolumetric === true,
+    `real fog: Strength takes max(Density, 0.001) / 0.001 (${rd.features.colorHaze.hazeStrength}), and Physical Fog stays on`);
+  const noHaze = m12({ ptVolumetric: true, volEnabled: true, volDensity: 0.05, volEmissive: 0, volMaxLights: 2 });
+  assert(!noHaze.features.colorHaze && noHaze.features.volumetric.ptVolumetric === true && !('volMaxLights' in noHaze.features.volumetric),
+    'fog without haze: no Color Haze, Physical Fog as it was, Light Sources dropped');
+  const off = m12({ ptVolumetric: false, volEnabled: false, volDensity: 0.001, volEmissive: 3 });
+  assert(!off.features.colorHaze && off.features.volumetric.ptVolumetric === false, 'Volume Scatter not compiled: no Color Haze');
+  const again = applyMigrations(JSON.parse(JSON.stringify(mm)));
+  assert(JSON.stringify(again.features) === JSON.stringify(mm.features), 'a second pass changes nothing (idempotent by key)');
+  const newer = m12({ ptVolumetric: true, volEnabled: true, volDensity: 0.001, volEmissive: 3 }, { colorHaze: { hazeCompile: true, hazeEnabled: true, hazeStrength: 0.4 } });
+  assert(newer.features.colorHaze.hazeStrength === 0.4 && !('volEmissive' in newer.features.volumetric), 'a save that names Color Haze keeps it; a stray old key is dropped');
+  const tracked = applyMigrations({ formula: 'Mandelbulb', features: { lighting: { specularModel: 1 },
+      volumetric: { ptVolumetric: true, volEnabled: true, volDensity: 0.01, volEmissive: 2 } },
+    sequence: { tracks: { 'volumetric.volEmissive': { id: 'volumetric.volEmissive', keyframes: [{ frame: 0, value: 2 }, { frame: 10, value: 4 }] } } } } as any) as any;
+  const t = tracked.sequence.tracks['colorHaze.hazeStrength'];
+  assert(!!t && t.id === 'colorHaze.hazeStrength' && t.keyframes[0].value === 20 && t.keyframes[1].value === 40 && !tracked.sequence.tracks['volumetric.volEmissive'],
+    'keyframes on the old key move to Strength, times max(Density, 0.001) / 0.001');
+  const vd = (featureRegistry.getDictionary() as any).features.children.volumetric.children;
+  assert(vd.volEmissive === 'ves' && vd.volStepJitter === 'vsj' && vd.volMaxLights === 'vml', 'old share links still decode the old keys (retiredParams)');
+}
+
 console.log(`\n${failures === 0 ? '✓ all assertions passed' : `✗ ${failures} assertion(s) failed`}`);
 process.exit(failures === 0 ? 0 : 1);

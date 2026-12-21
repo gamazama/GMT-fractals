@@ -17,7 +17,7 @@ them; it is source text that becomes a program, not modules the app imports.
   and the glow/lean/histogram variants. Grep `enableRefine` for the gate.
 - `chunks/de.ts` — `DE_MASTER`. Emits `map()` and `mapDist()` from ONE formula
   body, plus the numeric finite-difference DE path behind `kernel.numericDE`.
-- `chunks/lighting/**` — shading, shadows, env, PBR, volumetric scatter.
+- `chunks/lighting/**` — shading, shadows, env, PBR, the sky.
 - `chunks/pathtracer.ts`, `chunks/post.ts`, `chunks/post_process.ts`.
 
 Decisions: **ADR-0084** (post-hit surface refinement), **ADR-0085** (numerical
@@ -30,7 +30,9 @@ tracer's soft-knee firefly clamp, grep `clampByLuminance`), ADR-0074 (area-light
 shadows fold into one shadow march, grep `shadowLogic`), ADR-0075 (one normal estimator
 in the path tracer, grep `getSurfaceMaterial`), ADR-0068 (the VNDF sampler in
 `chunks/vndf.ts`, shared by reflections and the path tracer), ADR-0151 (the path tracer's fog
-medium, grep `mediumFlight`: emitted only with Volume Scatter compiled), ADR-0077 (Edge Polish and
+medium, grep `mediumFlight`: emitted only with Physical Fog compiled), ADR-0152 (Physical Fog is
+path tracing only, Direct's god rays and `volumetric_scatter.ts` gone; its transmittance dims the
+camera march's volume bodies, grep `volumeStepWeight`), ADR-0077 (Edge Polish and
 Step Relaxation removed from the march loop), ADR-0100 (navigation renders the same
 integrand as the final image — no cheaper motion path in `ray.ts`, `trace.ts` or
 `lighting/shared.ts`).

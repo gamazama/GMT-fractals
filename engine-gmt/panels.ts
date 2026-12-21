@@ -217,18 +217,20 @@ export const GmtPanels: PanelManifest = [
             // card, revealed while the tint is above 0 — ADR-0097 update #4.)
             { type: 'feature', id: 'atmosphere', groupFilter: 'fog' },
 
-            // Soft in-feature divider: Fog and Volumetric Scatter belong to the
+            // Soft in-feature divider: Distance Fog and Physical Fog belong to the
             // same atmosphere run, so a full card end-cap between them would
             // over-separate — the fade variant just breathes.
             { type: 'separator', variant: 'fade' },
 
-            // --- Volumetric scatter (compile-toggle UI) ---
+            // --- Physical Fog (compile-toggle UI; path tracing only, ADR-0152) ---
             // Renders via <CompilableFeatureSection> reading the
             // feature's panelConfig — same shape as Burning Mode. Plain
             // `type: 'feature'` showed only the runtime sliders without
             // the compile toggle, leaving the user dependent on the
             // Engine panel to compile it on.
-            { type: 'compilable', id: 'volumetric' },
+            // Its header says so outside path tracing (labelFn; Direct compiles nothing for it).
+            { type: 'compilable', id: 'volumetric',
+              labelFn: (s) => ((s as { renderMode?: string }).renderMode === 'PathTracing' ? undefined : 'Physical Fog (path tracing only)') },
 
             // --- Water plane (only when enabled) ---
             { type: 'section', label: 'Water Plane', showIf: 'waterPlane.waterEnabled' },
@@ -324,6 +326,8 @@ export const GmtPanels: PanelManifest = [
             { type: 'feature', id: 'materials',   groupFilter: 'surface'   },
             // (Environment group moved to the Scene panel, beside Fog — ADR-0097 ties them.)
             { type: 'feature', id: 'atmosphere',  groupFilter: 'glow'      },
+            // Color Haze: the gradient's colours in the air, beside Glow (ADR-0152).
+            { type: 'compilable', id: 'colorHaze' },
             { type: 'feature', id: 'materials',   groupFilter: 'emission'  },
             { type: 'feature', id: 'ao',          groupFilter: 'shading'   },
         ],

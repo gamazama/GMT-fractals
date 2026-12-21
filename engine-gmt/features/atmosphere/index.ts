@@ -68,8 +68,8 @@ export const AtmosphereFeature: FeatureDefinition = {
     },
     groups: {
         fog: {
-            label: 'Fog',
-            description: 'Distance-based fog that fades the scene toward a colour.',
+            label: 'Distance Fog',
+            description: 'Fades the scene toward a colour with distance, in both modes. (For fog that scatters light, Physical Fog: path tracing.)',
             helpId: 'fog.settings',
         },
         glow: {
@@ -168,7 +168,7 @@ export const AtmosphereFeature: FeatureDefinition = {
         fogDensity: {
             type: 'float', default: 0.01, label: 'Fog Density', shortId: 'fd', uniform: 'uFogDensity',
             min: 0.001, max: 5.0, step: 0.05, group: 'fog', parentId: 'fogIntensity', condition: { gt: 0.0 },
-            description: 'Basic volumetric fog absorption density. For god rays and scatter, enable Volumetric Scattering in Engine.',
+            description: 'Distance Fog\'s density near surfaces. For fog that scatters light, Physical Fog (path tracing).',
             helpId: 'fog.settings',
         },
 

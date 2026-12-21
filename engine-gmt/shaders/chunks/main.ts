@@ -5,6 +5,13 @@
  *  (cameraFlight, pathtracer.ts) and hands the path tracer every ray, with whether it scatters and the
  *  backdrop (col), which it returns before its bounce loop for a miss that gets through. One call
  *  site, as before. Off, the text is as before it existed. */
+/** With Physical Fog: what is composited over the path traced picture (light spheres) sits in the
+ *  fog, so its change to col is dimmed by the fog in front of it, to the depth it left in d. No
+ *  composite, no text. @see docs/adr/0152-physical-fog-color-haze-and-distance-fog.md */
+const compositeInFog = (compositeCode: string) => compositeCode.trim().length === 0 ? `        ${compositeCode}` : `        vec3 colUnderComposite = col;
+        ${compositeCode}
+        col = colUnderComposite + (col - colUnderComposite) * mediumTransmittance(ro, rd, d);   // Physical Fog in front of it`;
+
 export const getFragmentMainGLSL = (enablePathTracing: boolean, maxLights: number, compositeCode: string = '', pathMedium: boolean = false) => {
 
     const shadingCall = enablePathTracing
@@ -18,7 +25,7 @@ export const getFragmentMainGLSL = (enablePathTracing: boolean, maxLights: numbe
         col = calculatePathTracedColor(ro, rd, camFlight >= 0.0 ? camFlight : d, result, stochasticSeed, camFlight >= 0.0, hit, col);
 
         // --- FEATURE INJECTION: POST-INTEGRATOR COMPOSITING ---
-        ${compositeCode}
+${compositeInFog(compositeCode)}
     ` : `
         if (hit) {
             ${shadingCall}

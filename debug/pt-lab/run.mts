@@ -167,7 +167,7 @@ function labPreset(s: LabScene) {
             // Fog (ADR-0151): Volume Scatter compiled and on; the Scatter Tint picked as the sRGB hex
             // whose linear value is closest to the albedo (THREE.Color's decode, as the worker reads it).
             ...(fog ? { volumetric: { ptVolumetric: true, volEnabled: true, volDensity: fog.density, volReach: fog.reach,
-                volAnisotropy: fog.g, volScatterTint: fog.tint.hex, volHeightFalloff: 0, volEmissive: 0 } } : {}),
+                volAnisotropy: fog.g, volScatterTint: fog.tint.hex, volHeightFalloff: 0 } } : {}),
         },
     };
     if (SET) for (const [k, v] of Object.entries(SET)) Object.assign((preset.features as any)[k] ??= {}, v);   // feature slices are plain objects

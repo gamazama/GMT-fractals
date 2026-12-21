@@ -23,6 +23,11 @@ export interface TraceOptions {
      *  scenes carry zero compile/runtime cost. (The MB3D-faithful marcher is no
      *  longer a gate — it IS the marcher, @see docs/adr/0092.) */
     kernel?: KernelFeatures;
+    /** A weight on what the volume bodies add at each step (accColor, accScatter, accAlpha; not
+     *  accDensity): `expr` is a GLSL float at the step (d, ro, rd in scope), `decl` whatever must
+     *  precede the function (a prototype). Physical Fog's transmittance from the camera, so the fog
+     *  dims glow and Color Haze behind it (PATH_MEDIUM_STEP_WEIGHT, ShaderBuilder). Unset: no text. */
+    volumeStepWeight?: { decl: string; expr: string };
 }
 
 export const getTraceGLSL = (options: TraceOptions = {}) => {
@@ -36,8 +41,20 @@ export const getTraceGLSL = (options: TraceOptions = {}) => {
         functionName = 'traceScene',
         kernel = {},
         footprintFromCamera = false,
+        volumeStepWeight,
     } = options;
     const enableRefine = !!kernel.refine;
+    // The step weight wraps the bodies: what they added this step, scaled (only when they added
+    // anything: the weight is not free). Both strings collapse to nothing when unset.
+    const weightOn = !!volumeStepWeight && volumeBodyCode.trim().length > 0;
+    const weightDecl = weightOn ? `${volumeStepWeight!.decl}\n` : '';
+    const weightOpen = weightOn ? `vec3 wAccColor0 = accColor, wAccScatter0 = accScatter; float wAccAlpha0 = accAlpha;\n        ` : '';
+    const weightClose = weightOn ? `\n        if (any(notEqual(accColor, wAccColor0)) || any(notEqual(accScatter, wAccScatter0)) || accAlpha != wAccAlpha0) {
+            float stepW = ${volumeStepWeight!.expr};
+            accColor = wAccColor0 + (accColor - wAccColor0) * stepW;
+            accScatter = wAccScatter0 + (accScatter - wAccScatter0) * stepW;
+            accAlpha = wAccAlpha0 + (accAlpha - wAccAlpha0) * stepW;
+        }` : '';
 
     const useLowPrecision = (precisionMode === 1) || isMobile;
 
@@ -159,7 +176,7 @@ export const getTraceGLSL = (options: TraceOptions = {}) => {
 // STAGE 2: RAYMARCHING (Flattened & Optimized)
 // ------------------------------------------------------------------
 
-bool ${functionName}(vec3 ro, vec3 rd, out float d, out vec4 result, inout vec3 glow, float stochasticSeed, inout float volumetric, out vec3 fogScatter) {
+${weightDecl}bool ${functionName}(vec3 ro, vec3 rd, out float d, out vec4 result, inout vec3 glow, float stochasticSeed, inout float volumetric, out vec3 fogScatter) {
     d = 0.0;
     result = vec4(0.0);
 
@@ -206,7 +223,7 @@ ${refineDeclare}${mb3dDeclare}
         
         // B. Volumetric Effects (Inlined Code Block)
         // Uses: d, h, p, accColor, accDensity, accAlpha
-        ${volumeBodyCode}
+        ${weightOpen}${volumeBodyCode}${weightClose}
         
         // C. Precision
         vec3 p_fractal_approx = p + worldOriginOffset;

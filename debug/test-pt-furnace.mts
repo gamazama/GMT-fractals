@@ -171,7 +171,7 @@ let skyClear = 0;   // the sky's mean with no fog (the first case's), the fog ro
 for (const cs of CASES) {
     if (cs.vol) {
         // Volume Scatter compiled in (a recompile), on, white (Scatter Tint's default).
-        await page.evaluate(`(() => { const st = window.__store.getState(); st.setVolumetric({ ptVolumetric: true, volEnabled: true, volEmissive: 0, ...${JSON.stringify(cs.vol)} }); })()`);
+        await page.evaluate(`(() => { const st = window.__store.getState(); st.setVolumetric({ ptVolumetric: true, volEnabled: true, ...${JSON.stringify(cs.vol)} }); })()`);
         await new Promise(r => setTimeout(r, 1500));
         await settle(2000);
     }

@@ -24,6 +24,7 @@ import { ReflectionsFeature } from './reflections/index';
 import { WaterPlaneFeature } from './water_plane';
 import { CameraManagerFeature } from './camera_manager/index';
 import { VolumetricFeature } from './volumetric/index';
+import { ColorHazeFeature } from './colorHaze/index';
 
 // Shared features — import the engine-core copies directly. When
 // createFeatureSlice later calls engine-core's registerFeatures(), each
@@ -75,6 +76,7 @@ export const registerFeatures = () => {
     featureRegistry.register(ReflectionsFeature);
     featureRegistry.register(AtmosphereFeature);
     featureRegistry.register(VolumetricFeature);
+    featureRegistry.register(ColorHazeFeature);
     featureRegistry.register(MaterialFeature);
     featureRegistry.register(WaterPlaneFeature);
     featureRegistry.register(ColoringFeature);

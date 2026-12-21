@@ -29,7 +29,7 @@
  */
 
 import { registerMigration, renameSlice, flagMigrationNotice } from '../engine/migrations';
-import { convertLegacyEnvLevels, presetIsPathTraced } from '../engine-gmt/features/envLevels';
+import { convertLegacyEnvLevels, presetIsPathTraced, retarget } from '../engine-gmt/features/envLevels';
 import { migrateLegacyWeavePreset } from '../engine-gmt/utils/weaveMigration';
 
 registerMigration({
@@ -497,6 +497,59 @@ registerMigration({
     id: 'app-gmt.env-strength-visible',
     apply: (p: any) => {
         if (convertLegacyEnvLevels(p)) flagMigrationNotice(p, ENV_LEVELS_NOTICE);
+        return p;
+    },
+});
+
+// v12 (2026-12-21) — Volume Scatter splits (the owner's cleanup, ADR-0152). Physical Fog (feature
+// `volumetric`, path tracing only) keeps the medium's six controls; its Surface Color Scatter is now
+// Color Haze (feature `colorHaze`), with a compile switch of its own and a Strength that no longer
+// depends on the fog's Density. Light Sources went with Direct's god rays.
+//  - A save with Volume Scatter compiled and on and Surface Color Scatter above 0.001 turns Color Haze
+//    on: Strength = Surface Color Scatter x max(Density, 0.001) / 0.001 (the old emission carried
+//    max(Density, 0.001); one unit of Strength is the old 1 at Density 0.001, so the look holds), and
+//    Falloff, Quality, Step Jitter and Tint (the Scatter Tint, which tinted it) as saved.
+//  - If that save had no real fog (Density <= 0.001), Physical Fog switches off: it paid the compile
+//    for the haze alone.
+//  - Keyframes, LFOs and modulation rules on the old keys move to the new ones (Strength's times the
+//    same factor).
+//  - Idempotent by key, as v7 and v9 are: the old keys are deleted once moved, so a replay (the
+//    version tag is not persisted) finds nothing; a save that already names Color Haze keeps it.
+//    Old share links still decode the old keys (the feature's retiredParams).
+// @see docs/adr/0152-physical-fog-color-haze-and-distance-fog.md
+const LEGACY_HAZE_KEYS: Record<string, string> = {
+    volEmissive: 'hazeStrength', volEmissiveFalloff: 'hazeFalloff', volQuality: 'hazeQuality', volStepJitter: 'hazeStepJitter',
+};
+
+registerMigration({
+    version: 12,
+    id: 'app-gmt.color-haze-from-volume-scatter',
+    apply: (p: any) => {
+        const f = p?.features;
+        const v = f?.volumetric;
+        if (!v || typeof v !== 'object') return p;
+        const retired = [...Object.keys(LEGACY_HAZE_KEYS), 'volMaxLights'];
+        if (!retired.some((k) => k in v)) return p;
+        const num = (x: unknown, fallback: number) => (typeof x === 'number' && Number.isFinite(x) ? x : fallback);
+        const emissive = num(v.volEmissive, 0);
+        const density = num(v.volDensity, 0.01);   // the param's default, for a sparse slice
+        const fold = Math.max(density, 0.001) / 0.001;
+        const hazeNamed = !!f.colorHaze && typeof f.colorHaze === 'object' && 'hazeStrength' in f.colorHaze;
+        if (!hazeNamed) {
+            if (v.ptVolumetric && v.volEnabled && emissive > 0.001) {
+                f.colorHaze = {
+                    ...(f.colorHaze ?? {}), hazeCompile: true, hazeEnabled: true,
+                    hazeStrength: Number((emissive * fold).toPrecision(7)),
+                    hazeFalloff: num(v.volEmissiveFalloff, 0), hazeQuality: num(v.volQuality, 0), hazeStepJitter: num(v.volStepJitter, 1),
+                    ...(v.volScatterTint !== undefined ? { hazeTint: v.volScatterTint } : {}),
+                };
+                if (!(density > 0.001)) { v.ptVolumetric = false; v.volEnabled = false; }
+            }
+            for (const [from, to] of Object.entries(LEGACY_HAZE_KEYS)) {
+                retarget(p, `volumetric.${from}`, `colorHaze.${to}`, from === 'volEmissive' ? fold : 1);
+            }
+        }
+        for (const k of retired) delete v[k];
         return p;
     },
 });

@@ -52,6 +52,7 @@ import { COLORING } from '../shaders/chunks/coloring';
 import { getPostGLSL } from '../shaders/chunks/post';
 import { getShadingGLSL } from '../shaders/chunks/lighting/shading';
 import { BLUE_NOISE } from '../shaders/chunks/blue_noise';
+import { PATH_MEDIUM_STEP_WEIGHT } from '../shaders/chunks/pathtracer';
 
 export type RenderVariant = 'Main' | 'Physics' | 'Histogram' | 'Mesh';
 
@@ -277,7 +278,8 @@ export class ShaderBuilder {
     /** Arms the path tracer's participating medium. Called by the volumetric feature's inject() when
      *  Volume Scatter is compiled. It is emitted only if the path tracer's generator claims it
      *  (`claimPathMedium`), and main() hands camera misses to the path tracer only then: a program
-     *  with no real path tracer (the lighting-off preview stub) keeps the old main(). Off, nothing is
+     *  with no real path tracer (the lighting-off preview stub) keeps the old main(). Claimed, the camera
+     *  ray's volume bodies and main()'s composite are dimmed by the fog too (ADR-0152). Off, nothing is
      *  emitted for it. @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md */
     enablePathMedium() {
         this.pathMedium = true;
@@ -725,6 +727,8 @@ void main() {
             isMobile: this.isLite, enableGlow: true, precisionMode: this.precisionMode,
             volumeBodyCode: this.volumeBody.join('\n'), volumeFinalizeCode: this.volumeFinalize.join('\n'),
             kernel: this.kernelFeatures(),
+            // Physical Fog (path tracing): the fog dims what the camera ray's volume bodies add (ADR-0152).
+            ...(this.pathMediumClaimed ? { volumeStepWeight: PATH_MEDIUM_STEP_WEIGHT } : {}),
         });
         // The lean PT trace deliberately takes NO kernel gates (no refine). It still
         // marches with the MB3D-faithful step — that's the unconditional marcher (ADR-0092).

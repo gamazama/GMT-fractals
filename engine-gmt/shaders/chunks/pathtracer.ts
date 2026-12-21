@@ -8,6 +8,15 @@ import { MAX_SHADOW_STEPS, hardMarchStepGLSL } from './lighting/shadows';
  * the path tracer before the medium existed (debug/test-trace-refine.mts block F proves it).
  * @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md
  */
+/** Physical Fog's step weight for the camera ray's march (getTraceGLSL volumeStepWeight): what a
+ *  volume body adds at distance d (glow, Color Haze) reaches the camera through the fog in front of
+ *  it. mediumTransmittance is defined with the medium, after the march: hence the prototype.
+ *  @see docs/adr/0152-physical-fog-color-haze-and-distance-fog.md */
+export const PATH_MEDIUM_STEP_WEIGHT = {
+    decl: 'float mediumTransmittance(vec3 o, vec3 w, float tEnd);   // Physical Fog (pathtracer.ts)',
+    expr: 'mediumTransmittance(ro, rd, d)',
+};
+
 export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochasticShadows: boolean = true, medium: boolean = false) => {
     const M = (glsl: string) => (medium ? glsl : '');
 
@@ -289,8 +298,8 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochast
 
     // THE FOG AS A MEDIUM (volumetric.ptVolumetric; emitted only with it, through M()). It fills the
     // ball of radius Reach (uVolReach) around the camera, which sits at the origin of the camera-local
-    // frame: extinction uVolDensity · exp(-Height Falloff · |world y - Height Origin|) (the Direct god
-    // rays' density, volumetric_scatter.ts), single-scattering albedo clamp(Scatter Tint, 0, 1),
+    // frame: extinction uVolDensity · exp(-Height Falloff · |world y - Height Origin|), single-scattering
+    // albedo clamp(Color, 0, 1) (the param keys are volScatterTint etc., kept from Volume Scatter),
     // Henyey-Greenstein phase with g = Anisotropy. The height is linear along a ray, so the optical
     // depth has a closed form: free flights are drawn by inverting it and shadow rays take exp(-depth),
     // both exact, one number per segment and no loop (delta and ratio tracking against the majorant
@@ -299,9 +308,12 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochast
     //   or sky, and a black fog dims the sky to exactly exp(-Density · Reach) — proven by: npm run test:pt-furnace
     // @invariant with Volume Scatter not compiled, no text of the medium is emitted — proven by: npm run test:refine
     const mediumGLSL = `// ------------------------------------------------------------------
-// THE FOG AS A MEDIUM (volumetric.ptVolumetric, ADR-0151)
+// THE FOG AS A MEDIUM (Physical Fog, volumetric.ptVolumetric: ADR-0151, ADR-0152)
 // ------------------------------------------------------------------
-// Height above Height Origin of a camera-local point, in world units (volumetric_scatter.ts's).
+// Reach: declared here, by the medium's own text, so no other program declares it.
+uniform float uVolReach;
+
+// Height above Height Origin of a camera-local point, in world units.
 float mediumHeight(vec3 p) {
     return (p + uCameraPosition + uSceneOffsetHigh + uSceneOffsetLow).y - uVolHeightOrigin;
 }

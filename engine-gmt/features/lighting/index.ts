@@ -465,7 +465,7 @@ export const LightingFeature: FeatureDefinition = {
             builder.addDefine('PT_ENV_MIS', '1');
             builder.addDefine('PT_ENV_MIS_IS', '1');
 
-            // PT_VOLUMETRIC moved to features/volumetric
+            // Physical Fog: features/volumetric (path tracing only, ADR-0152)
         }
 
         // The stochastic JITTER ALU is compiled in whenever the shadow march is

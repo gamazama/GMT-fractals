@@ -268,6 +268,21 @@ const REFINE_MARKERS = ['uRefineSteps', 'dPrev', 'REFINE_HARD_CAP', 'damped-bise
   const mainOff = getFragmentMainGLSL(true, 8, '/*composite*/');
   ck('main: medium off === default-arg', mainOff === getFragmentMainGLSL(true, 8, '/*composite*/', false));
   ck('main: medium off keeps the hit-only call', mainOff.includes('calculatePathTracedColor(ro, rd, d, result, stochasticSeed);') && !mainOff.includes('camFlight'));
+  // Physical Fog's dimming (ADR-0152): the camera march's step weight and main()'s composite in the fog
+  // collapse to nothing without it; the medium declares its own Reach uniform.
+  const W = { decl: 'float mediumTransmittance(vec3 o, vec3 w, float tEnd);', expr: 'mediumTransmittance(ro, rd, d)' };
+  const BODY = 'accScatter += vec3(h.x);';
+  ck('step weight: unset === default', getTraceGLSL({ enableGlow: true, volumeBodyCode: BODY }) === getTraceGLSL({ enableGlow: true, volumeBodyCode: BODY, volumeStepWeight: undefined }));
+  ck('step weight: no body, no text', getTraceGLSL({ enableGlow: true, volumeStepWeight: W }) === getTraceGLSL({ enableGlow: true }));
+  const weighted = getTraceGLSL({ enableGlow: true, volumeBodyCode: BODY, volumeStepWeight: W });
+  ck('step weight: set, the body is wrapped and the prototype precedes the march',
+    weighted.includes('float stepW = mediumTransmittance(ro, rd, d);') && weighted.indexOf(W.decl) < weighted.indexOf('bool traceScene('));
+  ck('step weight: unset, no wrap', !getTraceGLSL({ enableGlow: true, volumeBodyCode: BODY }).includes('stepW'));
+  ck('main: the composite sits in the fog only in the medium form, and only with a composite',
+    getFragmentMainGLSL(true, 8, '/*composite*/', true).includes('colUnderComposite')
+    && !getFragmentMainGLSL(true, 8, '', true).includes('colUnderComposite')
+    && !getFragmentMainGLSL(true, 8, '/*composite*/', false).includes('colUnderComposite'));
+  ck('medium on declares its own Reach uniform', on.includes('uniform float uVolReach;'));
   ck('main: medium on hands misses to the path tracer',
     getFragmentMainGLSL(true, 8, '/*composite*/', true).includes('col = calculatePathTracedColor(ro, rd, camFlight >= 0.0 ? camFlight : d, result, stochasticSeed, camFlight >= 0.0, hit, col);'));
 }

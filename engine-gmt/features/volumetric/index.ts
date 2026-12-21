@@ -1,26 +1,29 @@
-
 import { FeatureDefinition } from '../../engine/FeatureSystem';
-import { VOLUMETRIC_SCATTER_BODY } from '../../shaders/chunks/lighting/volumetric_scatter';
 import * as THREE from 'three';
 
-/** Volumetric scatter compositing — injected via addPostProcessLogic().
- *  Adds accumulated god ray scatter to the final color. */
-const VOLUMETRIC_SCATTER_POST = `
-    // --- VOLUMETRIC SCATTER (God Rays) ---
-    col += fogScatter;
-`;
-
+/**
+ * PHYSICAL FOG (feature id `volumetric` and its param keys kept, so saves load unchanged): fog as a
+ * participating medium in the path tracer (chunks/pathtracer.ts, grep mediumFlight). Path tracing
+ * only: in Direct the switch compiles nothing at all, and the section says so (panels.ts labelFn).
+ * The inject arms the medium (ShaderBuilder.enablePathMedium); only the path tracer's generator
+ * emits it, its `uVolReach` declaration included, so Direct and the lighting-off preview are
+ * byte-identical to Physical Fog off.
+ *
+ * Until 2026-12-21 this was "Volume Scatter": Direct's single-scatter god rays (a light loop with a
+ * shadow march per sample, in the camera ray's march) plus "Surface Color Scatter". The god rays are
+ * gone; Surface Color Scatter is the Color Haze feature (features/colorHaze), and Light Sources,
+ * Quality and Step Jitter left with them. retiredParams keeps old share links decodable so migration
+ * v12 (app-gmt/migrations.ts) can move their values.
+ * @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md
+ * @see docs/adr/0152-physical-fog-color-haze-and-distance-fog.md
+ */
 export interface VolumetricState {
     ptVolumetric: boolean;
     volEnabled: boolean;
-    volQuality: number;
     volDensity: number;
     volReach: number;
     volAnisotropy: number;
-    volMaxLights: number;
     volScatterTint: THREE.Color;
-    volEmissive: number;
-    volEmissiveFalloff: number;
     volHeightFalloff: number;
     volHeightOrigin: number;
 }
@@ -28,29 +31,30 @@ export interface VolumetricState {
 export const VolumetricFeature: FeatureDefinition = {
     id: 'volumetric',
     shortId: 'vol',
-    name: 'Volumetric Scatter',
+    name: 'Physical Fog',
     category: 'Rendering',
     engineConfig: {
         toggleParam: 'ptVolumetric',
         mode: 'compile',
-        label: 'Volumetric Scattering',
-        description: 'Fog that scatters light: god rays in Direct, a full medium in path tracing.',
+        label: 'Physical Fog',
+        description: 'Path tracing only: fog as a real medium that scatters, dims what is behind it and is lit by every light and the sky.',
         groupFilter: 'engine_settings'
     },
     panelConfig: {
         compileParam: 'ptVolumetric',
         runtimeToggleParam: 'volEnabled',
-        label: 'Volumetric Scatter',
-        compileMessage: 'Compiling Volumetric Shader...',
+        label: 'Physical Fog',
+        compileMessage: 'Compiling Physical Fog...',
         helpId: 'render.volumetric',
     },
+    // Removed 2026-12-21 (ADR-0152); their old share-link aliases still decode for migration v12.
+    retiredParams: { volMaxLights: 'vml', volEmissive: 'ves', volEmissiveFalloff: 'vef', volQuality: 'vq', volStepJitter: 'vsj' },
     params: {
         // --- COMPILE-TIME TOGGLE ---
         ptVolumetric: {
-            type: 'boolean', default: false, label: 'Volume Scatter', shortId: 'pvs',
+            type: 'boolean', default: false, label: 'Physical Fog', shortId: 'pvs',
             group: 'engine_settings', noAccumReset: true,
             onUpdate: 'compile',
-            estCompileMs: 1600,  // measured cold 2026-07-10 (§2.6.3): +1557ms with shadows compiled (+674ms stub-shadow); was 5500 (~3.5× high, speculative)
         },
 
         // --- RUNTIME TOGGLE (instant on/off, hidden — controlled by CompilableFeatureSection) ---
@@ -59,17 +63,15 @@ export const VolumetricFeature: FeatureDefinition = {
             hidden: true,
         },
 
-        // --- DENSITY SCATTER (expensive — shadow rays per light) ---
         volDensity: {
             type: 'float', default: 0.01, label: 'Density', shortId: 'vd', uniform: 'uVolDensity',
             min: 0.001, max: 5.0, step: 0.01, scale: 'log',
             condition: { param: 'ptVolumetric', bool: true },
-            description: 'How thick the participating medium is along each ray.',
+            description: 'How thick the fog is: how much of the light it stops per unit of distance.',
             helpId: 'render.volumetric',
         },
-        // The fog fills the ball of this radius around the camera, in both modes. Path tracing:
-        // the medium's extent (pathtracer.ts mediumSpan); Direct: where the god rays scatter.
-        // Declared only by programs with Volume Scatter compiled. @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md
+        // The fog fills the ball of this radius around the camera (pathtracer.ts mediumSpan). Its
+        // uniform is declared by the path tracer's medium text only. @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md
         volReach: {
             type: 'float', default: 10.0, label: 'Reach', shortId: 'vrc', uniform: 'uVolReach', uniformBackingOnly: true,
             min: 0.1, max: 100.0, step: 0.1, scale: 'log',
@@ -81,94 +83,36 @@ export const VolumetricFeature: FeatureDefinition = {
             type: 'float', default: 0.3, label: 'Anisotropy (g)', shortId: 'va', uniform: 'uVolAnisotropy',
             min: -0.99, max: 0.99, step: 0.01,
             parentId: 'volDensity', condition: { gt: 0.0 },
-            description: '0=isotropic, +0.9=forward (god rays), -0.9=back scatter.',
-            helpId: 'render.volumetric',
-        },
-        volMaxLights: {
-            type: 'float', default: 1, label: 'Light Sources', shortId: 'vml', uniform: 'uVolMaxLights',
-            min: 1, max: 3, step: 1,
-            parentId: 'volDensity', condition: { gt: 0.0 },
-            isAdvanced: true,
-            description: 'Direct: max lights for shadow rays. More = more expensive. Path tracing uses every light.',
+            description: '0 = scatters every way. Above 0, forward: a glow around lights you look toward. Below 0, back.',
             helpId: 'render.volumetric',
         },
         volScatterTint: {
-            type: 'color', default: new THREE.Color(1, 1, 1), label: 'Scatter Tint', shortId: 'vst', uniform: 'uVolScatterTint',
+            type: 'color', default: new THREE.Color(1, 1, 1), label: 'Color', shortId: 'vst', uniform: 'uVolScatterTint',
             parentId: 'volDensity', condition: { gt: 0.0 },
-            description: 'Tint applied to scattered light along each ray.',
+            description: 'The share of light each scattering keeps: white loses none, darker fog absorbs.',
             helpId: 'render.volumetric',
         },
-
-        // --- HEIGHT FOG (a density modifier — only affects the shadow-ray medium) ---
         volHeightFalloff: {
-            type: 'float', default: 0.0, label: 'Fog Height Falloff', shortId: 'vhf', uniform: 'uVolHeightFalloff',
+            type: 'float', default: 0.0, label: 'Height Falloff', shortId: 'vhf', uniform: 'uVolHeightFalloff',
             min: 0, max: 10.0, step: 0.01,
             parentId: 'volDensity', condition: { gt: 0.0 },
-            description: 'Density varies with Y. Creates ground fog, rising mist.',
+            description: 'Thins the fog away from Height Origin: ground fog, rising mist.',
             helpId: 'render.volumetric',
         },
         volHeightOrigin: {
             type: 'float', default: 0.0, label: 'Height Origin', shortId: 'vho', uniform: 'uVolHeightOrigin',
             min: -5, max: 5, step: 0.01,
             parentId: 'volHeightFalloff', condition: { gt: 0.0 },
-            description: 'Y level where height-based fog density peaks.',
-            helpId: 'render.volumetric',
-        },
-
-        // --- SURFACE COLOR SCATTER (cheap — no shadow rays) ---
-        volEmissive: {
-            type: 'float', default: 0.0, label: 'Surface Color Scatter', shortId: 'ves', uniform: 'uVolEmissive',
-            min: 0.05, max: 100.0, step: 0.1, scale: 'log',
-            condition: { param: 'ptVolumetric', bool: true },
-            description: 'Orbit trap color field scattered through the volume. No shadow rays needed.',
-            helpId: 'render.volumetric',
-        },
-        volEmissiveFalloff: {
-            type: 'float', default: 0.0, label: 'Surface Falloff', shortId: 'vef', uniform: 'uVolEmissiveFalloff',
-            min: 0, max: 5.0, step: 0.01, scale: 'log',
-            parentId: 'volEmissive', condition: { gt: 0.0 },
-            description: 'Concentrate color near fractal surface.',
-            helpId: 'render.volumetric',
-        },
-
-        // --- QUALITY (placed last — per-frame sampling rate) ---
-        // Both extremes are unbiased estimators (energy compensated by
-        // seg-weight) — the final accumulated image is the same regardless.
-        // Slider just trades per-frame cost vs convergence speed:
-        //   0.0 = 1/128 sampling (super-cheap preview, ~16x cheaper than
-        //         full, needs ~16x more accumulation frames to hit same SNR)
-        //   1.0 = 1/8 sampling (final-render rate, ~16x more shadow rays
-        //         per frame, converges fast)
-        volQuality: {
-            type: 'float', default: 0.0, label: 'Quality', shortId: 'vq', uniform: 'uVolQuality',
-            min: 0.0, max: 1.0, step: 0.01,
-            condition: { param: 'ptVolumetric', bool: true },
-            dynamicVisible: (s) => s.volDensity > 0 || s.volEmissive > 0,
-            description: '0 = 1/128 cheap preview (clean after many frames). 1 = 1/8 full sampling (converges fast, ~16× per-frame cost). Same final image either way; tradeoff is per-frame FPS vs frames-to-converge. Path tracing: Surface Color Scatter only.',
-            helpId: 'render.volumetric',
-        },
-        volStepJitter: {
-            type: 'float', default: 1.0, label: 'Step Jitter', shortId: 'vsj', uniform: 'uVolStepJitter',
-            min: 0.0, max: 1.0, step: 0.01,
-            condition: { param: 'ptVolumetric', bool: true },
-            dynamicVisible: (s) => s.volDensity > 0 || s.volEmissive > 0,
-            description: '1 = smooth (temporal accumulation removes noise). 0 = fixed slicing pattern (artistic, broken fog look). Path tracing: Surface Color Scatter only.',
+            description: 'The height (world Y) where the fog is thickest.',
             helpId: 'render.volumetric',
         },
     },
 
     inject: (builder, config, variant) => {
         if (variant !== 'Main') return;
-
         const state = config.volumetric as VolumetricState;
-        if (state?.ptVolumetric) {
-            builder.addDefine('PT_VOLUMETRIC', '1');
-            builder.addUniform('uVolReach', 'float');   // uniformBackingOnly: only these programs declare it
-            // Path tracing: the fog is a participating medium inside the path tracer (ADR-0151).
-            builder.enablePathMedium();
-            builder.addVolumeTracing(VOLUMETRIC_SCATTER_BODY, '');
-            // Compositing: add accumulated scatter to final color in post-processing
-            builder.addPostProcessLogic(VOLUMETRIC_SCATTER_POST);
-        }
+        // Arms the medium; only the path tracer's generator emits it (claimPathMedium), so a Direct
+        // program, or the lighting-off preview, compiles nothing for Physical Fog. @see docs/adr/0152-physical-fog-color-haze-and-distance-fog.md
+        if (state?.ptVolumetric) builder.enablePathMedium();
     }
 };

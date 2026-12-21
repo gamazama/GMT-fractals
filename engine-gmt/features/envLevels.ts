@@ -165,8 +165,9 @@ const isDriven = (p: AnyPreset, target: string): boolean => {
 
 /** Move what drives an old level onto its new key, values times `scale` (keyframe values and
  *  their handles' heights, an LFO's base, amplitude and range, a modulation rule's gain and offset:
- *  each is in the param's units, added to or replacing its value). */
-const retarget = (p: AnyPreset, from: string, to: string, scale: number): void => {
+ *  each is in the param's units, added to or replacing its value). Shared with migration v12
+ *  (app-gmt/migrations.ts: Volume Scatter's haze keys move to Color Haze). */
+export const retarget = (p: AnyPreset, from: string, to: string, scale: number): void => {
     const d = drivers(p, from);
     if (d.track) {
         const tr = d.track;

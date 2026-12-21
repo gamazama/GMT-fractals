@@ -345,26 +345,17 @@ Path tracing has no AO: it traces how much of the sky each point sees.
     'fog.settings': {
         id: 'fog.settings',
         category: 'Rendering',
-        title: 'Atmospheric Fog & God Rays',
+        title: 'Distance Fog',
         parentId: 'panel.scene',
         content: `
-Adds depth and atmospheric effects to the scene. Fog controls appear when **Fog Intensity > 0**.
+Fades the scene toward a colour with distance, in both render modes. Its controls appear when **Fog Intensity** is above 0.
 
-## Distance Fog
-- **Fog Intensity**: Master control. Fades distant objects to the Fog Color.
-- **Start (Near)**: Distance where fog begins.
-- **Fog End**: Distance where everything becomes the solid fog color.
-- **Fog Color**: The color distant objects fade into.
+- **Fog Intensity**: Master control. Fades distant objects to the fog colour.
+- **Fog Range** (Start, End): Where the fog begins, and where everything is the fog colour.
+- **Fog Tint**: 0 follows the sky (aerial perspective); toward 1 the custom **Fog Color**.
+- **Fog Density**: Thickens the fog close to surfaces.
 
-## Volumetric Scatter (God Rays)
-God-ray-style light scattering through a participating medium. The volumetric pass lives in its own panel — see **Volumetric Scatter** in the Rendering section for full controls (Quality slider, density, anisotropy, light sources, color scatter, height fog).
-
-Quick overview: enable via the Volumetric Scatter panel toggle (one-time ~5.5s shader compile), then use **Density** for fog thickness, **Anisotropy** for direction bias (positive = forward god rays, negative = back-scatter halos), and the **Quality** slider to trade per-frame cost vs frames-to-converge.
-
-## Tips
-- God rays accumulate over frames via Temporal Accumulation — they look best when the camera is still.
-- During interaction the volumetric pass auto-throttles to a cheap preview rate so FPS stays high; once you stop, accumulation builds up the fog quickly.
-- In Direct mode, god rays work without Path Tracing enabled.
+Distance Fog paints the colour over the picture; it does not scatter light. For fog that does, lit by the lights and the sky and dimming what is behind it, use **Physical Fog** (path tracing only).
 `
     },
     'dof.settings': {
@@ -408,52 +399,48 @@ Fog applies along reflected rays too, so reflections in a foggy scene fade with 
     'render.volumetric': {
         id: 'render.volumetric',
         category: 'Rendering',
-        title: 'Volumetric Scatter',
-        parentId: 'panel.render',
+        title: 'Physical Fog',
+        parentId: 'panel.scene',
         content: `
-Fog that scatters light: god rays, colored haze and directional fog.
+Fog as a real medium, in **path tracing only**: light scatters through it any number of times, it dims what lies behind it (the sky too), and every light and the sky light it, as they light surfaces. In Direct it does nothing, and its header says so.
 
-- **Direct** adds the light the fog scatters toward the camera (single scatter, the god rays).
-- **Path tracing** treats the fog as a real medium: light scatters in it any number of times, it dims what lies behind it (the sky too), and it is lit by every light and the sky, as surfaces are.
-
-**Note:** This is a compile-time feature. Enabling it triggers a shader recompile (~5.5s). You can also toggle it on/off at runtime without recompiling once it has been compiled in.
+**Note:** Turning it on compiles it into the path tracer (a one-time shader compile).
 
 ## Reach
-The fog fills everything within **Reach** of the camera, so you are always inside it. Past that distance there is no more fog: the sky shows through, dimmed by the fog in front of it. Through fog of Density d, the sky behind keeps about exp(−d × Reach) of its light, half at d × Reach = 0.7.
+The fog fills everything within **Reach** of the camera, so you are always inside it. Past that distance there is no more fog: the sky shows through, dimmed by the fog in front of it. Through fog of Density d, the sky behind keeps about exp(−d × Reach) of its light: half at d × Reach = 0.7.
 
-## Quality (Sample Rate)
-The **Quality** slider controls how many samples per frame the volumetric pass takes. The default is **0** — a cheap preview rate that's friendly to interactive work. In path tracing it applies to Surface Color Scatter only (the medium needs no setting).
+## Controls
+- **Density**: How thick the fog is. Small values (0.01–0.05) give a light haze; higher values a thick fog.
+- **Reach**: How far from the camera the fog extends (above).
+- **Anisotropy (g)**: Which way light scatters. 0 = every way; above 0 forward (a glow around lights you look toward); below 0 back.
+- **Color**: The share of light each scattering keeps. White loses none; a darker colour absorbs.
+- **Height Falloff**: Thins the fog away from **Height Origin**: ground fog, rising mist.
+- **Height Origin**: The height (world Y) where the fog is thickest.
 
-- **0 (default)**: ~1/16 the per-frame cost of full-rate sampling. Looks noisy in a single frame but accumulates to a clean image over more frames.
-- **1**: Full sample rate. Each frame lands closer to the converged image — useful for short-accumulation final renders.
-
-The final accumulated image is the same regardless of where you set this slider — only the speed of convergence differs. Quality=0 is the right setting for the day-to-day "tweak the scene" workflow; bump toward 1 only when you're rendering a still and want minimum frames-to-clean.
-
-**Interaction rule:** while you're moving the camera, dragging a slider, or moving a light, sampling automatically caps at the cheap rate regardless of slider position — so a high Quality setting won't tank your interactive FPS. Once you stop, the slider's full rate takes over for accumulation.
-
-## Density & Shadow Rays
-- **Density**: Thickness of the participating medium. Log scale — small values (0.01-0.05) produce subtle haze, higher values create thick fog.
-- **Anisotropy (g)**: Direction bias for scattered light.
-  - **0**: Isotropic (equal scatter in all directions).
-  - **+0.9**: Forward scatter — classic god rays pointing toward light sources.
-  - **-0.9**: Back scatter — halo effect around lights.
-- **Reach**: How far from the camera the fog extends (see above).
-- **Light Sources** (Direct): How many lights cast shadow rays into the volume (1-3). More = more expensive. Path tracing samples every light.
-- **Scatter Tint**: Color of the scattered light. In path tracing it is the share of light each scattering keeps (white: none is lost).
-- **Step Jitter**: Controls random variation in volumetric step positions. Higher values help with temporal accumulation (noise averages out over frames). Lower values produce cleaner single-frame results but may show banding. Can also be used artistically for slicing effects.
-
-## Color Scatter
-- **Surface Color Scatter**: Injects the fractal's orbit trap color field into the volume. Creates a colored volumetric haze matching the gradient palette. No shadow rays needed (cheap).
-- **Surface Falloff**: Concentrates the color near the fractal surface.
-
-## Height Fog
-- **Height Falloff**: Density varies with Y coordinate. Creates ground fog or rising mist.
-- **Height Origin**: The Y level where fog is densest.
+It also dims what is drawn along the view: Glow, **Color Haze** and the light spheres fade with the fog in front of them.
 
 ## Tips
-- **Want god rays without paying the cost?** Leave Quality at 0 and use the Color Scatter section instead — it produces colored volumetric haze using the fractal's gradient and doesn't fire shadow rays.
-- **Banding visible during interaction?** This shouldn't happen on current builds — if it does, check that Light Sources is at least 1 and Density is above 0.001. (Earlier builds had a banding bug when both Volumetric and DOF were off; that's now fixed via the noise-source dependency in the camera ray module.)
-- **Fog that fades in after stopping is normal**: during interaction the gate samples cheaply for FPS; once you stop, accumulation builds the fog up over the first several frames. This is intentional and you'll see the converged result within a second or two.
+- Fog makes path tracing work harder: rays scatter in the air, including toward the sky. Thin fog (Density × Reach below 1) clears fastest.
+- For coloured haze that hugs the fractal, in both modes, use **Color Haze** (Shader panel).
+`
+    },
+    'render.colorHaze': {
+        id: 'render.colorHaze',
+        category: 'Rendering',
+        title: 'Color Haze',
+        parentId: 'panel.render',
+        content: `
+The gradient's colours glowing in the air around the fractal, gathered along each view ray. Works in Direct and path tracing. Until December 2026 this was Volume Scatter's **Surface Color Scatter**; old scenes open with it here, looking the same.
+
+**Note:** Turning it on compiles it in (a short shader compile).
+
+- **Strength**: How bright the haze is. 0 = none; the low end rises gently.
+- **Falloff**: Gathers the haze close to the fractal's surface.
+- **Tint**: Tints the gradient's colours.
+- **Quality**: How many march steps sample the haze each frame. 0 is cheap and clean after more frames; 1 costs about 16× per frame and clears sooner. The final picture is the same.
+- **Step Jitter**: 1 = smooth. Lower values fix which steps are sampled, leaving visible slices through the haze: a deliberate look.
+
+In path tracing with **Physical Fog** on, the fog in front of the haze dims it.
 `
     },
     'mat.reflection': {

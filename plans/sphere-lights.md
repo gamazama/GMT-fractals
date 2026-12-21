@@ -47,6 +47,8 @@ tan = radius / distance, capped at 0.5.
 - **Saved scenes:**
   - Points of radius 0 are unchanged. That is 886 of 989 lights in GMT-saves, and every repo scene.
   - No look migration. At load, `Sphere` becomes a Point that keeps its radius, after migration v9.
+    (Migration numbers v11 and v12 are taken: v11 the environment levels, v12 Volume Scatter's split
+    into Physical Fog and Color Haze, 2026-12-21.)
 
 ## Building it
 
