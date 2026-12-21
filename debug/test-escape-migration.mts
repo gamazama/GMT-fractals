@@ -548,5 +548,67 @@ console.log('\n[13] v13 — a Sphere loads as a Point with its radius; a hidden-
   assert(ld.ptAreaLights === 'pal2', 'old share links still decode True Area Lights (retiredParams)');
 }
 
+// v14 — a light's Size is its shadow's softness; the global Hardness goes (ADR-0154). The conversion is
+// engine-gmt/features/lighting/lightSize.ts convertPresetHardness.
+console.log('\n[14] v14 — the Hardness becomes each light\'s Size, keeping the look of the mode a scene was saved in');
+{
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+  const base = { rotation: { x: 0, y: 0, z: 0 }, color: '#ffffff', intensity: 1, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true };
+  // The boot camera: sceneOffset (high + low) plus cameraPos puts it at z 3, orbiting z 0.843.
+  const cam = { cameraPos: { x: 0, y: 0, z: 2.157 }, cameraRot: { x: 0, y: 0, z: 0, w: 1 }, sceneOffset: { x: 0, y: 0, z: 1, xL: 0, yL: 0, zL: -0.157 }, targetDistance: 2.157 };
+  const scene = (lighting: any, lights: any[], extra: any = {}) => ({ formula: 'Mandelbulb', ...cam, ...extra, features: { lighting: { specularModel: 1, ...lighting, lights } } });
+  const run = (sc: any) => applyMigrations(JSON.parse(JSON.stringify(sc))) as any;
+  const lights = [
+    { ...base, type: 'Point', position: { x: 0, y: 2, z: 0.843 }, radius: 0 },       // 2 from the orbit point
+    { ...base, type: 'Point', position: { x: 0, y: 2, z: 0.843 }, radius: 0.3 },     // already sized
+    { ...base, type: 'Point', position: { x: 0, y: 2, z: 0.843 }, castShadow: false }, // casts no shadow
+    { ...base, type: 'Directional', position: { x: 0, y: 0, z: 0 } },
+    { ...base, type: 'Point', position: { x: 0, y: 0, z: 1 }, fixed: true },           // camera space: 3.157 from (0, 0, -2.157)
+    { ...base, position: { x: 0, y: 2, z: 0.843 } },                                   // no type: a Point
+  ];
+  const direct = run(scene({ shadows: true, shadowSoftness: 16 }, lights));
+  const L = direct.features.lighting.lights;
+  assert(!('shadowSoftness' in direct.features.lighting), 'the Hardness key is deleted');
+  assert(near(L[0].radius, 2 * 2 / 16) && L[0].hideSphere === true, 'Direct: a Point gets the radius 2·d / Hardness at its distance to the orbit point, ball hidden');
+  assert(L[1].radius === 0.3 && !L[1].hideSphere, 'a Point that has a Size keeps it');
+  assert(!(L[2].radius > 0), 'a light that casts no shadow keeps Size 0');
+  assert(near(L[3].size, 2 * Math.atan(2 / 16) * 180 / Math.PI), 'a Directional light gets the angle whose tan(half) is 2 / Hardness');
+  assert(near(L[4].radius, 2 * 3.157 / 16), 'a camera-attached Point: its distance in camera space');
+  assert(near(L[5].radius, 0.25), 'a light with no type is a Point');
+  const again = applyMigrations(JSON.parse(JSON.stringify({ ...direct, _migrationVersion: undefined }))) as any;
+  assert(JSON.stringify(again.features.lighting) === JSON.stringify(direct.features.lighting), 'a second pass changes nothing (idempotent by key)');
+  // A rotated camera: turned 90° about +Y it looks along -X.
+  const turned = run(scene({ shadowSoftness: 16 }, [{ ...base, type: 'Point', position: { x: -3, y: 4, z: 0 } }],
+    { cameraPos: { x: 0, y: 0, z: 0 }, sceneOffset: { x: 0, y: 0, z: 0 }, cameraRot: { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }, targetDistance: 3 }));
+  assert(near(turned.features.lighting.lights[0].radius, 0.5), 'the orbit point follows the camera\'s rotation');
+  // Path traced: Jitter off keeps Size 0 (and clears a Directional light's leftover Sun size); Jitter on converts.
+  const ptOff = run(scene({ renderMode: 1, shadowSoftness: 8 }, [lights[0], { ...lights[3], size: 0.5358, shape: 'Sun' }]));
+  assert(!(ptOff.features.lighting.lights[0].radius > 0) && ptOff.features.lighting.lights[1].size === 0,
+    'path traced with Jitter off: Size 0 stays, and a Directional light\'s leftover size (inert until now) goes to 0');
+  const ptOn = run(scene({ renderMode: 1, areaLights: true, shadowSoftness: 8 }, [lights[0]]));
+  assert(near(ptOn.features.lighting.lights[0].radius, 0.5), 'path traced with Jitter on: converted');
+  const off = run(scene({ shadows: false, shadowSoftness: 8 }, [lights[0]]));
+  assert(!(off.features.lighting.lights[0].radius > 0) && !('shadowSoftness' in off.features.lighting), 'shadows off: Size 0 stays, the key still goes');
+  // Hardness below 4 cannot be matched (Direct's cap, tan 0.5); a very high one rounds to crisp.
+  const low = run(scene({ shadowSoftness: 2 }, [lights[0], lights[3]]));
+  assert(near(low.features.lighting.lights[0].radius, 1.0) && near(low.features.lighting.lights[1].size, 90),
+    'Hardness 2: a Point stops at half its distance; a Directional light takes 90°');
+  const crisp = run(scene({ shadowSoftness: 51517 }, [lights[0], lights[3]]));
+  assert(!(crisp.features.lighting.lights[0].radius > 0) && crisp.features.lighting.lights[1].size === 0, 'a Hardness past what a Size can show converts to 0 (crisp)');
+  // Keyframes on the Hardness are dropped, and the scene says so.
+  const keyed = run({ ...scene({ shadowSoftness: 16 }, [lights[0]]), sequence: { tracks: { 'lighting.shadowSoftness': { keyframes: [{ frame: 0, value: 4 }] }, 'lighting.shadowIntensity': { keyframes: [] } } } });
+  assert(!('lighting.shadowSoftness' in keyed.sequence.tracks) && 'lighting.shadowIntensity' in keyed.sequence.tracks
+    && keyed._migrationNotices?.includes('app-gmt.hardness-keyframes'), 'a Hardness track is dropped, other tracks stay, and a notice is flagged');
+  // The pre-feature formats: a top-level `shadows` block HEAD never read; they loaded in Direct at the default 16.
+  const legacy = run({ version: 1, formula: 'AmazingBox', ...cam, shadows: { enabled: true, softness: 71.3 }, lights: [{ ...lights[0] }] });
+  assert(near(legacy.lights[0].radius, 0.25) && !('softness' in legacy.shadows), 'an old-format scene converts at Hardness 16, its own `shadows.softness` deleted');
+  const newSave = run(scene({ shadows: true }, [lights[0]]));
+  assert(!(newSave.features.lighting.lights[0].radius > 0), 'a scene saved since (no key) keeps its Size-0 lights crisp');
+  // The schema and share links.
+  assert(!('shadowSoftness' in featureRegistry.get('lighting')!.params), 'the Hardness param is gone');
+  const ld = (featureRegistry.getDictionary() as any).features.children.lighting.children;
+  assert(ld.shadowSoftness === 'ss', 'old share links still decode the Hardness (retiredParams)');
+}
+
 console.log(`\n${failures === 0 ? '✓ all assertions passed' : `✗ ${failures} assertion(s) failed`}`);
 process.exit(failures === 0 ? 0 : 1);

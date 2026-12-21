@@ -21,6 +21,7 @@ import { FractalEvents, FRACTAL_EVENTS } from '../../engine/FractalEvents';
 import type { TutorialLesson } from '../../engine/plugins/Tutorial';
 import { ANCHOR } from './anchors';
 import { asOneEdit } from './effects';
+import { newLightSizePatch } from '../../engine-gmt/features/lighting/utils/lightMenuUtils';
 import type { Preset, EngineStoreState, EngineActions } from '../../types';
 
 // Side-effect import: declaration-merges GMT's DDFS feature state types
@@ -337,16 +338,18 @@ const lesson4: TutorialLesson = {
     title: 'Shadows',
     subtitle: 'Hard shadows, steps & area lights',
     onStart: (store: Store) => asOneEdit(store, () => {
+        // Light 1 is a lit Point with a Size (its shadow's softness, ADR-0154): the lesson takes the
+        // Size to 0 for crisp shadows, then back up.
         const lights = store.lighting?.lights ?? [];
-        if (!lights.some((l) => l.visible)) {
-            store.setLighting({
-                lights: lights.map((l, i) =>
-                    i === 0 ? { ...l, visible: true, type: 'Point' } : l,
-                ),
-            });
-        }
         store.setLighting({
-            shadows: true, shadowsCompile: true, shadowSoftness: 16.0,
+            lights: lights.map((l, i) => {
+                if (i !== 0) return l;
+                const point = { ...l, visible: true, type: 'Point' as const };
+                return (point.radius ?? 0) > 0.001 ? point : { ...point, ...newLightSizePatch(point) };
+            }),
+        });
+        store.setLighting({
+            shadows: true, shadowsCompile: true,
             shadowSteps: 128, areaLights: false, ptStochasticShadows: false,
         });
         store.setSubsystemTier?.('shadows', 2);
@@ -362,17 +365,18 @@ const lesson4: TutorialLesson = {
             position: { offset: { y: 40 } },
         },
         {
-            id: 'l4-hardness',
-            text: "Let's get some hard shadows. Crank the Hardness slider all the way up.",
-            highlightTargets: [ANCHOR.shadowSoftness],
-            position: { target: ANCHOR.shadowPanel },
-            trigger: { kind: 'value', path: 'lighting.shadowSoftness', compare: 'gte', value: 1800, waitForRelease: true },
+            id: 'l4-size-crisp',
+            text: "Let's get some hard shadows. A light's Size sets how soft its shadow is: drag Light 1's Size all the way to the left, to 0.",
+            subtext: 'Hover over the first light orb to open its settings.',
+            highlightTargets: [ANCHOR.lightOrbs, ANCHOR.lightSize],
+            position: { target: ANCHOR.lightOrbs, offset: { y: 360 } },
+            trigger: { kind: 'value', path: 'lighting.lights.0.radius', compare: 'lte', value: 0.0001, waitForRelease: true },
         },
         {
             id: 'l4-steps',
             text: "It doesn't look quite right yet. Hard shadows need more ray steps to reach the surface.",
-            subtext: 'Increase Shadow Steps, but stop when the shadows look fully formed — steps are expensive.',
-            highlightTargets: [ANCHOR.shadowSteps],
+            subtext: 'Open the shadow panel and increase Shadow Steps, but stop when the shadows look fully formed — steps are expensive.',
+            highlightTargets: [ANCHOR.shadowBtn, ANCHOR.shadowSteps],
             position: { target: ANCHOR.shadowPanel },
             trigger: { kind: 'value', path: 'lighting.shadowSteps', compare: 'gte', value: 200, waitForRelease: true, settleMs: 300 },
             allowManual: true,
@@ -397,11 +401,12 @@ const lesson4: TutorialLesson = {
         {
             id: 'l4-area-toggle',
             text: 'Area light shadows are now compiled in.',
-            subtext: 'Enable them with the Area button.',
+            subtext: 'In Direct mode, enable them with the Jitter button. (Path tracing has them already: a light with a Size casts them.)',
             highlightTargets: [ANCHOR.shadowAreaBtn],
             position: { target: ANCHOR.shadowPanel },
             onEnter: (store: Store) => { store.setShadowPanelOpen(true); },
             trigger: { kind: 'bool', path: 'lighting.areaLights', value: true },
+            allowManual: true,
         },
         {
             id: 'l4-accumulate',
@@ -409,11 +414,12 @@ const lesson4: TutorialLesson = {
             trigger: { kind: 'delay', ms: 3500 },
         },
         {
-            id: 'l4-softness',
-            text: 'They look more realistic when soft, especially for ambient scenes. Open the shadow panel and reduce the Hardness.',
-            highlightTargets: [ANCHOR.shadowSoftness],
-            position: { target: ANCHOR.shadowPanel },
-            trigger: { kind: 'value', path: 'lighting.shadowSoftness', compare: 'lte', value: 50, waitForRelease: true },
+            id: 'l4-size-soft',
+            text: "They look more realistic when soft, especially for ambient scenes. Give Light 1 its Size back: the bigger the light, the softer its shadow.",
+            subtext: 'Hover over the first light orb and drag Size to the right.',
+            highlightTargets: [ANCHOR.lightOrbs, ANCHOR.lightSize],
+            position: { target: ANCHOR.lightOrbs, offset: { y: 360 } },
+            trigger: { kind: 'value', path: 'lighting.lights.0.radius', compare: 'gte', value: 0.05, waitForRelease: true },
             allowManual: true,
         },
         {

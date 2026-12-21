@@ -8,6 +8,7 @@ import { LightingState } from '../../features/lighting';
 import { MAX_LIGHTS } from '../../../data/constants';
 import { EngineRenderState } from '../FractalEngine';
 import { sunIrradiance } from '../../features/sunsky/sunSky';
+import { directionalTanHalf } from '../../features/lighting/lightSize';
 import { sunShapeOf, sunHalfAngle, sunUpAxis, skySuns, moonLightOf, MOON_PHASE_DEFAULT, DIRECT_BAKED_SUN_MIN, DIRECT_BAKED_SUN_TYPE, DIRECT_BAKED_SUN_ROUGH, type EnvSun } from '../../features/sunsky/sunShapes';
 import { envBackdropScale } from '../../features/envLevels';
 import { SPHERE_LIGHT_COUNT, SPHERE_LIGHT_IDX } from '../../shaders/chunks/pathtracer';
@@ -483,9 +484,10 @@ export class UniformManager {
                     (colArr[i] as THREE.Color).set(l.color);
                 }
 
-                // A Directional light's radius is read as a Sun's size (pbr.ts shadow penumbra): clear
-                // whatever a previous light in this slot left there.
-                if (isDirectional) radArr[i] = 0;
+                // A Directional light's Size, an angle (ADR-0154), goes as a Sun's does: the tangent of
+                // its half angle (pbr.ts shadow penumbra; the path tracer's cone of directions), 0 for
+                // Size 0. A Sun's is set below from its shape.
+                if (isDirectional) radArr[i] = isSun ? 0 : directionalTanHalf(l);
 
                 // Point-light only uniforms — directional lights ignore these in shader
                 if (!isDirectional) {

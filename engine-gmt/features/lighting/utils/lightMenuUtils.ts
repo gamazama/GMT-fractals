@@ -11,6 +11,10 @@ import { SUN_SHAPES, MOON_POWER, MOON_COLOR, sunShapeOf } from '../../sunsky/sun
 import { fromAboveHorizon } from '../../sunsky/sunSky';
 import { padCoordToLightEuler } from './GizmoMath';
 import { MAX_LIGHTS } from '../../../../data/constants';
+import { getProxy } from '../../../engine/worker/WorkerProxy';
+import {
+    DEFAULT_HARDNESS, directionalSizeForHardness, lightToOrbitDistance, orbitFrame, pointRadiusForHardness, type OrbitFrame,
+} from '../lightSize';
 
 /**
  * The patch that makes a light a Sun (ADR-0144): world-anchored (a camera-attached light keeps
@@ -19,8 +23,11 @@ import { MAX_LIGHTS } from '../../../../data/constants';
 export function sunTypePatch(light: LightParams): Partial<LightParams> {
     const s = sunShapeOf(light);
     const fresh = !light.shape;
+    // A Directional light's Size is its own (ADR-0154, its shadow's softness): a light that was
+    // never a Sun, or carries Size 0, takes the shape's size.
     const patch: Partial<LightParams> = {
-        type: 'Sun', fixed: false, shape: s.shape, size: s.size, aspect: s.aspect, roll: s.roll,
+        type: 'Sun', fixed: false, shape: s.shape, size: !fresh && s.size > 0 ? s.size : SUN_SHAPES[s.shape].size,
+        aspect: s.aspect, roll: s.roll,
         softness: fresh ? SUN_SHAPES[s.shape].softness : s.softness,
     };
     const cam = light.fixed ? getViewportCamera() : null;
@@ -69,15 +76,49 @@ export function lightTypePatch(light: LightParams, type: LightType): Partial<Lig
  *  the view, about 35 deg off its axis each way, so it lights the side the camera sees. */
 const NEW_LIGHT_PAD = { x: -0.35, y: -0.35 };
 
+/** The live camera's frame: where it is, how it turns, and the point it orbits (the surface
+ *  distance Navigation orbits at: the last probe, else the stored targetDistance). */
+export function liveOrbitFrame(): OrbitFrame {
+    const cam = CameraUtils.getUnifiedFromEngine();
+    const q = CameraUtils.getRotationFromEngine();
+    const measured = getProxy().lastMeasuredDistance;
+    const stored = (useEngineStore.getState() as { targetDistance?: number }).targetDistance;
+    const dist = measured > 0 && measured < 1000 ? measured : (stored && stored > 0 ? stored : 3.5);
+    return orbitFrame({ x: cam.x, y: cam.y, z: cam.z }, { x: q.x, y: q.y, z: q.z, w: q.w }, dist);
+}
+
 /**
- * The patch for a light just added as `type` from the "+" menu: `lightTypePatch`, and a
- * Directional or Sun is aimed from the camera as the direction pad would aim it (world space).
- * A new light's rotation (0,0,0) sends its light along world -Z: head-on (flat) in the default
- * view, which looks along -Z, and from behind the fractal once the camera turns round (measured
- * 2026-12-18: orbited ~104 deg, the view was nearly black).
+ * A new light's Size (ADR-0154): the one the old default Hardness gave, so a light added in Direct
+ * casts the shadow it always did. A Point: the radius 2·d / 16 for its distance d to the point the
+ * camera orbits, its ball hidden; a Directional light: the angle whose tan(half) is 2 / 16 (14.25
+ * deg). Read by the "+" menu (newLightPatch), the light panel's Add and the drag that places a new
+ * light (useInteractionManager, at each move: the distance is where it lands).
+ */
+export function newLightSizePatch(light: Pick<LightParams, 'type' | 'position' | 'fixed'>): Partial<LightParams> {
+    if (light.type === 'Directional') return { size: directionalSizeForHardness(DEFAULT_HARDNESS) };
+    if (light.type !== 'Point') return {};
+    const { radius } = pointRadiusForHardness(lightToOrbitDistance(light, liveOrbitFrame()), DEFAULT_HARDNESS);
+    return { radius, hideSphere: true };
+}
+
+/** The ids of the lights the light bar's "+" is dragging into place (CenterHUD): their Size follows
+ *  where they land (`newLightSizePatch`); an existing light dragged keeps its own. */
+const placingNewLights = new Set<string>();
+export const markNewLightPlacing = (id: string | undefined, on: boolean): void => {
+    if (!id) return;
+    if (on) placingNewLights.add(id); else placingNewLights.delete(id);
+};
+export const isNewLightPlacing = (id: string | null | undefined): boolean => !!id && placingNewLights.has(id);
+
+/**
+ * The patch for a light just added as `type` from the "+" menu: `lightTypePatch`, its Size
+ * (`newLightSizePatch`), and a Directional or Sun is aimed from the camera as the direction pad
+ * would aim it (world space). A new light's rotation (0,0,0) sends its light along world -Z:
+ * head-on (flat) in the default view, which looks along -Z, and from behind the fractal once the
+ * camera turns round (measured 2026-12-18: orbited ~104 deg, the view was nearly black).
  */
 export function newLightPatch(light: LightParams, type: LightType): Partial<LightParams> {
-    const patch = lightTypePatch(light, type);
+    const patch = { ...lightTypePatch(light, type), ...newLightSizePatch({ ...light, type }) };
     if (type === 'Directional' || type === 'Sun') {
         patch.rotation = padCoordToLightEuler(NEW_LIGHT_PAD.x, NEW_LIGHT_PAD.y, !!light.fixed, CameraUtils.getRotationFromEngine());
     }

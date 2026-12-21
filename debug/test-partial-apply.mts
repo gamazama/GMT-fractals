@@ -77,7 +77,7 @@ const assert = (cond: boolean, msg: string) => {
 
 // --- Test 1: reset semantics (empty source, single feature) ---
 console.log('\n[1] reset semantics — empty source resets lighting only');
-fakeStore.lighting = { ...fakeStore.lighting, shadows: false, shadowSoftness: 999 };
+fakeStore.lighting = { ...fakeStore.lighting, shadows: false, shadowIntensity: 0.25 };
 const materialsBefore = JSON.stringify(fakeStore.materials);
 applyPartialPreset({ source: {}, featureIds: ['lighting'] });
 const lightingDefaults = featureRegistry.get('lighting')!.params;
@@ -86,8 +86,8 @@ assert(
   'lighting.shadows reset to default',
 );
 assert(
-  fakeStore.lighting.shadowSoftness === (lightingDefaults.shadowSoftness as any).default,
-  'lighting.shadowSoftness reset to default',
+  fakeStore.lighting.shadowIntensity === (lightingDefaults.shadowIntensity as any).default,
+  'lighting.shadowIntensity reset to default',
 );
 assert(
   JSON.stringify(fakeStore.materials) === materialsBefore,

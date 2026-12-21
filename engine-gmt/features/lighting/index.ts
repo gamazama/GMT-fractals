@@ -23,7 +23,6 @@ export interface LightingState {
     shadows: boolean;
     shadowAlgorithm: number;
     shadowSteps: number;
-    shadowSoftness: number;
     shadowIntensity: number;
     shadowBias: number;
     ptBounces: number;
@@ -91,10 +90,13 @@ export const getLightFromSlice = (slice: LightingState | undefined, i: number): 
 // pre-2026-10-13 rig (1.5 / 0.5 / 0.25) times 1.11: with Cook-Torrance as the default
 // specular model the same rig on default materials read 11-14% darker, measured on the
 // seven lightless Box Fold default scenes (ADR-0139).
+// Sizes: the ones the default Hardness 16 gave their shadows (lightSize.ts sizePatchForHardness),
+// for a camera orbiting the fractal's centre from 3.5 away, as those seven scenes do; balls hidden.
+// @see docs/adr/0154-a-lights-size-is-its-shadows-softness.md
 const DEFAULT_LIGHTS: LightParams[] = [
-    { id: generateLightId(), type: 'Point', position: { x: -2.0, y: 1.0, z: 2.0 }, rotation: { x: 0, y: 0, z: 0 }, color: '#fff4e6', intensity: 1.67, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true, radius: 0.0, softness: 0.0, useTemperature: true, temperature: 5500 },
-    { id: generateLightId(), type: 'Point', position: { x: 2.0, y: -1.0, z: 1.0 }, rotation: { x: 0, y: 0, z: 0 }, color: '#FFD6AA', intensity: 0.56, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: false, castShadow: true, radius: 0.0, softness: 0.0, useTemperature: true, temperature: 3500 },
-    { id: generateLightId(), type: 'Point', position: { x: 0.0, y: -5.0, z: 2.0 }, rotation: { x: 0, y: 0, z: 0 }, color: '#E0EEFF', intensity: 0.28, falloff: 0, falloffType: 'Quadratic', fixed: true, visible: false, castShadow: true, radius: 0.0, softness: 0.0, useTemperature: true, temperature: 7500 }
+    { id: generateLightId(), type: 'Point', position: { x: -2.0, y: 1.0, z: 2.0 }, rotation: { x: 0, y: 0, z: 0 }, color: '#fff4e6', intensity: 1.67, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true, radius: 0.375, hideSphere: true, softness: 0.0, useTemperature: true, temperature: 5500 },
+    { id: generateLightId(), type: 'Point', position: { x: 2.0, y: -1.0, z: 1.0 }, rotation: { x: 0, y: 0, z: 0 }, color: '#FFD6AA', intensity: 0.56, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: false, castShadow: true, radius: 0.3062, hideSphere: true, softness: 0.0, useTemperature: true, temperature: 3500 },
+    { id: generateLightId(), type: 'Point', position: { x: 0.0, y: -5.0, z: 2.0 }, rotation: { x: 0, y: 0, z: 0 }, color: '#E0EEFF', intensity: 0.28, falloff: 0, falloffType: 'Quadratic', fixed: true, visible: false, castShadow: true, radius: 0.9291, hideSphere: true, softness: 0.0, useTemperature: true, temperature: 7500 }
 ];
 
 export const LightingFeature: FeatureDefinition = {
@@ -108,8 +110,10 @@ export const LightingFeature: FeatureDefinition = {
     },
     viewportConfig: { componentId: 'overlay-lighting', renderOrder: 50, type: 'dom' },
     // True Area Lights (ptAreaLights) went when every Point got a Size (ADR-0153): an old share
-    // link's 'pal2' still decodes, and nothing reads it.
-    retiredParams: { ptAreaLights: 'pal2' },
+    // link's 'pal2' still decodes, and nothing reads it. The Hardness (shadowSoftness) went when a
+    // light's Size became its shadow's softness (ADR-0154): an old link's 'ss' still decodes, and
+    // migration v14 converts it into the lights' Sizes.
+    retiredParams: { ptAreaLights: 'pal2', shadowSoftness: 'ss' },
     engineConfig: {
         toggleParam: 'advancedLighting',
         mode: 'compile',
@@ -250,7 +254,7 @@ export const LightingFeature: FeatureDefinition = {
         // the "HQ" toggle in ShadowControls (next to Jitter). No noAccumReset —
         // changing quality changes the converged image, so accumulation resets.
         // (Old "Hard" binary option dropped — redundant: Lite is faster + softer,
-        // and sharp shadows come from a high Hardness/uShadowSoftness.)
+        // and sharp shadows come from a light of Size 0, ADR-0154.)
         shadowAlgorithm: {
             type: 'float', default: 0.0, label: 'Shadow Quality', shortId: 'sa',
             group: 'shadows',
@@ -323,20 +327,22 @@ export const LightingFeature: FeatureDefinition = {
             description: 'Toggle shadow casting at runtime without recompiling.',
             helpId: 'shadows',
         },
-        // NB: this is the "Jitter" toggle (stochastic soft-shadow jitter for
-        // Point/Directional lights of no size) — NOT area lights (a light's Size, ADR-0153).
-        // The param key stays `areaLights` for scene back-compat; the user-facing name is
-        // "Shadow Jitter".
+        // NB: this is the "Jitter" toggle (Direct mode's stochastic soft shadows: a sized light's
+        // shadow ray jittered within its size, the penumbra from accumulation instead of the
+        // analytic march) — NOT area lights (a light's Size, ADR-0153). It does nothing in path
+        // tracing, where a Size gives soft shadows and Size 0 crisp ones (ADR-0154), and the
+        // Shadows popup hides it there. The param key stays `areaLights` for scene back-compat;
+        // the user-facing name is "Shadow Jitter".
         areaLights: {
             type: 'boolean', default: false, label: 'Shadow Jitter', shortId: 'al', uniform: 'uAreaLights',
             group: 'shadows',
             hidden: true,
             condition: { param: 'shadowsCompile', bool: true },
-            description: 'Stochastic soft-shadow jitter for lights of no size (penumbra via accumulation). Off = sharp analytic shadows. A Point with a Size takes its softness from its size.',
+            description: 'Direct mode: a sized light\'s soft shadow from jittered rays and accumulation, instead of the analytic penumbra. Lights of Size 0 stay crisp. Path tracing has no use for it: a light\'s Size gives it soft shadows.',
             helpId: 'shadows',
             // RUNTIME toggle (uAreaLights uniform) — no recompile. The jitter is a
             // cheap perturbation of the shadow-ray direction ahead of a SINGLE
-            // shadow march (see pbr.ts / pathtracer.ts), so both on/off states
+            // shadow march (see pbr.ts), so both on/off states
             // share one compiled path with nothing for ANGLE to predicate.
             // NO noAccumReset: toggling jitter changes the converged image, so it MUST
             // reset accumulation — otherwise the old (jittered/un-jittered) frame
@@ -347,13 +353,6 @@ export const LightingFeature: FeatureDefinition = {
             min: 0.0, max: 1.0, step: 0.01, group: 'shadows',
             condition: { bool: true },
             description: 'How dark the shadowed regions become (1 = fully black).',
-            helpId: 'shadows',
-        },
-        shadowSoftness: {
-            type: 'float', default: 16.0, label: 'Hardness', shortId: 'ss', uniform: 'uShadowSoftness',
-            min: 2.0, max: 2000.0, step: 1.0, group: 'shadows', scale: 'log',
-            condition: { bool: true },
-            description: 'Higher values give crisper shadows; lower values give wider penumbras. Affects lights of no size only: a Point with a Size, and a Sun, take their shadow softness from their size.',
             helpId: 'shadows',
         },
         shadowSteps: {
@@ -465,16 +464,17 @@ export const LightingFeature: FeatureDefinition = {
             // Physical Fog: features/volumetric (path tracing only, ADR-0152)
         }
 
-        // The stochastic JITTER ALU is compiled in whenever the shadow march is
+        // Direct's stochastic JITTER ALU is compiled in whenever the shadow march is
         // compiled — it is NOT gated on a separate compile toggle. Its on/off
         // state (`uAreaLights`) is a RUNTIME uniform, and a single shadow march
         // handles both states (the jitter only perturbs the ray direction ahead
-        // of it — see pbr.ts / pathtracer.ts), so there is nothing for ANGLE to
-        // predicate and no recompile when the user toggles it. The ALU is ~44ms
-        // Direct / ~3ms PT (sub-noise; §2.6), cheap enough to always pay so the
-        // runtime Jitter button is ALWAYS available. Decoupling from the old
-        // `ptStochasticShadows` compile gate also fixes the stuck-false quirk
-        // where that gate, preserved across setFormula, hid the button forever.
+        // of it — see pbr.ts), so there is nothing for ANGLE to predicate and no
+        // recompile when the user toggles it. The ALU is ~44ms of Direct's compile
+        // (sub-noise; §2.6), cheap enough to always pay so the runtime Jitter button
+        // is ALWAYS available. Decoupling from the old `ptStochasticShadows` compile
+        // gate also fixes the stuck-false quirk where that gate, preserved across
+        // setFormula, hid the button forever. The path tracer has no jitter (a light's
+        // Size softens its shadow, ADR-0154): it takes shadowsCompiled only.
         const stochasticShadows = shadowsCompiled;
 
         const isPathTracing = config.renderMode === 'PathTracing' || state?.renderMode === 1.0;
@@ -487,7 +487,7 @@ export const LightingFeature: FeatureDefinition = {
             builder.addDefine('RENDER_MODE_PATHTRACING', '1');
             builder.addUniform(OPAQUE_ZERO, 'int');   // backingOnly; path-tracing code reads it (chunks/opaque_loop.ts)
             // Deferred: the volumetric feature (registered after this one) arms the medium.
-            builder.addDeferredIntegrator(() => getPathTracerGLSL(isLite, MAX_LIGHTS, stochasticShadows, builder.claimPathMedium()));
+            builder.addDeferredIntegrator(() => getPathTracerGLSL(isLite, MAX_LIGHTS, shadowsCompiled, builder.claimPathMedium()));
         } else {
             const useCookTorrance = state?.specularModel === 1.0;
             builder.addIntegrator(useCookTorrance ? LIGHTING_SHARED : LIGHTING_SHARED_CORE);

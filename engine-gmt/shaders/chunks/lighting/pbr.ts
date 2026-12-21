@@ -99,16 +99,18 @@ ${extraInvariants}
         if (calcShadows && uShadows > 0.5 && uLightShadows[i] > 0.5) {
             vec3 shadowL = l;
             float shadowDist = distToLight;
-            // A light's angular size sets its penumbra. A Sun: the tangent of its angular half-width,
-            // which UniformManager packs in uLightRadius (grep SUN LIGHTS; 0 for a plain Directional
-            // light). A Point with a Size (type 2): its radius over its distance, capped at the path
-            // tracer's apparent radius (half the distance). Size 0 keeps the global Hardness.
+            // A light's angular size sets its penumbra (ADR-0154: there is no global Hardness). A Sun
+            // or a Directional light: the tangent of its angular half-width, which UniformManager
+            // packs in uLightRadius (grep SUN LIGHTS; 0 for Size 0). A Point with a Size (type 2):
+            // its radius over its distance, capped at the path tracer's apparent radius (half the
+            // distance). Size 0 is crisp: k 2000 (lightSize.ts CRISP_SHADOW_K, the old Hardness
+            // slider's top and the k Shadow Jitter marches with, below).
             float tanHalf = isDirectional ? uLightRadius[i] : (type > 1.5 ? min(uLightRadius[i] / distToLight, 0.5) : 0.0);
-            float shK = tanHalf > 0.0 ? 2.0 / tanHalf : uShadowSoftness;
+            float shK = tanHalf > 0.0 ? 2.0 / tanHalf : 2000.0;
 ${stochasticShadows ? `
             // Stochastic jitter (runtime toggle uAreaLights — no recompile).
-            // Perturb the shadow ray within the light's disc and march
-            // near-binary (high shK); the soft penumbra emerges from
+            // Perturb the shadow ray within the light's size and march
+            // near-binary (shK CRISP_SHADOW_K); the soft penumbra emerges from
             // accumulating jittered samples across frames. Only this cheap ALU
             // is conditional — there is a SINGLE GetSoftShadow march either way,
             // so fxc has nothing to predicate and FPS is unchanged when off.

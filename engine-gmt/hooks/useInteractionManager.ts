@@ -8,6 +8,7 @@ import { useEngineStore } from '../../store/engineStore';
 import { useAnimationStore } from '../../store/animationStore';
 import { INTERACTION_SOURCES } from '../interaction/interactionSources';
 import { padCoordToLightEuler } from '../features/lighting/utils/GizmoMath';
+import { isNewLightPlacing, markNewLightPlacing, newLightSizePatch } from '../features/lighting/utils/lightMenuUtils';
 import { isDirectionalType } from '../types/graphics';
 
 
@@ -332,6 +333,10 @@ export const useInteractionManager = (canvasRef: RefObject<HTMLDivElement>) => {
 
                             const placementParams: Record<string, any> = { visible: true, castShadow: true, position: finalPos };
                             if (!draggedLight.visible) placementParams.fixed = false;
+                            // A light the "+" is dragging out takes the Size for where it lands (ADR-0154).
+                            if (isNewLightPlacing(draggedLight.id)) {
+                                Object.assign(placementParams, newLightSizePatch({ type: draggedLight.type, position: finalPos, fixed: placementParams.fixed ?? draggedLight.fixed }));
+                            }
                             state.updateLight({ index: dragIdx, params: placementParams });
 
                             if (!state.lighting.shadows) state.setLighting({ shadows: true });
@@ -344,7 +349,10 @@ export const useInteractionManager = (canvasRef: RefObject<HTMLDivElement>) => {
 
         const handlePointerUp = () => {
             const state = useEngineStore.getState();
-            if (state.draggedLightIndex !== null) state.setDraggedLight(null);
+            if (state.draggedLightIndex !== null) {
+                markNewLightPlacing(state.draggedLightIndex, false);
+                state.setDraggedLight(null);
+            }
             endLightDragSession(); // release the HUD light-drag 'gizmo' session if it was active
 
             // End the active pick via the shared helpers (which also release the

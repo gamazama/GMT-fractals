@@ -249,7 +249,7 @@ const REFINE_MARKERS = ['uRefineSteps', 'dPrev', 'REFINE_HARD_CAP', 'damped-bise
     ck(`medium on emits "${m}"`, on.includes(m), m);
   }
   ck('medium off: QMC dims collapsed (6, comment ends at Russian roulette)',
-    off.includes("const int QMC_PT_PER_BOUNCE = 6;   // +0 light pick / lobe, +1 the light's cone (a sized light's point, or Shadow Jitter's), +2 the sized light a bounce ray tests, +3 env-NEE direction, +4 bounce direction, +5 Russian roulette\n"));
+    off.includes("const int QMC_PT_PER_BOUNCE = 6;   // +0 light pick / lobe, +1 the light's cone (a sized light's point or direction), +2 the sized light a bounce ray tests, +3 env-NEE direction, +4 bounce direction, +5 Russian roulette\n"));
   ck('medium off: signature and hit collapsed',
     off.includes('float seed) {\n') && off.includes('    bool hit = true;\n'));
   ck('medium off: no fog block after the QMC loop',

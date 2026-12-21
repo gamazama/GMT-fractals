@@ -50,7 +50,7 @@ import { Z } from '../../components/ui/zIndex';
 import { ShadowIcon, GizmoIcon, ChevronDown, ChevronUp, PlusIcon } from '../../components/Icons';
 import { getLightFromSlice } from '../features/lighting';
 import { activeLightPopup } from '../features/lighting/utils/GizmoMath';
-import { buildCoreLightMenuItems, buildLightActionItems, newLightPatch } from '../features/lighting/utils/lightMenuUtils';
+import { buildCoreLightMenuItems, buildLightActionItems, newLightPatch, newLightSizePatch, markNewLightPlacing } from '../features/lighting/utils/lightMenuUtils';
 import { replaceWithSunAndSky } from '../features/sunsky/skyTurnOn';
 import type { LightType } from '../types';
 import { MAX_LIGHTS } from '../../data/constants';
@@ -281,7 +281,12 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
         state.addLight();
         const newLights = (useEngineStore.getState() as any).lighting?.lights ?? [];
         const newLight = newLights[newLights.length - 1];
-        if (newLight) state.setDraggedLight(newLight.id);
+        if (newLight) {
+            // Its Size follows where it lands (newLightSizePatch; useInteractionManager places it).
+            state.updateLight({ index: newLights.length - 1, params: newLightSizePatch(newLight) });
+            markNewLightPlacing(newLight.id, true);
+            state.setDraggedLight(newLight.id);
+        }
         if (!isMobileMode) {
             setActiveMenuIndex(null);
             setHoveredLight(null);

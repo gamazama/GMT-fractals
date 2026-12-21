@@ -7,7 +7,7 @@
 // runtime cost = the selected path and switching HQ↔Lite needs NO recompile
 // (same pattern as the jitter toggle — see pbr.ts). Lite/HQ compile identically,
 // so bundling them is ~free. The dedicated binary "Hard" march is no longer a
-// Direct path (Direct always uses this soft march; hardness = uShadowSoftness/k);
+// Direct path (Direct always uses this soft march; its k from the light's size, ADR-0154);
 // GetHardShadow remains the binary visibility march (volumetric scatter's light
 // shadows); the path tracer's NEE marches with the same step (hardMarchStepGLSL)
 // in neeVisibility (pathtracer.ts), two rays in one loop.

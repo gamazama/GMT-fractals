@@ -46,9 +46,9 @@ export const ANCHOR = {
     lightGizmoBtn: 'light-gizmo-btn',
     lightAnchor: 'light-anchor',
     lightPopupMenu: 'light-popup-menu',
+    lightSize: 'light-size',
     shadowPanel: 'shadow-panel',
     shadowAreaBtn: 'shadow-area-btn',
-    shadowSoftness: 'param:shadowSoftness',
     shadowSteps: 'param:shadowSteps',
 
     // Per-light gizmo (suffix with index 0..2)

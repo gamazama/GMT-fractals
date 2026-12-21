@@ -93,7 +93,7 @@ export const ${name}: FractalDefinition = {
             materials: { diffuse: 1.05, reflection: 0.08, specular: 1.3, roughness: 0.38, rim: 0.25, rimExponent: 2.0, emission: 0.0, envIntensity: 0.066, envVisible: 0 },
             ao: { aoIntensity: 0.4, aoSpread: 0.4, aoSamples: 8, aoEnabled: true, aoMode: false },
             atmosphere: { fogNear: 1.0, fogFar: 14.0, fogColor: '#140a05', fogDensity: 0.0, glowIntensity: 0.006, glowSharpness: 2.0, glowColor: '#e07a4f', glowMode: false },
-            lighting: { shadows: true, shadowSoftness: 16.0, shadowIntensity: 1.0, shadowBias: 0.0025 },
+            lighting: { shadows: true, shadowIntensity: 1.0, shadowBias: 0.0025 },
             optics: { camType: 0, camFov: 55 },
         },
         // cameraHint: ${JSON.stringify(cam)}
@@ -103,7 +103,8 @@ export const ${name}: FractalDefinition = {
         targetDistance: 3.5,
         cameraMode: 'Orbit',
         lights: [
-            { type: 'Directional', position: { x: 1.2, y: 1.6, z: 2.0 }, rotation: { x: 0, y: 0, z: 0 }, color: '#fff2e6', intensity: 1.1, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true },
+            // size: the shadow softness the old default Hardness 16 gave (lightSize.ts directionalSizeForHardness)
+            { type: 'Directional', position: { x: 1.2, y: 1.6, z: 2.0 }, rotation: { x: 0, y: 0, z: 0 }, color: '#fff2e6', intensity: 1.1, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true, size: 14.25 },
         ],
     },
 };

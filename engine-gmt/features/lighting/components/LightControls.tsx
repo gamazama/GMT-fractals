@@ -20,6 +20,7 @@ import { evaluateTrackValue } from '../../../../utils/timelineUtils';
 import { LightType, isDirectionalType } from '../../../types';
 import type { SunShape } from '../../../types/graphics';
 import { SUN_SHAPE_ORDER, sunShapeOf, MOON_PHASE_DEFAULT } from '../../sunsky/sunShapes';
+import { DIRECTIONAL_SIZE_MIN } from '../lightSize';
 import { Dropdown } from '../../../../components/Dropdown';
 import { LightDirectionControl } from './LightDirectionControl';
 import { kelvinToHex } from '../../../../utils/colorUtils';
@@ -40,7 +41,11 @@ const RADIUS_MAPPING = mappingForScale(
 const POWER_MAPPING = mappingForVirtual('lighting.light0_intensity');
 const RANGE_MAPPING = mappingForVirtual('lighting.light0_falloff');
 /** A Sun's angular size, degrees: from a tenth of the real sun to a wall of light. */
-const SUN_SIZE_MAPPING = mappingForScale('log', 0.05, 120);
+const SUN_SIZE_MAPPING = mappingForScale('log', DIRECTIONAL_SIZE_MIN, 120);
+/** A Directional light's Size (ADR-0154): the Sun's, with an exact 0 (crisp shadows) at its far left. */
+const DIRECTIONAL_SIZE_MAPPING = mappingForScale('log', DIRECTIONAL_SIZE_MIN, 120, { reserveZero: true });
+/** An angle in degrees, as the light popup shows one. */
+const formatDegrees = (v: number) => `${v < 10 ? v.toFixed(2) : v.toFixed(1)}°`;
 
 /** How far a press on a light orb (or on the light bar's "+") moves before it is a drag rather than a tap (CSS px). */
 const ORB_DRAG_SLOP_PX = 6;
@@ -197,6 +202,7 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
     const menuBtnRef = useRef<HTMLButtonElement>(null);
     const lightAnchorRef = useTutorAnchor('light-anchor');
     const lightMenuAnchorRef = useTutorAnchor('light-popup-menu');
+    const lightSizeAnchorRef = useTutorAnchor('light-size');
 
     // Animation Store for Keyframing
     const { addTrack, addKeyframe, removeKeyframe, removeTracks, snapshot, currentFrame, sequence, isPlaying } = useAnimationStore();
@@ -340,7 +346,7 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
         const rect = s.shape === 'Softbox' || s.shape === 'Strip';
         const moon = s.shape === 'Moon';
         const phaseAuto = light.phaseAuto !== false;
-        const deg = (v: number) => `${v < 10 ? v.toFixed(2) : v.toFixed(1)}°`;
+        const deg = formatDegrees;
         return (
             <div className="space-y-1 pt-1">
                 <Dropdown
@@ -432,12 +438,28 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
     // A Point's Size (ADR-0153): the radius of the sphere it lights as, and of its visible ball.
     // 0 (the slider's far left) is a point light; above it, an area light whose shadows soften with
     // its size in both render modes. Visible Sphere shows or hides the ball: it lights the same.
+    // A Directional light's Size (ADR-0154): the angle it spans, degrees, as a Sun's; its shadow
+    // softens with it in both modes, and 0 (the far left) is crisp. A Sun's is in its Shape section.
     const renderSizeSection = () => {
+        if (light.type === 'Directional') {
+            const size = light.size ?? 0;
+            return (
+                <Slider
+                    label="Size"
+                    value={size}
+                    min={0} max={120} step={0.01}
+                    mapping={DIRECTIONAL_SIZE_MAPPING}
+                    mapTextInput={false}
+                    overrideInputText={size > 0 ? formatDegrees(size) : '0°'}
+                    onChange={(v) => updateLight({ index, params: { size: v } })}
+                />
+            );
+        }
         if (isDirectionalType(light.type)) return null;
         const radius = light.radius ?? 0;
         const sized = radius > 0.001;   // as UniformManager reads it
         return (
-            <div className="space-y-1">
+            <div className="space-y-1" ref={lightSizeAnchorRef}>
                 <Slider
                     label="Size"
                     value={radius}

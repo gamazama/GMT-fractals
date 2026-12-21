@@ -17,12 +17,12 @@ The engine utilizes a sophisticated **Physically Based Rendering (PBR)** approxi
 ## Top Bar Interaction
 - **Environment**: The square at the left of the light orbs opens the Ground and the Sky around the fractal (see *Environment*).
 - **Light Orbs**: Click an orb to toggle that light on/off.
-- **Hover Popup**: Hover over any orb to open its settings popup — Power, Range, Color/Temperature, Cast Shadows, and a direction control for Directional and Sun lights.
+- **Hover Popup**: Hover over any orb to open its settings popup — Power, Range, Size, Color/Temperature, Cast Shadows, and a direction control for Directional and Sun lights.
 - **Anchor Icon**: In the popup header, the anchor icon toggles between **World** (cyan) and **Headlamp** (orange) mode. See *Attachment Mode* below.
 - **☰ Menu**: Opens options for Light Type, Intensity Unit, Falloff Curve, Duplicate, and Delete.
 - **Right-click**: Opens the quick context menu (same options as ☰, plus a help section).
 - **Drag & Drop**: Drag a light orb onto the 3D viewport to place it near the visible surface. Automatically enables shadows and gizmos on drop.
-- **Add (+)**: An empty slot's **+** asks what to add: Point, Directional or Sun. Drag it onto the viewport instead to place a Point light where you let go.
+- **Add (+)**: An empty slot's **+** asks what to add: Point, Directional or Sun. Drag it onto the viewport instead to place a Point light where you let go. A new Point or Directional light comes with a Size, so its shadow is a little soft; drag Size to 0 for a crisp one.
 - **Expand (↓)**: The small chevron at the right of the light orbs expands the studio to show all 8 light slots.
 
 ## Lights
@@ -56,6 +56,7 @@ Emits parallel light rays from infinity.
 - **Position**: Irrelevant. Only **Rotation** matters.
 - **Falloff**: Disabled (Infinite range). The light creates a constant wall of illumination.
 - **Shadows**: Orthographic (Parallel) shadows. Ideally suited for "Sunlight" effects.
+- **Size**: the angle the light spans, in degrees, as a Sun's. 0 (the slider's far left) gives crisp shadows; the larger the angle, the softer they are, in both render modes. Nothing is drawn in the sky: for a light you can see, use a Sun.
 - **Visuals**: Indicated by a Sun icon (Rayed Circle) in the top bar.
 
 ### Sun
@@ -88,14 +89,14 @@ Open a Point light's popup and drag **Size** up from 0. That is all: no setting 
 A sized light fades with distance exactly as its **Falloff Curve** and **Range** say, from its centre, the same as a light of Size 0. Size changes how soft the shadows are, not how bright the light is. Very close up (nearer than two radii) the light counts as no wider than a 60° disc, so a large light next to a surface still lights it.
 
 ## Older scenes
+- Shadows had one **Hardness** for every light until December 2026. A scene saved in Direct, or path traced with Shadow Jitter on, opens with each shadow-casting light given the Size that Hardness gave its shadow (measured at the point the camera orbits), its ball hidden, so it looks as it did. One saved path traced with Jitter off keeps Size 0: its shadows stay crisp, in Direct too now.
 - A **Sphere** light (the light type before Size) opens as a Point with that Size. It looks as it did in Path Tracing; in Direct its shadows now soften with its size. With **True Area Lights** off it used to path trace as a point; now it lights as its size.
 - A Point that showed a ball now lights as that ball: its shadows are softer, by the ball's size.
 - A Point whose ball was hidden opens at Size 0, as it lit before.
 - Older path-traced Sphere lights had an extra inverse-square fade built in. When one is opened, it is rewritten with a Quadratic falloff, a Range and a Power that keep the look, so its numbers will have changed.
 
-## Settings that don't apply to a sized light
-- **Hardness** (Shadows): sets the softness of lights of no size only.
-- **Shadow Jitter**: softens the shadows of lights of no size. A sized light's softness comes from its size.
+## Size 0
+A light of Size 0 casts crisp shadows in both render modes. There is no other softness setting: a light's Size is its shadow's softness.
 
 ## Performance
 No compile switch and no cost per frame. With several sized lights, each bounce ray tests one of them, picked at random.
@@ -214,27 +215,22 @@ Each light has its own **Cast Shadow** checkbox, so you can choose exactly which
 ## The Tech: SDF Shadows
 We do not use Shadow Maps (rasterization) or BVH Raytracing. We march a ray from the surface *towards* the light.
 
+## Softness: each light's Size
+How soft a shadow is comes from the size of the light that casts it, as with a real lamp, in both render modes: a Point's **Size** (its radius), a Directional light's or a Sun's **Size** (an angle). **Size 0 casts crisp shadows.** A shadow is sharp where the object casting it is close and widens with distance. Set it in each light's popup (see *Light Size*).
+
 ## Parameters
-- **Hardness**: Controls penumbra width for **lights of no size** (a Point of Size 0, a Directional light). Uses a logarithmic scale.
-  - **Low (2–10)**: Pin-point light source. Sharp, hard shadows.
-  - **Medium (50–200)**: Moderate-sized light. Visible penumbra.
-  - **High (500–2000)**: Very large light. Extremely soft, diffuse shadows.
-  - *A Point with a Size, and a Sun, ignore this: their softness comes from their size.*
 - **Intensity**: The opacity of the shadow. Lower this to simulate ambient light filling in the dark spots.
 - **Bias**: **Critical Setting**.
   - Pushes the shadow start point away from the surface.
   - **Too Low**: "Shadow Acne" (Black noise/speckles on the surface).
   - **Too High**: "Peter Panning" (Shadow detaches from the object).
 
-## Soft Shadow Jitter (formerly "Area Lights")
-A **compile-time feature** — enable it in the shadow settings to recompile the shader with stochastic shadow code. Once on, the engine perturbs the shadow ray within a cone to *fake* soft shadows on Point and Directional lights via accumulation. This is a fast approximation, not physically correct.
+## Shadow Jitter (Direct mode)
+The **Jitter** button in the shadow panel, in Direct mode. Direct draws a sized light's soft shadow edge with an estimate from one shadow ray; with Jitter on, each frame aims the ray at a different point of the light instead, and the edge forms as the image accumulates: noisier at first, truer once it settles. A light of Size 0 stays crisp either way. No recompile.
 
-For *true* area lights with geometrically-correct soft shadows and visible highlights, give a Point a **Size** instead (see *Light Size*). Jitter softens lights of no size; a sized light's softness comes from its size.
+Path tracing has no Jitter button: it always traces a sized light's shadow this way.
 
-### Shadow Quality Levels
-- **Hard Only**: Traditional sharp shadows with no stochastic sampling. Fastest.
-- **Lite Soft**: A lighter stochastic pass — good balance of quality and speed.
-- **Robust Soft**: Full stochastic sampling for the highest-quality soft shadows.
+The **HQ** button beside it picks the more accurate of Direct's two soft-shadow estimates (slower).
 
 ### How it looks
 - Shadows may appear noisy or grainy while the camera is moving.

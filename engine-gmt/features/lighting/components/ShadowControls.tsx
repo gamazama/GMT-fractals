@@ -13,6 +13,9 @@ const ShadowSettingsPopup = () => {
     // button is present whenever shadows can cast. (Was gated on the now-deprecated
     // ptStochasticShadows, which got stuck false across formula switches.)
     const jitterAvailable = useEngineStore(s => s.lighting?.shadowsCompile !== false);
+    // Shadow Jitter is Direct mode's (ADR-0154): in path tracing a light's Size gives soft shadows
+    // and Size 0 crisp ones, so the button would do nothing there and is hidden.
+    const pathTracing = useEngineStore(s => (s.lighting?.renderMode ?? 0) >= 0.5);
     const areaLights = useEngineStore(s => s.lighting?.areaLights);
     // Soft-shadow quality is a RUNTIME uniform now (shadowAlgorithm: <0.5 = HQ
     // Robust IQ penumbra, else Lite). HQ + Lite compile identically, so this
@@ -42,7 +45,7 @@ const ShadowSettingsPopup = () => {
                                 HQ
                             </button>
                         )}
-                        {jitterAvailable && (
+                        {jitterAvailable && !pathTracing && (
                             <button
                                 ref={areaAnchor}
                                 onClick={() => {
@@ -51,7 +54,7 @@ const ShadowSettingsPopup = () => {
                                     handleInteractionEnd();
                                 }}
                                 className={`text-[9px] font-bold px-2 py-0.5 rounded border transition-colors ${areaLights ? 'bg-secondary/20 text-secondary border-secondary/50' : 'bg-surface-header text-fg-dim border-line/20'}`}
-                                title="Stochastic shadow jitter — softens the shadows of lights of no size via accumulation. For a physical area light, give a Point a Size instead."
+                                title="Direct mode: a sized light's soft shadow from jittered rays as the image accumulates, instead of the smooth estimate. A light's Size sets how soft its shadow is; Size 0 stays crisp."
                             >
                                 Jitter
                             </button>

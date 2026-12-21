@@ -31,6 +31,7 @@
 import { registerMigration, renameSlice, flagMigrationNotice } from '../engine/migrations';
 import { convertLegacyEnvLevels, presetIsPathTraced, retarget } from '../engine-gmt/features/envLevels';
 import { migrateLegacyWeavePreset } from '../engine-gmt/utils/weaveMigration';
+import { convertPresetHardness, DEFAULT_HARDNESS } from '../engine-gmt/features/lighting/lightSize';
 
 registerMigration({
     version: 1,
@@ -596,6 +597,66 @@ registerMigration({
                 delete light.unifiedFalloff;
             }
         }
+        return p;
+    },
+});
+
+// v14 (2026-12-21) — a light's Size is its shadow's softness (the owner's calls, ADR-0154). The global
+// Hardness (`lighting.shadowSoftness`) went; Size 0 is crisp in both modes, and a Directional light has
+// a Size too (an angle, as a Sun's). Each save keeps the look of the mode it was saved in
+// (engine-gmt/features/lighting/lightSize.ts, `convertPresetHardness`, the one conversion):
+//  - Saved in Direct, or path traced with Shadow Jitter on: each shadow-casting light of Size 0 gets the
+//    Size its Hardness gave it, its ball hidden: a Point the radius 2·d / Hardness, d its distance to
+//    the point the camera orbits (Direct's penumbra then matches there; below Hardness 4 it cannot,
+//    the radius stops at half the distance), a Directional light the angle whose tan(half) is
+//    2 / Hardness. A light with a Size keeps it; one that casts no shadow keeps Size 0.
+//  - Path traced with Jitter off, or with shadows off: Size 0 stays (crisp, as its path-traced shadows
+//    were; Direct turns crisp for it).
+//  - A Directional light's `size` did nothing before (one that had been a Sun kept its Sun's): it is
+//    rewritten either way.
+//  - The pre-feature formats (a top-level `shadows` block, versions 1 to 4) loaded at the default
+//    Hardness 16, their own `shadows.softness` never read: they convert at 16, by the same cases. A
+//    save's mode is read as v9 reads it (a version-5 save's top-level renderMode included).
+//  - Keyframes, LFOs and modulation rules on the Hardness are dropped (there were none in the owner's
+//    saves), and a scene the user opened says so (HARDNESS_KEYS_NOTICE, app-gmt/legacyNotice.ts).
+//  - Idempotent by key, as v12 and v13 are: `shadowSoftness` (or the old format's `shadows.softness`)
+//    is deleted once converted, so a replay (the version tag is not persisted) finds nothing. A scene
+//    saved since names neither, and its Size-0 lights stay crisp. Old share links still decode 'ss'
+//    (the lighting feature's retiredParams).
+// @see docs/adr/0154-a-lights-size-is-its-shadows-softness.md
+export const HARDNESS_KEYS_NOTICE = 'app-gmt.hardness-keyframes';
+const HARDNESS_TARGET = 'lighting.shadowSoftness';
+
+/** Drops the keyframe track, LFOs and modulation rules on the Hardness; true if there were any. */
+const dropHardnessDrivers = (p: any): boolean => {
+    let dropped = false;
+    const tracks = p?.sequence?.tracks;
+    if (tracks && typeof tracks === 'object' && HARDNESS_TARGET in tracks) { delete tracks[HARDNESS_TARGET]; dropped = true; }
+    if (Array.isArray(p?.animations)) {
+        const kept = p.animations.filter((a: any) => a?.target !== HARDNESS_TARGET);
+        if (kept.length !== p.animations.length) { p.animations = kept; dropped = true; }
+    }
+    const mod = p?.features?.modulation;
+    if (Array.isArray(mod?.rules)) {
+        const kept = mod.rules.filter((r: any) => r?.target !== HARDNESS_TARGET);
+        if (kept.length !== mod.rules.length) { mod.rules = kept; dropped = true; }
+    }
+    return dropped;
+};
+
+registerMigration({
+    version: 14,
+    id: 'app-gmt.hardness-to-size',
+    apply: (p: any) => {
+        const lighting = p?.features?.lighting;
+        const named = !!lighting && typeof lighting === 'object' && 'shadowSoftness' in lighting;
+        const legacy = !named && !!p?.shadows && typeof p.shadows === 'object' && 'softness' in p.shadows;
+        if (!named && !legacy) return p;
+        const saved = named ? Number(lighting.shadowSoftness) : DEFAULT_HARDNESS;
+        if (named) delete lighting.shadowSoftness; else delete p.shadows.softness;
+        if (dropHardnessDrivers(p)) flagMigrationNotice(p, HARDNESS_KEYS_NOTICE);
+        // A non-number (hand-written data) took the param's default.
+        convertPresetHardness(p, Number.isFinite(saved) && saved > 0 ? saved : DEFAULT_HARDNESS);
         return p;
     },
 });

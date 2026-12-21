@@ -93,7 +93,7 @@ export interface PanelWidgets {
  *    Group-filtered feature — { type: 'feature', id: 'optics',
  *                               groupFilter: 'surface' }
  *    Whitelist a few params — { type: 'feature', id: 'lighting',
- *                               whitelistParams: ['shadows', 'shadowSoftness'] }
+ *                               whitelistParams: ['shadows', 'shadowIntensity'] }
  *    Conditional sub-block — any item type can carry `showIf`. */
 /** Help-system fields shared by every PanelItem variant. The wrapper
  *  PanelRouter emits around the item carries `data-help-id={helpId}`

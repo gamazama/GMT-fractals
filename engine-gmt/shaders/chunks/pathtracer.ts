@@ -24,36 +24,23 @@ export const PATH_MEDIUM_STEP_WEIGHT = {
 export const SPHERE_LIGHT_COUNT = 'uSphereLightCount';
 export const SPHERE_LIGHT_IDX = 'uSphereLightIdx';
 
-export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochasticShadows: boolean = true, medium: boolean = false) => {
+export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, shadowsCompiled: boolean = true, medium: boolean = false) => {
     const M = (glsl: string) => (medium ? glsl : '');
 
-    // The lighting feature passes shadowsCompiled here (features/lighting, grep stochasticShadows).
-    const shadowsCompiled = stochasticShadows;
+    // shadowsCompiled: the lighting feature's shadow march is compiled (features/lighting).
     const loopLimit = isMobile ? '2' : 'maxBounces';
     // PT shadows are ALWAYS a single binary-visibility march (neeVisibility, GetHardShadow's math),
     // aimed by NEE's cone sampler (neeLightSetup): a light of Size 0 is a delta light, physically
     // hard-shadowed, and a sized light's shadow ray goes to the point its cone picked on it, so a
     // hard test toward it is correct: its penumbra comes from accumulation, not an analytic march.
+    // Shadow Jitter does nothing here (ADR-0154): a light's Size softens its shadow, Size 0 is crisp.
     // @see docs/adr/0074
-    //
-    // Shadow JITTER (fake-soft shadows for a light of Size 0) is a RUNTIME toggle (uAreaLights), not
-    // a compile gate: its cone, from Hardness, aims the shadow ray only, ahead of the one march, so
-    // there is nothing for ANGLE to predicate, FPS is identical off, and toggling it needs no
-    // recompile. `jitterCapable` (ptStochasticShadows / mobile) gates whether that cone is compiled.
-    const jitterCapable = stochasticShadows && !isMobile;
     // The light's shadow ray, for NEE's visibility march (neeVisibility), toward the cone's sample.
     // It is marched only when the shadow feature is compiled (shadowsCompiled): the march it
     // replaced, GetHardShadow, is a stub returning 1.0 (visible) otherwise.
     const shadowLogic = `
         lightRay = NEERay(shadowRo, sampleDir, sampleDist, uShadowSteps, epsRateNEE * dot(sampleDir, viewDirNEE), ${shadowsCompiled});
     `;
-    // Shadow Jitter's cone, for a light of Size 0: the tangent of its half-angle is 2 / Hardness.
-    const jitterCone = jitterCapable ? `
-                else if (uAreaLights > 0.5) {
-                    float spread = 2.0 / max(uShadowSoftness, 0.1);
-                    float s2j = spread * spread / (1.0 + spread * spread);   // sin² of the half-angle
-                    coneExtent = s2j / (1.0 + sqrt(1.0 - s2j));
-                }` : '';
 
     // NEE's light ray, in the two forms of the NEE block below (grep neeVisibility): its set-up
     // (lightIdx given), and its contribution once the march has found lightVisible.
@@ -76,10 +63,12 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochast
                 // ONE cone sampler for every light (ADR-0153). A sized light (a Point with a Size,
                 // the light's own radius): the cone it subtends, sampled uniformly in solid angle; the
                 // shading and the shadow ray both aim at the sample, and pdfSphereDir (per solid
-                // angle, divided by the light-selection probability) is its MIS pdf. Shadow Jitter on
-                // a light of Size 0: a cone from Hardness that aims the shadow ray only; the shading
-                // keeps the axis. Otherwise a cone of extent 0: the axis, a delta light, exactly the
-                // Point and Directional light as they were.
+                // angle, divided by the light-selection probability) is its MIS pdf. A Directional
+                // light with a Size (an angle, ADR-0154): the cone of directions it spans, uniform in
+                // solid angle, shading and shadow aimed at the sample; no ray ever hits it, so light
+                // sampling is its only estimator and needs no MIS (its radiance, irradiance / solid
+                // angle, cancels against the pdf: the contribution is the directional term along the
+                // sample). Size 0: a cone of extent 0, the axis, exactly the delta light it was.
                 //
                 // The radiance that makes a sized light's unoccluded total its power under its own
                 // Falloff / Range is power·att / solidAngle, and it cancels against 1/pdf: the
@@ -100,7 +89,13 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochast
                 isSphere = lightRadius > 0.0;
                 float lr = min(lightRadius, 0.5 * sphereCenterDist);   // sphereLightApparentRadius
                 float coneExtent = 0.0;
-                if (isSphere) coneExtent = sphereLightConeExtent(sphereCenterDist, lr);${jitterCone}
+                if (isSphere) coneExtent = sphereLightConeExtent(sphereCenterDist, lr);
+                else if (isDirectional) {
+                    // uLightRadius = tan of its half angle (UniformManager; 0 for Size 0): the cone
+                    // of a sphere of radius tan seen from sqrt(1 + tan²) away.
+                    float tanHalf = uLightRadius[lightIdx];
+                    coneExtent = sphereLightConeExtent(sqrt(1.0 + tanHalf * tanHalf), tanHalf);
+                }
                 vec2 areaNoise = coneSample;
                 // 1 - cos(theta), uniform in [0, coneExtent] = uniform in solid angle.
                 // sin² from the product form: stable where 1 - cos² is not.
@@ -112,12 +107,12 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochast
                 vec3 coneT, coneB;
                 buildTangentBasis(coneAxis, coneT, coneB);
                 vec3 sampleDir = coneT * (cos(phi) * sinT) + coneB * (sin(phi) * sinT) + coneAxis * cosT;
-                // A sized light: where the sample meets its near side. A jittered Point: the disc
-                // through its centre. A directional light: far away.
-                float sampleDist = isDirectional ? DIR_LIGHT_DIST : sphereCenterDist / max(cosT, 1.0e-3);
+                // A sized light: where the sample meets its near side. A light of Size 0: its centre.
+                // A directional light: far away.
+                float sampleDist = sphereCenterDist;
                 if (isSphere) sampleDist = max(1.0e-5, sphereCenterDist * cosT - sqrt(max(0.0, lr * lr - sphereCenterDist * sphereCenterDist * sin2T)));
-                lDir = isSphere ? sampleDir : coneAxis;
-                distToLight = isSphere ? sampleDist : sphereCenterDist;
+                lDir = sampleDir;   // the axis itself for Size 0 (cosT 1, sinT 0)
+                distToLight = sampleDist;
                 // PT_NEE_ALL_LIGHTS evaluates every light: no selection divisor.
                 int pdfSel;
                 #ifdef PT_NEE_ALL_LIGHTS
@@ -472,7 +467,7 @@ float misPower2(float pdfA, float pdfB) {
 // QMC dimension ids (blue_noise.ts qmc2): one per random decision per bounce.
 // QMC_LENS (0) is the camera's.
 const int QMC_PT_FIRST      = 1;
-const int QMC_PT_PER_BOUNCE = ${medium ? 7 : 6};   // +0 light pick / lobe, +1 the light's cone (a sized light's point, or Shadow Jitter's), +2 the sized light a bounce ray tests, +3 env-NEE direction, +4 bounce direction, +5 Russian roulette${M(', +6 the fog\'s free flight')}
+const int QMC_PT_PER_BOUNCE = ${medium ? 7 : 6};   // +0 light pick / lobe, +1 the light's cone (a sized light's point or direction), +2 the sized light a bounce ray tests, +3 env-NEE direction, +4 bounce direction, +5 Russian roulette${M(', +6 the fog\'s free flight')}
 
 #ifdef PT_ENV_MIS
 #ifdef PT_ENV_MIS_IS
@@ -934,7 +929,7 @@ float cameraFlight(vec3 ro, vec3 rd, float tEnd) {
         // uOpaqueZero keeps it a loop. @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
         int qmcDim = QMC_PT_FIRST + bounce * QMC_PT_PER_BOUNCE;
         vec2 pickSample = vec2(0.0);    // +0: .x picks the light, .y the lobe
-        vec2 coneSample = vec2(0.0);    // +1: the light's cone: the point on a sized light, or Shadow Jitter's direction
+        vec2 coneSample = vec2(0.0);    // +1: the light's cone: the point on a sized light, or a sized Directional light's direction
         vec2 sphereLightSample = vec2(0.0);  // +2: which sized light the bounce ray tests (.x)
         vec2 envSample = vec2(0.0);     // +3: the env-NEE direction
         vec2 dirSample = vec2(0.0);     // +4: the bounce direction

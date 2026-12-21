@@ -19,6 +19,7 @@ import { getProxy } from '../../../engine/worker/WorkerProxy';
 const engine = getProxy();
 import { getViewportCamera } from '../../../engine/worker/ViewportRefs';
 import { LightDirectionControl } from '../../../features/lighting/components/LightDirectionControl';
+import { newLightSizePatch } from '../../../features/lighting/utils/lightMenuUtils';
 import type { ContextMenuItem } from '../../../../types/help';
 import type { FalloffType, IntensityUnit } from '../../../../types/graphics';
 import { isDirectionalType } from '../../../types/graphics';
@@ -103,6 +104,11 @@ const LightPanel = ({ state, actions }: { state: FractalState, actions: FractalA
       if (lighting.lights.length < MAX_LIGHTS) {
           actions.handleInteractionStart('param');
           actions.addLight();
+          // Its Size: the one the old default Hardness gave a light there (ADR-0154).
+          const added = (useEngineStore.getState() as FractalState).lighting?.lights ?? [];
+          if (added.length > lighting.lights.length) {
+              actions.updateLight({ index: added.length - 1, params: newLightSizePatch(added[added.length - 1]) });
+          }
           actions.handleInteractionEnd();
           setActiveLight(lighting.lights.length);
       }
