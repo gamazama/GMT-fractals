@@ -177,7 +177,9 @@ const renderItem = (
                     featureId={item.id}
                     groupFilter={item.groupFilter}
                     whitelistParams={item.whitelistParams}
-                    labelOverrides={item.labelOverrides}
+                    labelOverrides={item.labelOverridesFn
+                        ? { ...item.labelOverrides, ...item.labelOverridesFn(state as never) }
+                        : item.labelOverrides}
                     labelSuffixes={item.labelSuffixes}
                     liftChildrenOf={item.liftChildrenOf}
                     excludeParams={item.excludeParams}

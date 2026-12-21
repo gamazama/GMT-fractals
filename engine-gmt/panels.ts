@@ -329,7 +329,10 @@ export const GmtPanels: PanelManifest = [
             // Color Haze: the gradient's colours in the air, beside Glow (ADR-0152).
             { type: 'compilable', id: 'colorHaze' },
             { type: 'feature', id: 'materials',   groupFilter: 'emission'  },
-            { type: 'feature', id: 'ao',          groupFilter: 'shading'   },
+            // Ambient Occlusion shades Direct's environment light only (shading.ts GetAO): the path
+            // tracer finds the same occlusion with its bounces and never calls it, so there it says so.
+            { type: 'feature', id: 'ao',          groupFilter: 'shading',
+              labelOverridesFn: (s) => ((s as { renderMode?: string }).renderMode === 'PathTracing' ? { aoIntensity: 'Ambient Occlusion (Direct only)' } : undefined) },
         ],
     },
 

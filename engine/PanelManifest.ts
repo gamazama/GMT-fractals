@@ -122,6 +122,10 @@ export type PanelItem =
            *  under different names in different panel contexts (e.g.
            *  atmosphere.fogColor as the Ground's 'Color' vs 'Fog Color'). */
           labelOverrides?: Record<string, string>;
+          /** State-driven label overrides, merged over `labelOverrides` on every render: a param
+           *  named for the scene it is in (e.g. a control only one render mode uses says so in the
+           *  other). Return undefined to keep the static labels. */
+          labelOverridesFn?: (state: EngineStoreState) => Record<string, string> | undefined;
           /** Per-param widgets drawn after the row's label (key → widget id in
            *  componentRegistry, rendered with LabelSuffixProps: the row's feature and
            *  param, so one widget can serve several rows). For a number that belongs to
