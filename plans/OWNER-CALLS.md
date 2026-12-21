@@ -42,3 +42,6 @@ How this file is kept:
 
 5. **FBX camera rig: the After Effects Euler-order check** is still owed (C4D validated it). Needs you in AE.
 6. **MB3D importer: DsyneGrafix DE** stays deferred (its IdesFormula slot has no analytic derivative). Your call.
+7. **MB3D imports now come in with crisp shadows** (they were soft, from the old default Hardness;
+   ADR-0154). MB3D marks these lights "hard shadow", so crisp is closer to the original. Keep them
+   crisp, or give them a new light's Size? Recommendation: keep crisp. (2026-12-21)
