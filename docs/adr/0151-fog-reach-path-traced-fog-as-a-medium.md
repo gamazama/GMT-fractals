@@ -145,3 +145,9 @@ Measured: kleinsideoutside (Glow Strength 0.0044, Surface) brightens 0.300 → 0
 glow now lighting the interior. Speed with glow compiled (GPU timer, the boot scene): Glow Strength 0
 +0.8% and +2.5% (two runs), 0.5 +1.0% and -1.5%; PT Lab bonetower 15.9 → 16.0, metallonian 15.9 →
 16.2 ms/spp, kleinsideoutside as above.
+
+Compile, cold, paired (n = 9), after all three updates: the boot scene's path-tracing program (glow
+compiled, as by default) 7.19 → 7.42 s, +0.23 s, all of it the glow sum in the bounce march (without
+it: level; a one-exp form of the factor: the same +0.2 s); with Volume Scatter 9.21 → 9.21 s against
+the god rays' program. This is a compile cost the owner's rule does not allow by default; it is the
+price of the 2026-12-18 call and sits in its own commit, to be judged.
