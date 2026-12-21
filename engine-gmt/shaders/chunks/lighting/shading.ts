@@ -128,7 +128,7 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     // 3. Ambient Occlusion (Primary): how much of the environment this point sees. It shades the
     // environment's light only (step 8), so with Strength 0 it has nothing to shade and is skipped.
     float ao = 1.0;
-    if (uEnvStrength > 0.001) ao = GetAO(p_ray, n, stochasticSeed);
+    if (uEnvStrength > 0.001 || uAOAllLight > 0.5) ao = GetAO(p_ray, n, stochasticSeed);
 
     // 4. Fresnel & Reflection Setup. F is the share of the environment the coat reflects, and the
     // matte base takes what it leaves (step 7); Fspec is the reflection's weight, Specular included.
@@ -219,7 +219,8 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     envReflection = envReflection * coatPass + coatEnv;
     sunsHighlight *= coatPass;
 #endif
-    return directLighting + reflectionLighting + rimColor + emission + (ambient + envReflection + sunsHighlight) * aoTerm;
+    // An old Direct scene (ao.aoAllLight) keeps the AO on everything, as it was lit.
+    return (directLighting + reflectionLighting + rimColor + emission) * mix(vec3(1.0), aoTerm, uAOAllLight) + (ambient + envReflection + sunsHighlight) * aoTerm;
 }
 `;
 };

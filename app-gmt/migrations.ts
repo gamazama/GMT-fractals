@@ -498,7 +498,13 @@ registerMigration({
     version: 11,
     id: 'app-gmt.env-strength-visible',
     apply: (p: any) => {
-        if (convertLegacyEnvLevels(p)) flagMigrationNotice(p, ENV_LEVELS_NOTICE);
+        const direct = !presetIsPathTraced(p);
+        if (convertLegacyEnvLevels(p)) {
+            flagMigrationNotice(p, ENV_LEVELS_NOTICE);
+            // The same release stopped Direct's AO from darkening the lights: a scene lit under the old
+            // one was up to twice as bright without it (the gallery's mandelorus-16), so it keeps it.
+            if (direct && p?.features?.ao && typeof p.features.ao === 'object') p.features.ao.aoAllLight = true;
+        }
         return p;
     },
 });

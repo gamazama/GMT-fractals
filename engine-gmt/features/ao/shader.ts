@@ -84,7 +84,8 @@ float GetAO(vec3 p_ray, vec3 n, float seed) {
     // measured on a ball, Stage H; until 2026-12-18); against its free distance an open surface
     // reads 1, as Fixed mode always did (dir = n, cosine 1). Each probe is weighted by its free
     // distance too, so the result stays the occluded share of the free distance.
-    float freeCos = max(dot(dir, n), 0.0);
+    // A scene that keeps the old AO (aoAllLight) keeps that reading as well.
+    float freeCos = uAOAllLight > 0.5 ? 1.0 : max(dot(dir, n), 0.0);
 
     // Use dynamic limit injected from DDFS
     for(int i = 0; i < ${maxSamples}; i++) {

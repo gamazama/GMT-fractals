@@ -12,6 +12,8 @@ export interface AOState {
     aoMode: boolean;
     aoEnabled: boolean;
     aoColor: THREE.Color;
+    /** A scene made in Direct before AO shaded the environment's light only (migration v11 sets it). */
+    aoAllLight: boolean;
 }
 
 export const AOFeature: FeatureDefinition = {
@@ -71,6 +73,13 @@ export const AOFeature: FeatureDefinition = {
             group: 'shading', parentId: 'aoIntensity',
             condition: [{ param: 'aoEnabled', bool: true }, { param: 'aoIntensity', gt: 0.0 }],
             description: "Black = classic darkening. Custom color = tinted occlusion in shadowed areas."
+        },
+
+        // Not a control: a scene made in Direct before 2026-12-19 keeps the AO it was lit with, which
+        // darkened the whole pixel, lights and all (migration v11, app-gmt/migrations.ts).
+        aoAllLight: {
+            type: 'boolean', default: false, label: 'AO on All Light', shortId: 'al', uniform: 'uAOAllLight',
+            group: 'shading', hidden: true,
         },
 
         // --- ENGINE PARAMETERS (Engine Panel) ---
