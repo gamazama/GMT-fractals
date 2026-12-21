@@ -71,3 +71,21 @@ Rejected:
 - **Color Haze inside Physical Fog**: it would compile the medium's switch for a Direct-capable
   effect, and Physical Fog is path tracing only.
 - **Glow as an emitter** (ADR-0151's update): brightness changes the owner does not want.
+
+## Measured (2026-12-21, against c99c7dcd)
+
+- **Cold compile**, paired, n = 8: default path tracing 7.22 → 7.31 s (+0.09 ± 0.04 s; the program
+  differs only by the five removed uniform lines), Direct 3.04 → 3.05 s; path tracing with Physical
+  Fog 9.09 → 9.12 s (level: since ADR-0151 the god rays were already out of its camera march, and the
+  glow step weight and the composite dimming take back what leaving the haze body out saved). Color
+  Haze, against the only way to have it before (Volume Scatter compiled): path tracing 9.09 → 7.63 s,
+  Direct 4.83 → 3.32 s; against no haze at all, +0.41 s and +0.28 s.
+- **GPU**, boot scene 1280 x 720, ms per frame: Physical Fog on 10.70 → 10.69, compiled and off
+  6.77 → 6.76, default path tracing 7.15 → 7.18.
+- **PT Lab**: the fog scenes against Mitsuba, ball +0.06 to +0.09%, sky -0.11 to +0.37%; heroes
+  bonetower 15.8, metallonian 16.4, kleinsideoutside 34.7 ms/spp, kleinsideoutside's mean back to
+  0.3003. The furnace's fog rows read as in ADR-0151.
+- **The owner's saves** (640 x 640, path tracing 256 spp, Direct 32; scene-linear mean, before → after):
+  PseudoKleinianMod4 v3 0.4876 → 0.4875 path traced, 0.4657 → 0.4652 Direct; mandelmap (1) 0.1161 →
+  0.1160, 0.0815 → 0.0822; MandelBolic v1 0.0476 → 0.0477, 0.0371 → 0.0373; RhombicDodecahedron v4
+  3.403 → 3.406 path traced, 17.91 → 17.64 Direct, where its god-ray haze is gone.
