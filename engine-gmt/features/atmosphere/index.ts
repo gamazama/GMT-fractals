@@ -128,7 +128,7 @@ export const AtmosphereFeature: FeatureDefinition = {
 
         // --- FOG (Runtime) ---
         fogIntensity: {
-            type: 'float', default: 0.0, label: 'Fog Intensity', shortId: 'fi', uniform: 'uFogIntensity',
+            type: 'float', default: 0.0, label: 'Distance Fog', shortId: 'fi', uniform: 'uFogIntensity',
             min: 0.0, max: 1.0, step: 0.01, group: 'fog',
             description: 'Master fog amount; fades distant geometry toward the fog colour.',
             helpId: 'fog.settings',

@@ -348,9 +348,9 @@ Path tracing has no AO: it traces how much of the sky each point sees.
         title: 'Distance Fog',
         parentId: 'panel.scene',
         content: `
-Fades the scene toward a colour with distance, in both render modes. Its controls appear when **Fog Intensity** is above 0.
+Fades the scene toward a colour with distance, in both render modes. Its controls appear when **Distance Fog** is above 0.
 
-- **Fog Intensity**: Master control. Fades distant objects to the fog colour.
+- **Distance Fog**: How much fog: fades distant objects to the fog colour.
 - **Fog Range** (Start, End): Where the fog begins, and where everything is the fog colour.
 - **Fog Tint**: 0 follows the sky (aerial perspective); toward 1 the custom **Fog Color**.
 - **Fog Density**: Thickens the fog close to surfaces.

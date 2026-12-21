@@ -210,7 +210,7 @@ export const GmtPanels: PanelManifest = [
             // Environment square, not here: ENVIRONMENT_ITEMS below.)
 
             // --- Fog ---
-            // NOT a collapsible: Fog Intensity is itself a parent-slider card
+            // NOT a collapsible: Distance Fog (fogIntensity) is itself a parent-slider card
             // whose children (Range / Sky Tint / Density) expand when it's on —
             // wrapping that in another section would be a redundant layer (owner).
             // (Fog Color needs no item here: it nests under Fog Tint inside the

@@ -65,7 +65,7 @@ Camera Blur (Depth of Field) softens the backdrop consistently with scene depth,
         title: 'Fog',
         parentId: 'panel.scene',
         content: `
-Distance fog fades the fractal toward the sky. Turn up **Fog Intensity** and its controls unfold beneath it.
+Distance fog fades the fractal toward the sky. Turn up **Distance Fog** and its controls unfold beneath it.
 
 ## Controls
 - **Fog Range**: A dual-thumb slider — where the fog starts and where it saturates.
