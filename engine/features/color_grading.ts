@@ -39,20 +39,13 @@ export const ColorGradingFeature: FeatureDefinition = {
             format: (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV`,
             description: 'Brightness of the whole picture in stops (EV), before tone mapping: +1 doubles the light, -1 halves it.',
         },
-        active: {
-            type: 'boolean',
-            default: false,
-            label: 'Color Correction',
-            shortId: 'ac',
-            uniform: 'uGradingActive',
-            group: 'grading',
-            noAccumReset: true
-        },
         toneMapping: {
             // Neutral (Khronos PBR Neutral) for new scenes since 2026-12-17: picked colours
             // display as picked (ColorChecker in white light: mean CIEDE2000 1.4, against 9.1 for
             // ACES and 8.9 for AgX) and hold their hue when pushed bright. Saves carry their own
             // value, so old scenes keep ACES. Only GMT's post pass reads it today.
+            // Not under Color Correction either: the post pass tone maps every frame, the switch
+            // or not (grep applyToneMapping), so it sits with Exposure.
             // @see docs/adr/0141-new-scenes-are-linear-and-neutral.md
             type: 'float',
             default: 3.0,
@@ -60,7 +53,6 @@ export const ColorGradingFeature: FeatureDefinition = {
             shortId: 'tm',
             uniform: 'uToneMapping',
             group: 'grading',
-            parentId: 'active',
             noAccumReset: true,
             options: [
                 { label: 'ACES', value: 0.0 },
@@ -69,6 +61,15 @@ export const ColorGradingFeature: FeatureDefinition = {
                 { label: 'Neutral', value: 3.0 },
                 { label: 'None', value: 4.0 }
             ]
+        },
+        active: {
+            type: 'boolean',
+            default: false,
+            label: 'Color Correction',
+            shortId: 'ac',
+            uniform: 'uGradingActive',
+            group: 'grading',
+            noAccumReset: true
         },
         saturation: {
             type: 'float',
