@@ -25,6 +25,16 @@ const CATEGORY_ORDER = ['Getting Started', "What's New", 'General', 'Formulas', 
  */
 const NARROW_PX = 480;
 
+/**
+ * A topic line `![caption](help/name.webp#480x240)`: a captioned picture. The path is relative to
+ * the app's base URL (put files in `public/`), like every other public asset. `#WxH` is the size it
+ * is drawn at, at most the reading width: it holds the picture's place before the file arrives, so
+ * the text and the scroll-to-topic (measured once, on open) do not move. Without it the picture
+ * takes the full width in a 3:2 box.
+ */
+const IMAGE_LINE = /^!\[([^\]]*)\]\(([^)#\s]+)(?:#(\d+)x(\d+))?\)\s*$/;
+const assetUrl = (path: string) => /^(https?:)?\/\//.test(path) ? path : `${import.meta.env.BASE_URL ?? '/'}${path.replace(/^\//, '')}`;
+
 const HelpBrowser: React.FC<HelpBrowserProps> = ({ activeTopicId, onClose, onNavigate }) => {
     // HelpBrowser is React.lazy-loaded, so by the time this component runs the
     // user has explicitly requested help. The hook resolves to the full topic
@@ -415,6 +425,26 @@ const HelpBrowser: React.FC<HelpBrowserProps> = ({ activeTopicId, onClose, onNav
 
             // Blockquote: "> text" renders as a muted aside (used for entry dates).
             if (line.startsWith('> ')) return <p key={i} className="text-[11px] text-fg-faint italic mb-2">{parseInline(line.slice(2))}</p>;
+
+            const image = line.match(IMAGE_LINE);
+            if (image) {
+                const [, caption, path, w, h] = image;
+                return (
+                    <figure key={i} className="my-3">
+                        <img
+                            src={assetUrl(path)}
+                            alt={caption}
+                            loading="lazy"
+                            decoding="async"
+                            draggable={false}
+                            width={w}
+                            height={h}
+                            className={`block max-w-full rounded border border-line/10 bg-surface-section ${w ? 'h-auto' : 'w-full aspect-[3/2] object-contain'}`}
+                        />
+                        {caption && <figcaption className="text-[11px] text-fg-muted leading-snug mt-1.5">{parseInline(caption)}</figcaption>}
+                    </figure>
+                );
+            }
 
             // Block Math: $$ ... $$
             if (line.startsWith('$$')) {

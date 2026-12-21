@@ -4,7 +4,8 @@ import React from 'react';
 export interface HelpSection {
     id: string;
     title: string;
-    content: string; // Markdown-like text
+    /** Markdown-like text, drawn by components/HelpBrowser.tsx (a picture is a line `![caption](help/name.webp#480x240)`). */
+    content: string;
     category: "What's New" | 'Getting Started' | 'General' | 'Formulas' | 'Parameters' | 'UI' | 'Timeline' | 'Graph' | 'Animation' | 'Lighting' | 'Rendering' | 'Coloring' | 'Export' | 'Effects' | 'Audio';
     parentId?: string; // ID of the parent topic for tree view nesting
 }
