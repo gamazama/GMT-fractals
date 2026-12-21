@@ -42,3 +42,17 @@ How this file is kept:
 
 5. **FBX camera rig: the After Effects Euler-order check** is still owed (C4D validated it). Needs you in AE.
 6. **MB3D importer: DsyneGrafix DE** stays deferred (its IdesFormula slot has no analytic derivative). Your call.
+
+## Before the release
+
+7. **Old Direct scenes come out brighter, some washed out.** Ambient Occlusion no longer darkens the
+   lights (ADR-0148, your call from the presets' sheet). On the 35 public gallery scenes it shows much more:
+   mandelorus-16 goes from 108 to 226 of 255. Sheet: `debug/scratch/prerelease/old-ao-gallery.png` (live, new,
+   new with the old AO kept). Branch `old-scenes-ao` keeps the old AO for scenes made in Direct before this
+   release, with no control for it; new scenes are not touched. It matches live in the scenes tried.
+   Recommendation: take the branch. (2026-12-22)
+8. **Thin Film is on the branch `thin-film`,** off by default: soap, oil and heated-metal colours on the
+   reflection, both modes. Record: `plans/thin-film.md` on that branch. Take it, change it or leave it? (2026-12-22)
+9. **Distance Fog does not follow the environment's Strength.** At Strength 0.5 a full fog is brighter than the
+   sky behind it (grey level 127 to 181). The live version does the same with its Sky Visibility. Should the
+   fog dim with Strength? Old scenes with both would change. Recommendation: yes, for new scenes only. (2026-12-22)
