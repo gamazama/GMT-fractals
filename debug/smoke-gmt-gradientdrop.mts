@@ -108,7 +108,7 @@ const drop = async (page: Page, files: Dropped[]) => {
 };
 /** Wait until the toasts mention `text` (or time out), then return what they say. */
 const toastWith = async (page: Page, text: string, ms = 6000): Promise<string> => {
-  await page.waitForFunction(`window.__gdToasts().indexOf(${JSON.stringify(text)}) >= 0`, null, { timeout: ms }).catch(() => {});
+  await page.waitForFunction(`window.__gdToasts().indexOf(${JSON.stringify(text)}) >= 0`, undefined, { timeout: ms, polling: 100 }).catch(() => {});   // not per frame: a software-rendered page can go seconds without one, longer than a toast stays
   return toasts(page);
 };
 
