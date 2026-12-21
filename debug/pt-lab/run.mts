@@ -35,7 +35,7 @@ import { execFileSync, execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as THREE from 'three';
-import { SCENES, SUN_DIR, CHART_SRGB, type LabScene, type HeroScene, type Scene, type V3, type SunSky } from './scenes.mts';
+import { SCENES, SUN_DIR, CHART_SRGB, SPHERE_LIGHT_K, type LabScene, type HeroScene, type Scene, type V3, type SunSky } from './scenes.mts';
 import { inverseACES } from '../../engine-gmt/features/sunsky/environment';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -126,6 +126,12 @@ function labPreset(s: LabScene) {
     const sunLight = (dir: V3, power: number, size: number) => ({ ...lights[0], type: 'Sun', shape: 'Sun', size, aspect: 1, roll: 0, softness: 0,
         rotation: aimAt(dir), intensity: power, visible: true });
     if (s.sunLight) lights[0] = sunLight(s.sunLight.dir, s.sunLight.irradiance, s.sunLight.size);
+    // A sized Point (ADR-0153): see LabScene.sphereLight for the falloff and Power that match Mitsuba's sphere.
+    if (s.sphereLight) {
+        const { pos, radius, radiance } = s.sphereLight;
+        lights[0] = { ...lights[0], type: 'Point', position: { x: pos[0], y: pos[1], z: pos[2] }, radius, hideSphere: true,
+            falloff: SPHERE_LIGHT_K, falloffType: 'Quadratic', range: 0, intensity: radiance * Math.PI * radius * radius * SPHERE_LIGHT_K, visible: true } as typeof lights[0];
+    }
     let fogColor = '#000000';
     // The environment's levels (engine-gmt/features/envLevels.ts): a sky at `strength` is Strength
     // strength, Visible 1 (you see what lights you); no sky is Strength 0, Visible 0 (lights nothing,

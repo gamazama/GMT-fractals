@@ -63,6 +63,13 @@ export interface LabScene {
      *  albedo (Scatter Tint), `g` the Henyey-Greenstein anisotropy. Mitsuba: a `homogeneous` medium
      *  inside a null-BSDF sphere centred on the sensor, `volpath`. */
     medium?: { density: number; reach: number; g: number; albedo: number };
+    /** A sized light (a Point with a Size: a sphere area light, ADR-0153), centre and radius, and the
+     *  radiance of Mitsuba's sphere emitter. GMT's sized light keeps a Point's distance law (Power ·
+     *  falloff over the solid angle of its cone, falling off from its centre), so the lab gives it an
+     *  inverse-square falloff steep enough to be exact (Quadratic, k = SPHERE_LIGHT_K) and Power =
+     *  radiance · π · r² · k: then its light at a receiver d from the centre is the sphere's to within
+     *  (r/d)²/4 (GMT the dimmer), 0.1-0.2% in these scenes. Its ball is hidden, and out of frame. */
+    sphereLight?: { pos: V3; radius: number; radiance: number };
 }
 
 export interface HeroScene {
@@ -99,6 +106,11 @@ const LAB_SPP = 1024;
  *  dimmed to exp(-density · reach) = 1/2. */
 const FOG_REACH = 6;
 const FOG_DENSITY = Math.LN2 / FOG_REACH;
+
+/** The sized-light scenes' light: up, left and in front of the ball, out of frame, 4.1 from its centre. */
+const SPHERE_LIGHT = { pos: [-1.6, 3.2, 2.0] as V3, radius: 0.3, radiance: 64 };
+/** The sized light's Quadratic falloff coefficient in the lab: 1/(1 + k·d²) is 1/(k·d²) to 1e-5 here. */
+export const SPHERE_LIGHT_K = 1.0e4;
 
 const white = (metal: 0 | 1, roughness: number): Material => ({ albedo: [1, 1, 1], metal, roughness, specular: metal ? 1 : 0 });
 
@@ -147,6 +159,15 @@ export const SCENES: Scene[] = [
     { kind: 'lab', id: 'sunlight-ball', group: 'Lights', question: 'The same ball lit only by a Sun light the size of the sun (in path tracing it lives in the environment): as bright as the directional light?',
       size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: { albedo: [0.5, 0.5, 0.5], metal: 0, roughness: 0.5, specular: 0 },
       sunLight: { dir: SUN_DIR, irradiance: 3, size: 0.5358 } },
+
+    // ── Sized lights (ADR-0153): a Point with a Size is a sphere area light, lit from both sides of MIS
+    // (light sampling, and the bounce ray that hits it). Black sky: the light is all there is.
+    { kind: 'lab', id: 'sphere-light-matte', group: 'Lights', question: 'A matte ball lit only by a sized Point (a sphere light): right brightness, and a soft terminator?',
+      size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: { albedo: [0.5, 0.5, 0.5], metal: 0, roughness: 0.5, specular: 0 },
+      sphereLight: SPHERE_LIGHT },
+    { kind: 'lab', id: 'sphere-light-glossy', group: 'Lights', question: 'A glossy metal ball (roughness 0.2) lit only by the sphere light: the highlight, where light sampling and the bounce ray share the work (MIS), counted once?',
+      size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: { albedo: [0.9, 0.9, 0.9], metal: 1, roughness: 0.2, specular: 1 },
+      sphereLight: SPHERE_LIGHT },
 
     // ── Fog: the medium (ADR-0151). The sunsky-ball / sun-ball scenes inside fog that fills a ball of
     // radius 6 around the camera (the ball is inside it); exp(-density · 6) = 1/2 dims the sky to half.

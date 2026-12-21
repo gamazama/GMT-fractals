@@ -143,6 +143,14 @@ def scene_dict(s, cache):
         sd = s['sun']['dir']
         e = s['sun']['irradiance']
         d['sun'] = {'type': 'directional', 'direction': [-sd[0], -sd[1], -sd[2]], 'irradiance': {'type': 'rgb', 'value': [e, e, e]}}
+    if s.get('sphereLight'):
+        # GMT's sized light (ADR-0153): a sphere emitter of uniform radiance, black, so a ray that hits it
+        # ends there as GMT's does (a shape with an emitter and no BSDF would reflect half the light).
+        sl = s['sphereLight']
+        L = sl['radiance']
+        d['sphere_light'] = {'type': 'sphere', 'center': sl['pos'], 'radius': sl['radius'],
+                             'bsdf': {'type': 'diffuse', 'reflectance': {'type': 'rgb', 'value': [0, 0, 0]}},
+                             'emitter': {'type': 'area', 'radiance': {'type': 'rgb', 'value': [L, L, L]}}}
     if s.get('medium'):
         # GMT's fog (ADR-0151): a homogeneous medium filling the ball of radius `reach` around the
         # camera. A null-BSDF sphere bounds it, the sensor sits in it, and the ball's outside is in it.
