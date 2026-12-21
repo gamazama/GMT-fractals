@@ -23,6 +23,12 @@
  *               read 1.038 at roughness 0.2 and 0.986 at 0.6.
  *   coat      — the Coat (materials.coat) over a white base, at several weights, roughnesses and
  *               IORs. MUST read 1.000: the surface under it gets exactly what the coat leaves.
+ *   fog       — the fog as a medium (Volume Scatter, ADR-0151), white, around the white lambert
+ *               object: homogeneous and isotropic, then forward-scattering with Height Falloff. A
+ *               medium that only scatters cannot change a uniform sky, so the object AND the sky
+ *               MUST read the sky without fog (1.000 both). Then a black fog, which only absorbs:
+ *               the camera is at the centre of its ball, so the sky MUST read exp(-Density·Reach)
+ *               of the clear sky (the proof the white rows had fog to pass through).
  *
  * Seen red 2026-12-17: the sampler before the QMC rewrite read 0.986 on lambert (its
  * lobe choice and Russian roulette drew non-uniform numbers); the QMC sampler reads 0.999.
@@ -38,7 +44,7 @@ const W = 384, H = 384, SAMPLES = Number(process.env.FURNACE_SPP ?? 512);
 const SKY = 0.1;
 const GATE = 0.01;
 
-const CASES: Array<{ name: string; mat: Record<string, number>; gate?: boolean }> = [
+const CASES: Array<{ name: string; mat: Record<string, number>; gate?: boolean; vol?: Record<string, number | string>; skyExpect?: number }> = [
     { name: 'lambert',               mat: { specular: 0, reflection: 0, roughness: 0.5 }, gate: true },
     { name: 'dielectric rough 0.2',  mat: { specular: 1, reflection: 0, roughness: 0.2 }, gate: true },
     { name: 'dielectric rough 0.6',  mat: { specular: 1, reflection: 0, roughness: 0.6 }, gate: true },
@@ -51,6 +57,18 @@ const CASES: Array<{ name: string; mat: Record<string, number>; gate?: boolean }
     { name: 'coat .5 r.1 / lambert', mat: { specular: 0, reflection: 0, roughness: 0.5, coat: 0.5, coatRoughness: 0.1, coatIor: 1.5 }, gate: true },
     { name: 'coat 1 r.3 ior2 / plas', mat: { specular: 1, reflection: 0, roughness: 0.2, coat: 1, coatRoughness: 0.3, coatIor: 2.0 }, gate: true },
     { name: 'coat 1 r.5 / metal .6', mat: { specular: 1, reflection: 1, roughness: 0.6, coat: 1, coatRoughness: 0.5, coatIor: 1.5 }, gate: true },
+    // The fog as a medium (Volume Scatter, ADR-0151), white (albedo 1) around a white lambert object:
+    // everything, object and sky, must read the sky WITHOUT fog. Last: they compile Volume Scatter in.
+    // Thin enough (the sky through it alone: ~0.55, ~0.7) that paths needing more than the 8 bounces
+    // are rare: a cut path is light lost, which the test would read as a fault.
+    { name: 'fog g0 / lambert',      mat: { specular: 0, reflection: 0, roughness: 0.5, coat: 0 }, gate: true,
+      vol: { volDensity: 0.15, volReach: 4, volAnisotropy: 0, volHeightFalloff: 0 } },
+    { name: 'fog g.7 height / lamb', mat: { specular: 0, reflection: 0, roughness: 0.5, coat: 0 }, gate: true,
+      vol: { volDensity: 0.25, volReach: 4, volAnisotropy: 0.7, volHeightFalloff: 0.5, volHeightOrigin: -0.3 } },
+    // The proof the fog rows above had fog: a black fog only absorbs, and the camera sits at the centre
+    // of its ball, so the sky reads exp(-Density · Reach) exactly (the object: not gated).
+    { name: 'fog black (absorbs)',   mat: { specular: 0, reflection: 0, roughness: 0.5, coat: 0 }, gate: true,
+      vol: { volDensity: 0.15, volReach: 4, volAnisotropy: 0, volHeightFalloff: 0, volScatterTint: '#000000' }, skyExpect: Math.exp(-0.15 * 4) },
 ];
 
 const browser = await chromium.launch({
@@ -149,7 +167,14 @@ if (objPx < 2000) throw new Error(`furnace: object covers only ${objPx} pixels �
 
 let failed = false;
 console.log(`[furnace] ${W}x${H}, ${SAMPLES} samples, object ${objPx} px, sky ${skyRef.toFixed(3)}`);
+let skyClear = 0;   // the sky's mean with no fog (the first case's), the fog rows' reference
 for (const cs of CASES) {
+    if (cs.vol) {
+        // Volume Scatter compiled in (a recompile), on, white (Scatter Tint's default).
+        await page.evaluate(`(() => { const st = window.__store.getState(); st.setVolumetric({ ptVolumetric: true, volEnabled: true, volEmissive: 0, ...${JSON.stringify(cs.vol)} }); })()`);
+        await new Promise(r => setTimeout(r, 1500));
+        await settle(2000);
+    }
     await page.evaluate(`(() => { const st = window.__store.getState(); st.setMaterials({ diffuse: 1, ...${JSON.stringify(cs.mat)} }); st.setSampleCap(${SAMPLES}); window.__gmtProxy.resetAccumulation(); })()`);
     await new Promise(r => setTimeout(r, 600));
     await page.evaluate('window.__gmtProxy.resetAccumulation()');
@@ -157,10 +182,13 @@ for (const cs of CASES) {
     const r = await page.evaluate('window.__lum()') as { px: number[] };
     let sObj = 0, sSky = 0, nSky = 0;
     r.px.forEach((v, i) => { if (mask[i]) sObj += v; else { sSky += v; nSky++; } });
-    const ratio = (sObj / objPx) / (sSky / nSky);
-    const bad = cs.gate && Math.abs(ratio - 1) > GATE;
+    if (!skyClear) skyClear = sSky / nSky;
+    // A fog row reads object and sky against the clear sky: a white fog in a white sky changes nothing.
+    const ratio = cs.vol ? (sObj / objPx) / skyClear : (sObj / objPx) / (sSky / nSky);
+    const skyRatio = (sSky / nSky) / skyClear / (cs.skyExpect ?? 1);
+    const bad = cs.gate && ((cs.skyExpect === undefined && Math.abs(ratio - 1) > GATE) || (!!cs.vol && Math.abs(skyRatio - 1) > GATE));
     if (bad) failed = true;
-    console.log(`[furnace] ${cs.name.padEnd(22)} ${ratio.toFixed(3)}${cs.gate ? (bad ? '   FAIL (gate ±' + GATE + ')' : '   ok') : ''}`);
+    console.log(`[furnace] ${cs.name.padEnd(22)} ${ratio.toFixed(3)}${cs.vol ? `  sky ${skyRatio.toFixed(3)}${cs.skyExpect ? ` of exp(-Density·Reach) ${cs.skyExpect.toFixed(3)}` : ''}` : ''}${cs.gate ? (bad ? '   FAIL (gate ±' + GATE + ')' : '   ok') : ''}`);
 }
 await browser.close();
 process.exit(failed ? 1 : 0);

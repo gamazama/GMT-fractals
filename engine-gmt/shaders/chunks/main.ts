@@ -1,12 +1,22 @@
 
 
-export const getFragmentMainGLSL = (enablePathTracing: boolean, maxLights: number, compositeCode: string = '') => {
+/** pathMedium: the path tracer carries the fog's medium (ShaderBuilder.enablePathMedium, ADR-0151).
+ *  A camera ray that misses still crosses the fog, so then the path tracer takes misses too, with
+ *  the backdrop (col) to return where the ray gets through. Off, the text is as before it existed. */
+export const getFragmentMainGLSL = (enablePathTracing: boolean, maxLights: number, compositeCode: string = '', pathMedium: boolean = false) => {
 
     const shadingCall = enablePathTracing
         ? 'col = calculatePathTracedColor(ro, rd, d, result, stochasticSeed);'
         : 'col = calculateShading(ro, rd, d, result, stochasticSeed);';
 
-    const integrator = `
+    const integrator = pathMedium ? `
+        // The path tracer's medium: misses go through it too (ADR-0151).
+        if (!hit && d < 0.001) d = MISS_DIST;
+        col = calculatePathTracedColor(ro, rd, d, result, stochasticSeed, hit, col);
+
+        // --- FEATURE INJECTION: POST-INTEGRATOR COMPOSITING ---
+        ${compositeCode}
+    ` : `
         if (hit) {
             ${shadingCall}
         } else {

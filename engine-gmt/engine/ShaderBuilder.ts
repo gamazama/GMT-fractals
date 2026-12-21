@@ -18,6 +18,7 @@
 // 14. Trace              — (core, with addVolumeTracing() body/finalize injected inside trace loop)
 // 15. Integrators        — addIntegrator()             [after trace, can call everything above]
 //                          + requestShading()           [deferred: generates calculateShading() with addShadingLogic() code]
+//                          + addDeferredIntegrator()    [deferred: the path tracer, which reads enablePathMedium()]
 // 16. Post Processing    — addPostProcessLogic()  [inside applyPostProcessing(), fully feature-injected]
 // 17. Main Fragment      — addCompositeLogic()         [inside renderPixel(), after integrator]
 //
@@ -61,7 +62,7 @@ export class ShaderBuilder {
     private uniforms: Map<string, { type: string; arraySize?: number }> = new Map();
     private preDEFunctions: string[] = [];     // Position 8: Functions before DE (formulas, utilities)
     private postDEFunctions: string[] = [];    // Position 10: Functions after DE (shadows, AO, reflections)
-    private integrators: string[] = [];        // Position 15: Late-stage functions (lighting, path tracer)
+    private integrators: Array<string | (() => string)> = [];   // Position 15: Late-stage functions (lighting, path tracer); a function is generated at buildFragment
     private headers: string[] = [];
     private preambles: string[] = [];          // Position 7: Global code before functions
 
@@ -76,6 +77,7 @@ export class ShaderBuilder {
     private postProcessLogic: string[] = [];   // Position 16: Inside applyPostProcessing(), after glow
     private shadingReflectionCode: string[] = []; // Position 15: Injected into calculateShading() reflection block
     private needsShading: boolean = false;        // Set by requestShading(); triggers getShadingGLSL() in buildFragment()
+    private pathMedium: boolean = false;          // Set by enablePathMedium(); the path tracer and main() carry the medium
     private perIterInject: string[] = [];      // Position 9: top of each DE iteration, before the formula (burning mix, geom-trap accum)
 
     // 3. Distance Estimator Configuration
@@ -262,6 +264,25 @@ export class ShaderBuilder {
         if (!this.integrators.includes(code)) {
             this.integrators.push(code);
         }
+    }
+
+    /** Position 15, generated late: `make` runs in buildFragment(), after every feature's inject(),
+     *  and its text takes this call's place among the integrators. For an integrator that reads a
+     *  seam a feature registered after its own arms (the path tracer reads `hasPathMedium`). */
+    addDeferredIntegrator(make: () => string) {
+        this.integrators.push(make);
+    }
+
+    /** Arms the path tracer's participating medium: the path tracer is generated with it and main()
+     *  hands it camera rays that miss too. Called by the volumetric feature's inject() when Volume
+     *  Scatter is compiled; read through `hasPathMedium` by the deferred path-tracer integrator.
+     *  Off, nothing is emitted for it. @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md */
+    enablePathMedium() {
+        this.pathMedium = true;
+    }
+
+    get hasPathMedium(): boolean {
+        return this.pathMedium;
     }
 
     // --- Specific Logic Slots ---
@@ -552,7 +573,7 @@ float formulaDE(vec3 pos) {
             this.integrators.push(getShadingGLSL(reflCode));
         }
 
-        const integrators = this.integrators.join('\n');
+        const integrators = this.integrators.map((c) => (typeof c === 'function' ? c() : c)).join('\n');
         const math = getMathGLSL(this.useRotation);
 
         // Core DE
@@ -706,7 +727,7 @@ void main() {
         const traceLeanGLSL = isPathTracing
             ? getTraceGLSL({ isMobile: this.isLite, precisionMode: this.precisionMode, functionName: 'traceSceneLean', footprintFromCamera: true })
             : "";
-        const mainGLSL = getFragmentMainGLSL(isPathTracing, this.maxLights, this.compositeLogic.join('\n'));
+        const mainGLSL = getFragmentMainGLSL(isPathTracing, this.maxLights, this.compositeLogic.join('\n'), isPathTracing && this.pathMedium);
         const rayGLSL = getRayGLSL(this.renderMode);
         const postGLSL = getPostGLSL(this.postProcessLogic.join('\n'));
 

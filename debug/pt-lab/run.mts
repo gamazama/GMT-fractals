@@ -93,6 +93,16 @@ function solidGround(albedo: number): { hex: string; value: number } {
     return best;
 }
 
+/** The grey sRGB hex whose THREE.Color (linear) value is closest to `target`, and that value: a plain colour param. */
+function plainColor(target: number): { hex: string; value: number } {
+    let best = { hex: '#000000', value: 0 };
+    for (let b = 0; b < 256; b++) {
+        const v = new THREE.Color(hex([b, b, b])).r;
+        if (Math.abs(v - target) < Math.abs(best.value - target)) best = { hex: hex([b, b, b]), value: v };
+    }
+    return best;
+}
+
 // ── the GMT preset for a lab scene ──
 // The firefly clamp is a deliberate bias (ADR-0071); truth tests measure the integrator without
 // it. Its slider stops at 200, far below a real sun's ~60000, so the lab sets it past the range.
@@ -131,6 +141,7 @@ function labPreset(s: LabScene) {
         })()
         : { envSource: 0, useEnvMap: true, envMapColorSpace: 1, envRotation: 0, envIntensity: s.sky.strength, envVisible: 1, skyEnabled: false };
     const oven = s.shape === 'oven', chart = s.shape === 'chart';
+    const fog = s.medium ? { ...s.medium, tint: plainColor(s.medium.albedo) } : null;
     // The chart's colours are its own: CHART_SRGB as 24 step stops, physical (linear) by default.
     const gradient = chart
         ? { stops: CHART_SRGB.map((c, k) => ({ id: `c${k}`, position: k / 24, color: c, bias: 0.5, interpolation: 'step' })), colorSpace: 'linear', blendSpace: 'rgb' }
@@ -153,10 +164,15 @@ function labPreset(s: LabScene) {
                 emission: oven ? 1 : 0, emissionMode: 0, rim: 0, ...sky },
             atmosphere: { fogColor, fogIntensity: 0, fogDensity: 0, glowIntensity: 0 },
             coloring: { gradient, mode: 0, scale: 1, offset: 0, bias: 1, twist: 0, blendOpacity: 0, layer3Strength: 0 },
+            // Fog (ADR-0151): Volume Scatter compiled and on; the Scatter Tint picked as the sRGB hex
+            // whose linear value is closest to the albedo (THREE.Color's decode, as the worker reads it).
+            ...(fog ? { volumetric: { ptVolumetric: true, volEnabled: true, volDensity: fog.density, volReach: fog.reach,
+                volAnisotropy: fog.g, volScatterTint: fog.tint.hex, volHeightFalloff: 0, volEmissive: 0 } } : {}),
         },
     };
     if (SET) for (const [k, v] of Object.entries(SET)) Object.assign((preset.features as any)[k] ??= {}, v);   // feature slices are plain objects
-    return { preset, albedoEff: bake.map((c) => c.value) as V3, skyUrl: s.sky && 'file' in s.sky ? `${URL_ROOT}/cache/${s.sky.file}` : null };
+    return { preset, albedoEff: bake.map((c) => c.value) as V3, mediumAlbedoEff: fog?.tint.value ?? null,
+        skyUrl: s.sky && 'file' in s.sky ? `${URL_ROOT}/cache/${s.sky.file}` : null };
 }
 
 // ── PFM ──
@@ -449,6 +465,7 @@ if (mitsubaScenes.length) {
     const specs = mitsubaScenes.map((s) => {
         if (s.sky && 'sunsky' in s.sky && s.sky.strength !== 1) throw new Error(`lab: ${s.id}: GMT's own sky needs strength 1 (Strength scales the sky but not its suns)`);
         return { ...s, material: { ...s.material, albedoEff: prepared.get(s.id)!.albedoEff },
+            ...(s.medium ? { medium: { ...s.medium, albedoEff: prepared.get(s.id)!.mediumAlbedoEff } } : {}),
             ...(s.sky && 'sunsky' in s.sky ? { sky: { file: skyFiles.get(s.id)!, strength: s.sky.strength } } : {}),
             // A Sun light's reference: the directional emitter of the same irradiance (a 0.54° disc
             // and a direction differ by far less than the noise).

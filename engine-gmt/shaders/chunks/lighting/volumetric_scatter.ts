@@ -5,9 +5,13 @@
 // Variables in scope: i, d, h, p, ro, rd, stochasticSeed (all from traceScene), accScatter
 //
 // Uniforms (from volumetric feature DDFS):
-//   uVolDensity, uVolAnisotropy, uVolMaxLights,
+//   uVolDensity, uVolAnisotropy, uVolMaxLights, uVolReach,
 //   uVolEmissive, uVolEmissiveFalloff, uVolStepJitter,
 //   uVolScatterTint, uVolHeightFalloff, uVolHeightOrigin
+//
+// In path tracing only the Surface Color Scatter part is compiled: the density
+// scatter (the god rays) is the path tracer's medium there (pathtracer.ts, grep
+// mediumFlight; ADR-0151), which also dims what lies behind the fog.
 //
 // MEASURED COST PROFILE (2026-07-10, Mandelbulb 720p, RTX 2070, 3-point-light
 // scene — protocol §2.6.3 of docs/policy/shader-compile-optimization.md):
@@ -65,7 +69,13 @@ export const VOLUMETRIC_SCATTER_BODY = `
                 float _seg = 1.0 / _gateP;
 
                 // --- DENSITY SCATTER (shadow rays — expensive) ---
-                if (_hasDensity && _sigma > 0.001) {
+                // Direct mode only: in path tracing the fog is a medium the path
+                // tracer integrates (pathtracer.ts, grep mediumFlight). The fog
+                // fills the ball of radius Reach around the camera: no scatter past
+                // it (d < Reach, so the transmittance exp(-sigma d) here is already
+                // exp(-sigma min(d, Reach))). @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md
+#ifndef RENDER_MODE_PATHTRACING
+                if (_hasDensity && _sigma > 0.001 && d < uVolReach) {
                     // Zoom-aware fog-shadow precision (@see shadows.ts +
                     // docs/adr/0093): the scatter point sits at depth d along
                     // the primary ray, so its footprint eps mirrors the trace's
@@ -118,6 +128,7 @@ export const VOLUMETRIC_SCATTER_BODY = `
                         accScatter += uLightColor[_li] * uLightIntensity[_li] * _att * _sigma * _phase * _sh * _trans * _seg * uVolScatterTint;
                     }
                 }
+#endif
 
                 // --- SURFACE COLOR SCATTER (orbit trap lookup — cheap, independent) ---
                 if (_hasEmissive) {

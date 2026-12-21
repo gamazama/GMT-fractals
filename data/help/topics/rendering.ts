@@ -411,12 +411,18 @@ Fog applies along reflected rays too, so reflections in a foggy scene fade with 
         title: 'Volumetric Scatter',
         parentId: 'panel.render',
         content: `
-Henyey-Greenstein single-scatter volumetric rendering. Enables god rays, colored haze, and directional fog effects.
+Fog that scatters light: god rays, colored haze and directional fog.
+
+- **Direct** adds the light the fog scatters toward the camera (single scatter, the god rays).
+- **Path tracing** treats the fog as a real medium: light scatters in it any number of times, it dims what lies behind it (the sky too), and it is lit by every light and the sky, as surfaces are.
 
 **Note:** This is a compile-time feature. Enabling it triggers a shader recompile (~5.5s). You can also toggle it on/off at runtime without recompiling once it has been compiled in.
 
+## Reach
+The fog fills everything within **Reach** of the camera, so you are always inside it. Past that distance there is no more fog: the sky shows through, dimmed by the fog in front of it. Through fog of Density d, the sky behind keeps about exp(−d × Reach) of its light, half at d × Reach = 0.7.
+
 ## Quality (Sample Rate)
-The **Quality** slider controls how many samples per frame the volumetric pass takes. The default is **0** — a cheap preview rate that's friendly to interactive work.
+The **Quality** slider controls how many samples per frame the volumetric pass takes. The default is **0** — a cheap preview rate that's friendly to interactive work. In path tracing it applies to Surface Color Scatter only (the medium needs no setting).
 
 - **0 (default)**: ~1/16 the per-frame cost of full-rate sampling. Looks noisy in a single frame but accumulates to a clean image over more frames.
 - **1**: Full sample rate. Each frame lands closer to the converged image — useful for short-accumulation final renders.
@@ -431,8 +437,9 @@ The final accumulated image is the same regardless of where you set this slider 
   - **0**: Isotropic (equal scatter in all directions).
   - **+0.9**: Forward scatter — classic god rays pointing toward light sources.
   - **-0.9**: Back scatter — halo effect around lights.
-- **Light Sources**: How many lights cast shadow rays into the volume (1-3). More = more expensive.
-- **Scatter Tint**: Color of the scattered light.
+- **Reach**: How far from the camera the fog extends (see above).
+- **Light Sources** (Direct): How many lights cast shadow rays into the volume (1-3). More = more expensive. Path tracing samples every light.
+- **Scatter Tint**: Color of the scattered light. In path tracing it is the share of light each scattering keeps (white: none is lost).
 - **Step Jitter**: Controls random variation in volumetric step positions. Higher values help with temporal accumulation (noise averages out over frames). Lower values produce cleaner single-frame results but may show banding. Can also be used artistically for slicing effects.
 
 ## Color Scatter

@@ -29,7 +29,8 @@ MB3D-only compile-gated form — superseded in part by ADR-0092), ADR-0071 (the 
 tracer's soft-knee firefly clamp, grep `clampByLuminance`), ADR-0074 (area-light PT
 shadows fold into one shadow march, grep `shadowLogic`), ADR-0075 (one normal estimator
 in the path tracer, grep `getSurfaceMaterial`), ADR-0068 (the VNDF sampler in
-`chunks/vndf.ts`, shared by reflections and the path tracer), ADR-0077 (Edge Polish and
+`chunks/vndf.ts`, shared by reflections and the path tracer), ADR-0151 (the path tracer's fog
+medium, grep `mediumFlight`: emitted only with Volume Scatter compiled), ADR-0077 (Edge Polish and
 Step Relaxation removed from the march loop), ADR-0100 (navigation renders the same
 integrand as the final image — no cheaper motion path in `ray.ts`, `trace.ts` or
 `lighting/shared.ts`).

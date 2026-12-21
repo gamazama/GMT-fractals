@@ -58,6 +58,11 @@ export interface LabScene {
     sunLight?: { dir: V3; irradiance: number; size: number };
     /** Exact expected brightness of the object, where one exists (furnace: the sky's radiance). */
     analytic?: number;
+    /** Fog (volumetric.ptVolumetric, ADR-0151): a homogeneous medium filling the ball of radius `reach`
+     *  around the camera. `density` is the extinction per unit, `albedo` the linear single-scattering
+     *  albedo (Scatter Tint), `g` the Henyey-Greenstein anisotropy. Mitsuba: a `homogeneous` medium
+     *  inside a null-BSDF sphere centred on the sensor, `volpath`. */
+    medium?: { density: number; reach: number; g: number; albedo: number };
 }
 
 export interface HeroScene {
@@ -90,6 +95,10 @@ const CAM = { pos: [0, 0.35, 3.6] as V3, target: [0, 0, 0] as V3, fovY: 38 };
 const BALL = { radius: 1 };
 const LAB_SIZE: [number, number] = [512, 512];
 const LAB_SPP = 1024;
+/** The fog scenes' medium: reach 6 holds the ball (4.6 from the camera at its far side); the sky is
+ *  dimmed to exp(-density · reach) = 1/2. */
+const FOG_REACH = 6;
+const FOG_DENSITY = Math.LN2 / FOG_REACH;
 
 const white = (metal: 0 | 1, roughness: number): Material => ({ albedo: [1, 1, 1], metal, roughness, specular: metal ? 1 : 0 });
 
@@ -138,6 +147,20 @@ export const SCENES: Scene[] = [
     { kind: 'lab', id: 'sunlight-ball', group: 'Lights', question: 'The same ball lit only by a Sun light the size of the sun (in path tracing it lives in the environment): as bright as the directional light?',
       size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: { albedo: [0.5, 0.5, 0.5], metal: 0, roughness: 0.5, specular: 0 },
       sunLight: { dir: SUN_DIR, irradiance: 3, size: 0.5358 } },
+
+    // ── Fog: the medium (ADR-0151). The sunsky-ball / sun-ball scenes inside fog that fills a ball of
+    // radius 6 around the camera (the ball is inside it); exp(-density · 6) = 1/2 dims the sky to half.
+    { kind: 'lab', id: 'fog-sunsky-g0', group: 'Fog', question: 'The grey ball under GMT\'s Sky and a Sun light, inside isotropic fog (albedo 0.8) that dims the sky to half: do the ball, the haze and the sky match Mitsuba?',
+      size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: { albedo: [0.18, 0.18, 0.18], metal: 0, roughness: 0.5, specular: 0 },
+      sky: { sunsky: { elevation: 30, azimuth: 300, turbidity: 3, ground: 0.3, sunSize: 0.5358, sunPower: 1 }, strength: 1 },
+      medium: { density: FOG_DENSITY, reach: FOG_REACH, g: 0, albedo: 0.8 } },
+    { kind: 'lab', id: 'fog-sunsky-g6', group: 'Fog', question: 'The same in forward-scattering fog (g 0.6): a glow around the sun, and the sky and the ball still right?',
+      size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: { albedo: [0.18, 0.18, 0.18], metal: 0, roughness: 0.5, specular: 0 },
+      sky: { sunsky: { elevation: 30, azimuth: 300, turbidity: 3, ground: 0.3, sunSize: 0.5358, sunPower: 1 }, strength: 1 },
+      medium: { density: FOG_DENSITY, reach: FOG_REACH, g: 0.6, albedo: 0.8 } },
+    { kind: 'lab', id: 'fog-sun-g6', group: 'Fog', question: 'The matte ball lit only by a directional light, in forward-scattering fog (g 0.6) and a black sky: the light\'s haze and the shadowed fog right?',
+      size: LAB_SIZE, spp: LAB_SPP, camera: CAM, sphere: BALL, material: { albedo: [0.5, 0.5, 0.5], metal: 0, roughness: 0.5, specular: 0 },
+      sun: { dir: SUN_DIR, irradiance: 3 }, medium: { density: FOG_DENSITY, reach: FOG_REACH, g: 0.6, albedo: 0.8 } },
 
     // ── Hero scenes from the public gallery, path traced as saved.
     { kind: 'hero', id: 'bonetower', group: 'Hero', question: 'Sky HDRI, sunlight and bounce light on a pale surface.', size: [960, 540], spp: 256, gallery: 'bonetower' },

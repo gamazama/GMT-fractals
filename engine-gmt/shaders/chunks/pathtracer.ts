@@ -2,7 +2,14 @@
 import { getVNDFSamplerGLSL } from './vndf';
 import { MAX_SHADOW_STEPS, hardMarchStepGLSL } from './lighting/shadows';
 
-export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochasticShadows: boolean = true) => {
+/**
+ * medium: the fog as a participating medium (volumetric.ptVolumetric, ShaderBuilder.enablePathMedium).
+ * Every piece of it is emitted through M() below, so with it off the program is byte-identical to
+ * the path tracer before the medium existed (debug/test-trace-refine.mts block F proves it).
+ * @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md
+ */
+export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochasticShadows: boolean = true, medium: boolean = false) => {
+    const M = (glsl: string) => (medium ? glsl : '');
 
     // The lighting feature passes shadowsCompiled here (features/lighting, grep stochasticShadows).
     const shadowsCompiled = stochasticShadows;
@@ -193,7 +200,11 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochast
                     #endif
 
                     vec3 lightFlux = uLightColor[lightIdx] * uLightIntensity[lightIdx];
-                    vec3 directContrib = (kD_nee * albedo * uDiffuse / PI + spec) * lightFlux * ndotl * shadow * att * ao * pdf;
+                    vec3 directContrib = (kD_nee * albedo * uDiffuse / PI + spec) * lightFlux * ndotl * shadow * att * ao * pdf;${M(`
+                    // In the fog: the phase function instead of the BSDF and its cosine. From either, the
+                    // light arrives through the fog between (mediumTransmittance; a sun's ray runs out).
+                    if (inMedium) directContrib = hgPhase(dot(currentRd, lDir), uVolAnisotropy) * lightFlux * shadow * att * pdf;
+                    directContrib *= mediumTransmittance(p_ray, lDir, isDirectional ? 1.0e30 : distToLight);`)}
 
                     // For delta lights (point/directional), pdf_light is a delta
                     // and pdf_bsdf is bounded → w_nee = 1, no weighting needed.
@@ -201,7 +212,8 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochast
                     float w_nee = 1.0;
                     #ifdef PT_AREA_LIGHTS
                     if (isSphere) {
-                        float pdf_bsdf_nee = pdfBSDF(n, viewDir, lDir, roughness, probSpec, coatRough, coatShare);
+                        float pdf_bsdf_nee = pdfBSDF(n, viewDir, lDir, roughness, probSpec, coatRough, coatShare);${M(`
+                        if (inMedium) pdf_bsdf_nee = hgPhase(dot(currentRd, lDir), uVolAnisotropy);`)}
                         w_nee = misPower2(pdfSphereDir, pdf_bsdf_nee);
                     }
                     #endif
@@ -273,6 +285,110 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochast
             probSpec = mix(probSpec, 1.0, smoothness * 0.4);
             probSpec = clamp(probSpec, 0.05, 0.95);
             coatShare = coatAlb / max(0.0001, coatAlb + lumSpec);
+`;
+
+    // THE FOG AS A MEDIUM (volumetric.ptVolumetric; emitted only with it, through M()). It fills the
+    // ball of radius Reach (uVolReach) around the camera, which sits at the origin of the camera-local
+    // frame: extinction uVolDensity · exp(-Height Falloff · |world y - Height Origin|) (the Direct god
+    // rays' density, volumetric_scatter.ts), single-scattering albedo clamp(Scatter Tint, 0, 1),
+    // Henyey-Greenstein phase with g = Anisotropy. The height is linear along a ray, so the optical
+    // depth has a closed form: free flights are drawn by inverting it and shadow rays take exp(-depth),
+    // both exact, one number per segment and no loop (delta and ratio tracking against the majorant
+    // estimate the same thing with a loop of random steps). @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md
+    // @invariant a white fog (albedo 1) around a white object in a uniform sky changes nothing, object
+    //   or sky, and a black fog dims the sky to exactly exp(-Density · Reach) — proven by: npm run test:pt-furnace
+    // @invariant with Volume Scatter not compiled, no text of the medium is emitted — proven by: npm run test:refine
+    const mediumGLSL = `// ------------------------------------------------------------------
+// THE FOG AS A MEDIUM (volumetric.ptVolumetric, ADR-0151)
+// ------------------------------------------------------------------
+// Height above Height Origin of a camera-local point, in world units (volumetric_scatter.ts's).
+float mediumHeight(vec3 p) {
+    return (p + uCameraPosition + uSceneOffsetHigh + uSceneOffsetLow).y - uVolHeightOrigin;
+}
+
+// The stretch [x, y] of o + w·t, t in [0, tEnd], inside the fog's ball (radius Reach around the
+// camera). Empty when x >= y (intersectSphere's miss is (1, 0)).
+vec2 mediumSpan(vec3 o, vec3 w, float tEnd) {
+    vec2 s = intersectSphere(o, w, uVolReach);
+    return vec2(max(s.x, 0.0), min(s.y, tEnd));
+}
+
+// Optical depth of the fog along o + w·t over [ta, tb]. With Height Falloff k the density is
+// uVolDensity·exp(-k·|h|), h linear in t: the integral of exp(-k|h|) over [h0, h1] is
+// |e0 - e1| / k on one side of h = 0, (2 - e0 - e1) / k across it (e = exp(-k|h|)).
+float mediumDepth(vec3 o, vec3 w, float ta, float tb) {
+    if (tb <= ta) return 0.0;
+    float k = uVolHeightFalloff;
+    if (k <= 0.001) return uVolDensity * (tb - ta);
+    float h0 = mediumHeight(o + w * ta);
+    float dh = w.y * (tb - ta);
+    // Near level the closed form cancels; the mid-point density is exact to (k·dh)² / 24.
+    if (abs(dh) * k < 1.0e-3) return uVolDensity * exp(-k * abs(h0 + 0.5 * dh)) * (tb - ta);
+    float h1 = h0 + dh;
+    float e0 = exp(-k * abs(h0)), e1 = exp(-k * abs(h1));
+    float I = h0 * h1 >= 0.0 ? abs(e0 - e1) : 2.0 - e0 - e1;
+    return uVolDensity * I / k * (tb - ta) / abs(dh);
+}
+
+// How much light gets through the fog from o along w over t in [0, tEnd]: exp(-depth).
+float mediumTransmittance(vec3 o, vec3 w, float tEnd) {
+    if (uVolEnabled < 0.5 || uVolDensity <= 0.001) return 1.0;
+    vec2 s = mediumSpan(o, w, tEnd);
+    return exp(-mediumDepth(o, w, s.x, s.y));
+}
+
+// Where the segment o + w·t, t in [0, tEnd], first scatters in the fog, drawn from the fog's own
+// free-flight distribution with the uniform number u (the depth reached is -log(1 - u), solved for
+// t), or -1 when it gets through: that happens with probability exp(-depth), the transmittance.
+// Sampled so, a collision's weight is the albedo and a pass's is 1.
+float mediumFlight(vec3 o, vec3 w, float tEnd, float u) {
+    vec2 s = mediumSpan(o, w, tEnd);
+    if (s.x >= s.y) return -1.0;
+    float tau = -log(1.0 - u);
+    float len = s.y - s.x;
+    float k = uVolHeightFalloff;
+    float t;
+    if (k <= 0.001) {
+        t = tau / uVolDensity;
+    } else {
+        float h0 = mediumHeight(o + w * s.x);
+        float dh = w.y * len;
+        if (abs(dh) * k < 1.0e-3) {
+            t = tau / (uVolDensity * exp(-k * abs(h0 + 0.5 * dh)));   // as mediumDepth near level
+        } else {
+            // F(h) = sign(h)·(1 - exp(-k|h|)) / k is the integral of exp(-k|h|) from 0: odd, rising,
+            // bounded by 1/k. The depth from h0 to h is |F(h) - F(h0)|·uVolDensity / |w.y|.
+            float Ft = sign(h0) * (1.0 - exp(-k * abs(h0))) / k + sign(dh) * tau * abs(w.y) / uVolDensity;
+            float kF = k * abs(Ft);
+            if (kF >= 1.0) return -1.0;   // more depth than the fog holds that way
+            t = (sign(Ft) * -log(1.0 - kF) / k - h0) / w.y;
+        }
+    }
+    return t < len ? s.x + t : -1.0;
+}
+
+// Henyey-Greenstein, cosT the cosine between the light's direction of travel and where it scatters
+// to (g > 0 scatters forward). Its value is also sampleHG's pdf.
+float hgPhase(float cosT, float g) {
+    float d = max(1.0e-6, 1.0 + g * g - 2.0 * g * cosT);
+    return (1.0 - g * g) / (4.0 * PI * d * sqrt(d));
+}
+
+// A direction scattered from travel direction wIn, drawn from hgPhase (inverted CDF): its weight,
+// phase / pdf, is 1.
+vec3 sampleHG(vec3 wIn, float g, vec2 u) {
+    float cosT = 1.0 - 2.0 * u.x;
+    if (abs(g) > 1.0e-3) {
+        float s = (1.0 - g * g) / (1.0 - g + 2.0 * g * u.x);
+        cosT = clamp((1.0 + g * g - s * s) / (2.0 * g), -1.0, 1.0);
+    }
+    float sinT = sqrt(max(0.0, 1.0 - cosT * cosT));
+    float phi = TAU * u.y;
+    vec3 t, b;
+    buildTangentBasis(wIn, t, b);
+    return normalize(t * (sinT * cos(phi)) + b * (sinT * sin(phi)) + wIn * cosT);
+}
+
 `;
 
     return `
@@ -384,7 +500,7 @@ float misPower2(float pdfA, float pdfB) {
 // QMC dimension ids (blue_noise.ts qmc2): one per random decision per bounce.
 // QMC_LENS (0) is the camera's.
 const int QMC_PT_FIRST      = 1;
-const int QMC_PT_PER_BOUNCE = 6;   // +0 light pick / lobe, +1 sphere-light point, +2 shadow jitter, +3 env-NEE direction, +4 bounce direction, +5 Russian roulette
+const int QMC_PT_PER_BOUNCE = ${medium ? 7 : 6};   // +0 light pick / lobe, +1 sphere-light point, +2 shadow jitter, +3 env-NEE direction, +4 bounce direction, +5 Russian roulette${M(', +6 the fog\'s free flight')}
 
 #ifdef PT_ENV_MIS
 #ifdef PT_ENV_MIS_IS
@@ -780,7 +896,7 @@ bool tracePTBounce(
 #endif
 }
 
-// The n-th light the path tracer samples (intensity above 0.01), as a light slot. Found by
+${M(mediumGLSL)}// The n-th light the path tracer samples (intensity above 0.01), as a light slot. Found by
 // counting, not from a list: a local int array filled and read at run-time indices is an
 // indexable register array on ANGLE's D3D11 backend, and the 8-slot list (2026-12-17) cost
 // the whole path tracer a third of its speed (PT Lab bonetower 18.3 -> 24.6 ms/spp).
@@ -798,14 +914,16 @@ int ptActiveLight(int n) {
 
 // @invariant a white non-absorbing diffuse surface in a uniform sky renders exactly as
 //   bright as the sky (no bias in lobe choice, roulette or env MIS) — proven by: npm run test:pt-furnace
-vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, float seed) {
+${M(`// With the fog's medium a camera ray that missed comes here too (hitInit false): missCol is the
+// backdrop it shows where it gets through the fog (main.ts).
+`)}vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, float seed${M(', bool hitInit, vec3 missCol')}) {
     vec3 radiance = vec3(0.0);
     vec3 throughput = vec3(1.0);
     vec3 currentRo = ro;
     vec3 currentRd = rd;
     float d = d_init;
     vec4 result = result_init;
-    bool hit = true;
+    bool hit = ${medium ? 'hitInit' : 'true'};
     int maxBounces = uPTBounces;
 
     // Carried across bounce iterations so the next iter's !hit branch can
@@ -820,7 +938,8 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
     float roughness_prev = 1.0;
     float probSpec_prev = 0.0;
     float coatRough_prev = 1.0;
-    float coatShare_prev = 0.0;
+    float coatShare_prev = 0.0;${M(`
+    bool  inMediumPrev = false;   // that vertex was in the fog: its pdf is the phase function's`)}
 
     // How many lights the path tracer samples (loop-invariant, uniforms only); the
     // next-iter !hit branch's MIS reuses it. Every light, up to MAX_LIGHTS, as Direct
@@ -847,7 +966,8 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
         vec2 jitterSample = vec2(0.0);  // +2: the shadow ray's jitter
         vec2 envSample = vec2(0.0);     // +3: the env-NEE direction
         vec2 dirSample = vec2(0.0);     // +4: the bounce direction
-        vec2 rrSample = vec2(0.0);      // +5: Russian roulette (.x)
+        vec2 rrSample = vec2(0.0);      // +5: Russian roulette (.x)${M(`
+        vec2 flightSample = vec2(0.0);  // +6: the fog's free flight (.x)`)}
         for (int q = 0; q < QMC_PT_PER_BOUNCE + uOpaqueZero; q++) {
 #ifndef PT_AREA_LIGHTS
             if (q == 1) continue;   // no sphere lights compiled in
@@ -861,9 +981,28 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
             else if (q == 2) jitterSample = qs;
             else if (q == 3) envSample = qs;
             else if (q == 4) dirSample = qs;
-            else rrSample = qs;
+            else ${medium ? `if (q == 5) rrSample = qs;
+            else flightSample = qs;` : 'rrSample = qs;'}
         }
-
+${M(`
+        // THE FOG (ADR-0151): the segment arriving here, from currentRo along currentRd to its surface
+        // or sphere light at d (or out of the scene), may scatter in the fog first (mediumFlight).
+        // Then this vertex is in the fog: the albedo weights the path, and the code below runs it as
+        // a hit with no surface (inMedium), its NEE and next direction by the phase function.
+        bool inMedium = false;
+        if (uVolEnabled > 0.5 && uVolDensity > 0.001) {
+            float tc = mediumFlight(currentRo, currentRd, (hit || lightHit >= 0) ? d : 1.0e30, flightSample.x);
+            if (tc >= 0.0) {
+                inMedium = true;
+                d = tc;
+                hit = true;
+                lightHit = -1;
+                throughput *= clamp(uVolScatterTint, 0.0, 1.0);
+            }
+        }
+        // A camera ray that leaves the scene through the fog shows the backdrop, as without it.
+        if (bounce == 0 && !hit) return missCol;
+`)}
         // ONE environment-light read per bounce: envLight inlines the sky image's bicubic and
         // the Sky and Sun overlays, and the miss ray and the env-NEE sample both read it. They
         // never run in the same bounce (a miss ends the path), so each sets the arguments
@@ -911,7 +1050,8 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
                 }
                 vec3 emission = uLightColor[lightHit] * uLightIntensity[lightHit] * (attHit / solidAngle);
                 float pdf_bsdf  = pdfBSDF(n_prev, viewDir_prev, currentRd,
-                                          roughness_prev, probSpec_prev, coatRough_prev, coatShare_prev);
+                                          roughness_prev, probSpec_prev, coatRough_prev, coatShare_prev);${M(`
+                if (inMediumPrev) pdf_bsdf = hgPhase(dot(-viewDir_prev, currentRd), uVolAnisotropy);`)}
                 float w_bsdf = misPower2(pdf_bsdf, pdf_light);
                 radiance += clampByLuminance(w_bsdf * emission * throughput);
                 break;
@@ -937,7 +1077,10 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
             vec3 p_fractal = p_ray + uCameraPosition + uSceneOffsetLow + uSceneOffsetHigh;
             vec3 albedo, n, emission;
             float roughness;
-            getSurfaceMaterial(p_ray, p_fractal, result, d, albedo, n, emission, roughness, bounce == 0);
+            ${M(`// In the fog there is no surface: a stand-in normal back along the ray (no rim, no emission;
+            // the BSDF terms below are computed and then replaced by the phase function's).
+            if (inMedium) { albedo = vec3(0.0); n = -currentRd; emission = vec3(0.0); roughness = 1.0; }
+            else `)}getSurfaceMaterial(p_ray, p_fractal, result, d, albedo, n, emission, roughness, bounce == 0);
 
             // AO removed from PT path: it's a screen-space approximation of multi-
             // bounce GI, which the bounce loop computes for real. Keeping it would
@@ -1024,7 +1167,8 @@ ${bsdfState}
             if (uEnvStrength > 0.001 || uEnvSunsOn > 0.5) {
                 vec2 envSeed = envSample;
                 envDir = sampleEnvDirection(envSeed, pdf_env_nee);
-                envNdotL = max(0.0, dot(n, envDir));
+                envNdotL = max(0.0, dot(n, envDir));${M(`
+                if (inMedium) envNdotL = 1.0;   // the phase function has no cosine`)}
                 envOpen = envNdotL > 0.001 && pdf_env_nee > 1.0e-10;
                 if (envOpen) {
                     // Cheap geometry-only visibility (was a full tracePTBounce that
@@ -1096,7 +1240,8 @@ ${neeLightContrib}
                     vec3 brdf_eval = kD_env * albedo * uDiffuse / PI + spec_env;
 
                     // MIS power-heuristic: pdf_env vs pdf_bsdf at envDir.
-                    float pdf_bsdf_nee = pdfBSDF(n, viewDir, envDir, roughness, probSpec, coatRough, coatShare);
+                    float pdf_bsdf_nee = pdfBSDF(n, viewDir, envDir, roughness, probSpec, coatRough, coatShare);${M(`
+                    if (inMedium) { pdf_bsdf_nee = hgPhase(dot(currentRd, envDir), uVolAnisotropy); brdf_eval = vec3(pdf_bsdf_nee); }`)}
                     float w_nee = misPower2(pdf_env_nee, pdf_bsdf_nee);
 
                     // The light: the same sharp sky the BSDF-side !hit branch reads, as
@@ -1109,7 +1254,7 @@ ${neeLightContrib}
                     envLDir = envDir; envLRough = 0.0; envLScale = uEnvStrength; envLSun = 1.0;
                     envLRead = true;
                     envNEEOpen = true;
-                    envNEEPre = w_nee * brdf_eval;
+                    envNEEPre = w_nee * brdf_eval${M(' * mediumTransmittance(p_ray, envDir, 1.0e30)')};
                     envNEENdotL = envNdotL;
                     envNEEPdf = pdf_env_nee;
                     envNEEThroughput = throughput;
@@ -1128,7 +1273,9 @@ ${neeLightContrib}
                 float randType = pickSample.y;
                 vec2 dirSeed = dirSample;
 
-                if (randType < probSpec) {
+                ${M(`if (inMedium) {
+                    currentRd = sampleHG(currentRd, uVolAnisotropy, dirSeed);   // weight phase / pdf = 1
+                } else `)}if (randType < probSpec) {
                     // Which glossy lobe: the Coat's for coatShare of the glossy picks (randType
                     // is uniform in [0, probSpec) here), else the base's reflection.
                     bool coatPick = randType < probSpec * coatShare;
@@ -1154,7 +1301,8 @@ ${neeLightContrib}
                 }
 
                 throughput *= uPTGIStrength;
-                currentRo = p_ray + n * (biasEps * 2.0);
+                currentRo = p_ray + n * (biasEps * 2.0);${M(`
+                if (inMedium) currentRo = p_ray;   // no surface to step off`)}
 
                 // Snapshot for BSDF-side MIS at the next iter's light-hit branch.
                 // Cheap unconditional writes — compiler DCEs when the gate is off.
@@ -1163,7 +1311,8 @@ ${neeLightContrib}
                 roughness_prev = roughness;
                 probSpec_prev = probSpec;
                 coatRough_prev = coatRough;
-                coatShare_prev = coatShare;
+                coatShare_prev = coatShare;${M(`
+                inMediumPrev = inMedium;`)}
             }
         }
 
@@ -1194,7 +1343,8 @@ ${neeLightContrib}
                 radiance += env * throughput;
             } else {
                 #ifdef PT_ENV_MIS
-                    float pdf_bsdf = pdfBSDF(n_prev, viewDir_prev, currentRd, roughness_prev, probSpec_prev, coatRough_prev, coatShare_prev);
+                    float pdf_bsdf = pdfBSDF(n_prev, viewDir_prev, currentRd, roughness_prev, probSpec_prev, coatRough_prev, coatShare_prev);${M(`
+                    if (inMediumPrev) pdf_bsdf = hgPhase(dot(-viewDir_prev, currentRd), uVolAnisotropy);`)}
                     float pdf_env  = pdfEnvSample(currentRd);
                     float w_bsdf   = misPower2(pdf_bsdf, pdf_env);
                     radiance += clampByLuminance(w_bsdf * env * throughput);

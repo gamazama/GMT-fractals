@@ -143,6 +143,18 @@ def scene_dict(s, cache):
         sd = s['sun']['dir']
         e = s['sun']['irradiance']
         d['sun'] = {'type': 'directional', 'direction': [-sd[0], -sd[1], -sd[2]], 'irradiance': {'type': 'rgb', 'value': [e, e, e]}}
+    if s.get('medium'):
+        # GMT's fog (ADR-0151): a homogeneous medium filling the ball of radius `reach` around the
+        # camera. A null-BSDF sphere bounds it, the sensor sits in it, and the ball's outside is in it.
+        m = s['medium']
+        a = m['albedoEff']
+        d['integrator'] = {'type': 'volpath', 'max_depth': 9}   # medium interactions count as depth, as GMT's bounces do
+        d['fog'] = {'type': 'homogeneous', 'sigma_t': m['density'], 'albedo': {'type': 'rgb', 'value': [a, a, a]},
+                    'phase': {'type': 'hg', 'g': m['g']}}
+        d['sensor']['medium'] = {'type': 'ref', 'id': 'fog'}
+        d['fog_bounds'] = {'type': 'sphere', 'center': cam['pos'], 'radius': m['reach'], 'bsdf': {'type': 'null'},
+                           'interior': {'type': 'ref', 'id': 'fog'}}
+        d['ball']['exterior'] = {'type': 'ref', 'id': 'fog'}
     return d
 
 

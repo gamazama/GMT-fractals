@@ -111,6 +111,11 @@ export interface ParamConfig {
     label: string;
     shortId?: string;
     uniform?: string;
+    /** The uniform's GLSL declaration is left to the feature's `inject()` (`builder.addUniform`),
+     *  so only the programs that read it declare it; its backing and value flow as for any
+     *  `uniform` param. For a uniform read only behind a compile gate, whose gate-off programs
+     *  must stay byte-identical (`UniformDefinition.backingOnly`). */
+    uniformBackingOnly?: boolean;
     min?: number;
     max?: number;
     step?: number;
@@ -806,7 +811,7 @@ class FeatureRegistry {
                         type = 'sampler2D';
                         val = null; 
                     }
-                    defs.push({ name: param.uniform, type: type, default: val });
+                    defs.push({ name: param.uniform, type: type, default: val, ...(param.uniformBackingOnly ? { backingOnly: true } : {}) });
                 }
             });
 

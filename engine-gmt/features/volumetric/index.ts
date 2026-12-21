@@ -15,6 +15,7 @@ export interface VolumetricState {
     volEnabled: boolean;
     volQuality: number;
     volDensity: number;
+    volReach: number;
     volAnisotropy: number;
     volMaxLights: number;
     volScatterTint: THREE.Color;
@@ -33,7 +34,7 @@ export const VolumetricFeature: FeatureDefinition = {
         toggleParam: 'ptVolumetric',
         mode: 'compile',
         label: 'Volumetric Scattering',
-        description: 'Henyey-Greenstein single scatter. Enables god rays, colored haze, and directional fog.',
+        description: 'Fog that scatters light: god rays in Direct, a full medium in path tracing.',
         groupFilter: 'engine_settings'
     },
     panelConfig: {
@@ -66,6 +67,16 @@ export const VolumetricFeature: FeatureDefinition = {
             description: 'How thick the participating medium is along each ray.',
             helpId: 'render.volumetric',
         },
+        // The fog fills the ball of this radius around the camera, in both modes. Path tracing:
+        // the medium's extent (pathtracer.ts mediumSpan); Direct: where the god rays scatter.
+        // Declared only by programs with Volume Scatter compiled. @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md
+        volReach: {
+            type: 'float', default: 10.0, label: 'Reach', shortId: 'vrc', uniform: 'uVolReach', uniformBackingOnly: true,
+            min: 0.1, max: 100.0, step: 0.1, scale: 'log',
+            parentId: 'volDensity', condition: { gt: 0.0 },
+            description: 'How far from the camera the fog reaches. Past it, no more fog.',
+            helpId: 'render.volumetric',
+        },
         volAnisotropy: {
             type: 'float', default: 0.3, label: 'Anisotropy (g)', shortId: 'va', uniform: 'uVolAnisotropy',
             min: -0.99, max: 0.99, step: 0.01,
@@ -78,7 +89,7 @@ export const VolumetricFeature: FeatureDefinition = {
             min: 1, max: 3, step: 1,
             parentId: 'volDensity', condition: { gt: 0.0 },
             isAdvanced: true,
-            description: 'Max lights for shadow rays. More = more expensive.',
+            description: 'Direct: max lights for shadow rays. More = more expensive. Path tracing uses every light.',
             helpId: 'render.volumetric',
         },
         volScatterTint: {
@@ -133,7 +144,7 @@ export const VolumetricFeature: FeatureDefinition = {
             min: 0.0, max: 1.0, step: 0.01,
             condition: { param: 'ptVolumetric', bool: true },
             dynamicVisible: (s) => s.volDensity > 0 || s.volEmissive > 0,
-            description: '0 = 1/128 cheap preview (clean after many frames). 1 = 1/8 full sampling (converges fast, ~16× per-frame cost). Same final image either way; tradeoff is per-frame FPS vs frames-to-converge.',
+            description: '0 = 1/128 cheap preview (clean after many frames). 1 = 1/8 full sampling (converges fast, ~16× per-frame cost). Same final image either way; tradeoff is per-frame FPS vs frames-to-converge. Path tracing: Surface Color Scatter only.',
             helpId: 'render.volumetric',
         },
         volStepJitter: {
@@ -141,7 +152,7 @@ export const VolumetricFeature: FeatureDefinition = {
             min: 0.0, max: 1.0, step: 0.01,
             condition: { param: 'ptVolumetric', bool: true },
             dynamicVisible: (s) => s.volDensity > 0 || s.volEmissive > 0,
-            description: '1 = smooth (temporal accumulation removes noise). 0 = fixed slicing pattern (artistic, broken fog look).',
+            description: '1 = smooth (temporal accumulation removes noise). 0 = fixed slicing pattern (artistic, broken fog look). Path tracing: Surface Color Scatter only.',
             helpId: 'render.volumetric',
         },
     },
@@ -152,6 +163,9 @@ export const VolumetricFeature: FeatureDefinition = {
         const state = config.volumetric as VolumetricState;
         if (state?.ptVolumetric) {
             builder.addDefine('PT_VOLUMETRIC', '1');
+            builder.addUniform('uVolReach', 'float');   // uniformBackingOnly: only these programs declare it
+            // Path tracing: the fog is a participating medium inside the path tracer (ADR-0151).
+            builder.enablePathMedium();
             builder.addVolumeTracing(VOLUMETRIC_SCATTER_BODY, '');
             // Compositing: add accumulated scatter to final color in post-processing
             builder.addPostProcessLogic(VOLUMETRIC_SCATTER_POST);

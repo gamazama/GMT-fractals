@@ -13,6 +13,10 @@
  *      loop converges to the same silhouette map() found the hit on.
  *   D. Importer wiring — emitFusedHybrid maps bStepsafterDEStop → quality.refineSteps
  *      (floor 4 when enabled, 0 when off, cap REFINE_HARD_CAP).
+ *   F. (not refinement; the same contract) The path tracer's fog medium (ADR-0151) collapses to
+ *      nothing when Volume Scatter is not compiled: path tracer and main() text as before it.
+ *      Seen red 2026-12-21: with pathtracer.ts's M() emitting its text unconditionally, 20 of
+ *      block F's checks failed.
  *
  * BLIND SPOT CLOSED (2026-07-29 guard sweep), in block D and nowhere else. Blocks
  * A, B, B2, B3, C and E are all live — falsified by forcing `enableRefine` true in
@@ -26,6 +30,8 @@
  */
 import { getTraceGLSL } from '../engine-gmt/shaders/chunks/trace.ts';
 import { DE_MASTER } from '../engine-gmt/shaders/chunks/de.ts';
+import { getPathTracerGLSL } from '../engine-gmt/shaders/chunks/pathtracer.ts';
+import { getFragmentMainGLSL } from '../engine-gmt/shaders/chunks/main.ts';
 import { emitFusedHybrid } from '../engine-gmt/utils/mb3d/emitFusedHybrid.ts';
 import { registry } from '../engine-gmt/engine/FractalRegistry.ts';
 import { AmazingBox } from '../engine-gmt/formulas/AmazingBox.ts';
@@ -225,6 +231,45 @@ const REFINE_MARKERS = ['uRefineSteps', 'dPrev', 'REFINE_HARD_CAP', 'damped-bise
   ck('on numProbe is footprint-derived (auto, zoom-scaled)', on.includes('min(numFootprint(p), 0.004)'));
   // ln(Rout) increases OUTWARD (escaping side) → +grad is the outward normal.
   ck('on numericNormal uses outward (+grad) ln(Rout) gradient', on.includes('return normalize(grad);') && !on.includes('return normalize(-grad);'));
+}
+
+// ── F. The path tracer's fog medium (Volume Scatter, ADR-0151) — OFF collapses to nothing ──────
+// getPathTracerGLSL's `medium` and getFragmentMainGLSL's `pathMedium` emit every piece of the medium
+// through one switch; off, the text is the path tracer from before it, byte for byte (the emitter
+// proved the boot scene's programs identical when it landed). Each insertion point collapses to the
+// adjacent source it sits between; ON emits the pieces.
+{
+  const MEDIUM_MARKERS = ['mediumFlight', 'mediumTransmittance', 'mediumSpan', 'hgPhase', 'sampleHG', 'inMedium',
+    'flightSample', 'hitInit', 'missCol', 'uVolReach', 'uVolScatterTint', 'uVolAnisotropy'];
+  const off = getPathTracerGLSL(false, 8, true, false);
+  const on = getPathTracerGLSL(false, 8, true, true);
+  ck('medium: off === default-arg off', off === getPathTracerGLSL(false, 8, true));
+  for (const m of MEDIUM_MARKERS) {
+    ck(`medium off omits "${m}"`, !off.includes(m), m);
+    ck(`medium on emits "${m}"`, on.includes(m), m);
+  }
+  ck('medium off: QMC dims collapsed (6, comment ends at Russian roulette)',
+    off.includes('const int QMC_PT_PER_BOUNCE = 6;   // +0 light pick / lobe, +1 sphere-light point, +2 shadow jitter, +3 env-NEE direction, +4 bounce direction, +5 Russian roulette\n'));
+  ck('medium off: signature and hit collapsed',
+    off.includes('float seed) {\n') && off.includes('    bool hit = true;\n'));
+  ck('medium off: no fog block after the QMC loop',
+    off.includes('            else rrSample = qs;\n        }\n\n        // ONE environment-light read per bounce'));
+  ck('medium off: surface material call collapsed',
+    off.includes('            float roughness;\n            getSurfaceMaterial(p_ray'));
+  ck('medium off: bounce direction choice collapsed',
+    off.includes('                vec2 dirSeed = dirSample;\n\n                if (randType < probSpec) {'));
+  ck('medium off: env-NEE weight collapsed', off.includes('                    envNEEPre = w_nee * brdf_eval;\n'));
+  ck('medium off: light-NEE contribution collapsed',
+    off.includes('* ndotl * shadow * att * ao * pdf;\n\n                    // For delta lights'));
+  ck('medium off: snapshot collapsed', off.includes('                coatShare_prev = coatShare;\n            }\n'));
+  ck('medium on: QMC dims 7', on.includes('const int QMC_PT_PER_BOUNCE = 7;'));
+  ck('medium on: camera misses come in', on.includes('float seed, bool hitInit, vec3 missCol) {') && on.includes('bool hit = hitInit;'));
+
+  const mainOff = getFragmentMainGLSL(true, 8, '/*composite*/');
+  ck('main: medium off === default-arg', mainOff === getFragmentMainGLSL(true, 8, '/*composite*/', false));
+  ck('main: medium off keeps the hit-only call', mainOff.includes('calculatePathTracedColor(ro, rd, d, result, stochasticSeed);') && !mainOff.includes('hitInit'));
+  ck('main: medium on hands misses to the path tracer',
+    getFragmentMainGLSL(true, 8, '/*composite*/', true).includes('col = calculatePathTracedColor(ro, rd, d, result, stochasticSeed, hit, col);'));
 }
 
 // ── Report ───────────────────────────────────────────────────────────────────
