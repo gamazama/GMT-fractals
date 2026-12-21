@@ -198,7 +198,7 @@ export const MaterialFeature: FeatureDefinition = {
             uniform: 'uEnvStrengthSlider',
             min: 0.0, max: 5.0, step: 0.01,
             group: 'env',
-            description: 'How bright the world around the fractal is: it lights the fractal (the Ground and the Sky; Sun lights have their own Power) and is what you see behind it. At 0 it lights nothing, and Visible alone sets the background.',
+            description: 'How brightly the environment lights the fractal. Sun lights have their own Power.',
             helpId: 'scene.background',
         },
         envVisible: {
@@ -214,7 +214,7 @@ export const MaterialFeature: FeatureDefinition = {
             // scenes stop at VISIBLE_CONVERTED_MAX, / 0.33 for one made in Direct (features/envLevels.ts).
             min: 0.0, max: 4.0, step: 0.01,
             group: 'env',
-            description: 'How much of the environment you see behind the fractal, as a share of Strength: 1 shows what lights it, 0 a black background with the lighting unchanged. At Strength 0 it sets the background\'s brightness alone.',
+            description: 'How much of it you see behind the fractal. Its light stays the same.',
             helpId: 'scene.background',
         },
         envSource: {
@@ -231,7 +231,7 @@ export const MaterialFeature: FeatureDefinition = {
                 { label: 'Gradient', value: 1.0 },
                 { label: 'Sky Image', value: 0.0 }
             ],
-            description: 'What the sky is — a solid colour, a procedural gradient, or a panorama image. Shared by the backdrop, the lighting, reflections, and the fog.',
+            description: 'The environment: a solid colour, a gradient or an image. Under a Sky, it is the Ground.',
             helpId: 'scene.background',
         },
         // Lit ground: the Ground's colour becomes a reflectance lit by the Sun lights and the Sky
@@ -240,7 +240,7 @@ export const MaterialFeature: FeatureDefinition = {
         groundLit: {
             type: 'boolean', default: false, label: 'Lit', shortId: 'gl', uniform: 'uGroundLit',
             group: 'env', parentId: 'envSource',
-            description: 'Lights the Ground like a real ground: its colour becomes the colour of a surface, lit by your Sun lights and the Sky. Bright and warm at midday, orange at sunset, dark blue at night, soft grey under cloud. With no Sky and no Sun light it is black.',
+            description: 'Lights the Ground like real ground, by your Sun lights and the Sky.',
             helpId: 'scene.background',
         },
         envMapData: {
@@ -265,7 +265,7 @@ export const MaterialFeature: FeatureDefinition = {
             linkedParams: {
                 colorSpace: 'envMapColorSpace'
             },
-            description: 'Equirectangular HDR or LDR image used as the sky.',
+            description: 'An equirectangular HDR or LDR panorama.',
             helpId: 'scene.background',
         },
         // Linked Color Space Param (Hidden, controlled by Image UI)
@@ -320,7 +320,7 @@ export const MaterialFeature: FeatureDefinition = {
             parentId: 'envSource',
             // A Solid ground has no direction, but the Sky over it does.
             condition: { or: [{ lt: 1.5 }, { param: 'skyEnabled', bool: true }] },
-            description: 'Turns the whole sky, any way round: a fractal has no down. Align turns its up to the view\'s up.',
+            description: 'Turns the whole environment. Align matches the view\'s up.',
             helpId: 'scene.background',
         },
         envGradientStops: {
@@ -336,7 +336,7 @@ export const MaterialFeature: FeatureDefinition = {
             group: 'env',
             parentId: 'envSource',
             condition: { eq: 1.0 },
-            description: 'Vertical sky gradient: ground colour to zenith.',
+            description: 'Colours from the ground up to the zenith.',
             helpId: 'scene.background',
         },
         // --- The Sky layer (ADR-0144): Hosek-Wilkie's atmosphere over the upper half of the
@@ -345,45 +345,45 @@ export const MaterialFeature: FeatureDefinition = {
         // uniforms only carry the values there.
         skyEnabled: {
             type: 'boolean', default: false, label: 'Sky', shortId: 'sk', uniform: 'uSkyEnabled', group: 'env',
-            description: 'A physical sky over the upper half, lit by your Sun lights (add one with the + in the light bar): each sun\'s height sets the colour and brightness of its sky and sunlight. Below the horizon a sun gives twilight, then a starry night. The Source shows below the horizon.',
+            description: 'A physical sky, lit by your Sun lights.',
             helpId: 'scene.background',
         },
         skyTurbidity: {
             type: 'float', default: 3, label: 'Haze', shortId: 'sh', uniform: 'uSkyTurbidity',
             min: 1, max: 10, step: 0.01, group: 'env', parentId: 'skyEnabled', condition: { bool: true },
-            description: 'Atmospheric turbidity: 1 is a crystal-clear sky, 10 a hazy one with a soft, bright horizon and a dimmer, redder sun.',
+            description: '1 is crystal clear, 10 hazy with a redder sun.',
         },
         // The Sky's edge (sunsky/sunSky.ts aboveHorizon): the sky and the suns' heights count from
         // it; the Ground does not move.
         skyHorizon: {
             type: 'float', default: 0, label: 'Horizon', shortId: 'shz', uniform: 'uSkyHorizon',
             min: -30, max: 30, step: 0.1, group: 'env', parentId: 'skyEnabled', condition: { bool: true },
-            description: 'Raises or lowers the sky\'s horizon, in degrees: the sky ends there and the Ground shows below it. A sun on the line sets.',
+            description: 'Raises or lowers the horizon, in degrees.',
             helpId: 'scene.background',
         },
         // Clouds (sunsky/clouds.ts): a layer baked into the Sky with it, lit by the sky's Sun.
         cloudCover: {
             type: 'float', default: 0, label: 'Clouds', shortId: 'cc', uniform: 'uCloudCover',
             min: 0, max: 1, step: 0.01, group: 'env', parentId: 'skyEnabled', condition: { bool: true },
-            description: 'How much of the sky is cloud: 0 is clear, 1 overcast. Clouds in front of a Sun light soften and dim its light.',
+            description: '0 is clear, 1 overcast.',
             helpId: 'scene.background',
         },
         cloudSize: {
             type: 'float', default: 1.5, label: 'Size', shortId: 'cz', uniform: 'uCloudSize',
             min: 0.25, max: 8, step: 0.01, scale: 'log', group: 'env', parentId: 'cloudCover', condition: { gt: 0 },
-            description: 'How big the clouds are, in kilometres: small gives many little puffs, large gives broad banks.',
+            description: 'Cloud size, in kilometres.',
             helpId: 'scene.background',
         },
         cloudDensity: {
             type: 'float', default: 0.5, label: 'Density', shortId: 'cd', uniform: 'uCloudDensity',
             min: 0, max: 1, step: 0.01, group: 'env', parentId: 'cloudCover', condition: { gt: 0 },
-            description: 'How thick the clouds are: 0 is thin and wispy, 1 thick with dark grey cores.',
+            description: 'Thin and wispy at 0, thick and dark at 1.',
             helpId: 'scene.background',
         },
         cloudDrift: {
             type: 'float', default: 0, label: 'Drift', shortId: 'cf', uniform: 'uCloudDrift',
             min: -10, max: 10, step: 0.01, group: 'env', parentId: 'cloudCover', condition: { gt: 0 },
-            description: 'Slides the clouds across the sky, about one cloud Size per unit; any value works. Keyframe it to make the clouds move.',
+            description: 'Moves the clouds. Keyframe it to animate them.',
             helpId: 'scene.background',
         },
         // Stars (chunks/lighting/sky.ts envStars): drawn per pixel by the backdrop pass, at night only
@@ -391,7 +391,7 @@ export const MaterialFeature: FeatureDefinition = {
         skyStars: {
             type: 'float', default: 1, label: 'Stars', shortId: 'st', uniform: 'uSkyStars',
             min: 0, max: 2, step: 0.01, group: 'env', parentId: 'skyEnabled', condition: { bool: true },
-            description: 'How bright the stars are. They come out as the last sun sets below the horizon, dim under a Moon, hide behind clouds and stay out of the Ground. 0 hides them.',
+            description: 'Brightness of the night\'s stars. 0 hides them.',
             helpId: 'scene.background',
         },
 

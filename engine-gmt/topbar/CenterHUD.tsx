@@ -22,7 +22,9 @@
  *     the drop point through the Heliotrope pad logic (padCoordToLightEuler).
  *   - Empty (+) slot: a click opens the "Add Light" menu (Point, Sphere,
  *     Directional, Sun; one undo entry each, newLightPatch aims a Directional
- *     or Sun from the camera); dragging it out past the orb's slop creates a
+ *     or Sun from the camera; then Sun & Sky (replace), which swaps every light
+ *     for one Sun under the Sky, sunsky/skyTurnOn.ts replaceWithSunAndSky);
+ *     dragging it out past the orb's slop creates a
  *     Point light and places it where released (same gesture as an orb).
  *   - Tear-off panels: the hover popup's 2-line header handle detaches the
  *     light panel into a free-floating window (`detachedPanels`, FloatingPanel)
@@ -49,6 +51,7 @@ import { ShadowIcon, GizmoIcon, ChevronDown, ChevronUp, PlusIcon } from '../../c
 import { getLightFromSlice } from '../features/lighting';
 import { activeLightPopup } from '../features/lighting/utils/GizmoMath';
 import { buildCoreLightMenuItems, buildLightActionItems, newLightPatch } from '../features/lighting/utils/lightMenuUtils';
+import { replaceWithSunAndSky } from '../features/sunsky/skyTurnOn';
 import type { LightType } from '../types';
 import { MAX_LIGHTS } from '../../data/constants';
 import { useTutorAnchor } from '../../engine/plugins/Tutorial';
@@ -319,6 +322,12 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
             { label: 'Sphere', action: () => addLightOfType('Sphere') },
             { label: 'Directional', action: () => addLightOfType('Directional') },
             { label: 'Sun', action: () => addLightOfType('Sun') },
+            { label: 'Sun & Sky (replace)', action: () => {
+                vibrate(5);
+                handleInteractionStart('param');
+                replaceWithSunAndSky();
+                handleInteractionEnd();
+            } },
         ], ['panel.light']);
     };
 
