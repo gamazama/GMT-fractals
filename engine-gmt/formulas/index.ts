@@ -124,3 +124,6 @@ registry.registerAlias('RhombicIcosahedron', 'Coxeter'); // Legacy Alias
 // to break the import chain for bundle splitting. Import from there directly.
 
 export const Formulas = registry;
+
+/** GMT's own formulas and their legacy aliases: read here, before anything registers at runtime. */
+export const BUILT_IN_FORMULA_IDS: ReadonlySet<string> = new Set(registry.getIds());

@@ -2,14 +2,13 @@
  * Open a backend-stored shared scene (shared_scenes / the ?s=<id> link) INTO the
  * editor. Shared between the boot deep-link handler (app-gmt/main.tsx) and the
  * "My Fractals" overlay's Open action, so both take the identical path: fetch the
- * GMF by id → register its embedded-shader def if the registry doesn't have it →
+ * GMF by id → register the formula it carries (adoptEmbeddedFormula) →
  * loadScene. Because the GMF carries the full fused shader, this reconstructs ANY
  * scene (weaves, MB3D imports, Workshop formulas) without the def being
  * pre-registered — the same mechanism gallery/OAuth-stash loads use.
  */
 import { loadGMFScene } from '../utils/FormulaFormat';
-import { registry } from '../engine/FractalRegistry';
-import { FractalEvents, FRACTAL_EVENTS } from '../engine/FractalEvents';
+import { adoptEmbeddedFormula } from '../engine/adoptEmbeddedFormula';
 import { useEngineStore } from '../../store/engineStore';
 import { getSharedSceneById } from './sharedScene';
 import { migrateUserScene } from '../../engine/migrations';
@@ -23,11 +22,7 @@ export async function openSharedSceneById(id: string): Promise<boolean> {
     const shared = await getSharedSceneById(id);
     if (!shared?.gmf_text) return false;
     const { def, preset } = loadGMFScene(shared.gmf_text);
-    if (def && !registry.get(def.id)) {
-        registry.register(def);
-        FractalEvents.emit(FRACTAL_EVENTS.REGISTER_FORMULA, { id: def.id, shader: def.shader });
-    }
-    useEngineStore.getState().loadScene({ preset: migrateUserScene(preset, { kind: 'shared-scene', shareId: id }) });
+    useEngineStore.getState().loadScene({ preset: migrateUserScene(adoptEmbeddedFormula(def, preset), { kind: 'shared-scene', shareId: id }) });
     return true;
 }
 

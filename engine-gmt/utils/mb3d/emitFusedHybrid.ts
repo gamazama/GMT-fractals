@@ -114,6 +114,7 @@ export function emitFusedHybrid(scene: MB3DScene, opts?: EmitFusedOptions): Emit
   if (plan.mode !== 0) reasons.push(`Weave mode ${plan.mode} (interpolate / CSG / KIFS) isn't supported yet — only mode 0 (alternate).`);
   if (plan.hasSilent) reasons.push('Scene uses negative-iterCount "silent" slots — not supported yet.');
 
+  while (registry.get(`MB3DHybrid${seq}`)) seq++;   // a scene opened this session may have brought the name
   const id = `MB3DHybrid${seq}`;
   const usedIdx = [...new Set(plan.order.map(stepSlot))].sort((a, b) => a - b);
   // Rhythm (layered modulo) schedule needs 2+ active slots to mean anything — a

@@ -14,7 +14,7 @@ import { loadGMFScene } from '../utils/FormulaFormat';
 import { useEngineStore } from '../../store/engineStore';
 import { migrateUserScene } from '../../engine/migrations';
 import { FractalEvents, FRACTAL_EVENTS } from '../../engine/FractalEvents';
-import { registry as gmtRegistry } from '../engine/FractalRegistry';
+import { adoptEmbeddedFormula } from '../engine/adoptEmbeddedFormula';
 import { getGalleryItem, getSharedScene, getMySubmissionData, GalleryItem } from './GalleryClient';
 import { useAuthStore } from '../auth/authStore';
 
@@ -66,16 +66,5 @@ export async function loadGalleryScene(item: GalleryItem): Promise<void> {
     }
   }
 
-  // Mirror SceneIO's parseScene: register the embedded formula def if it
-  // isn't already in the registry, so workshop / Fragmentarium scenes load
-  // cleanly even on a fresh runtime.
-  if (def && !gmtRegistry.get(def.id)) {
-    gmtRegistry.register(def);
-    FractalEvents.emit(FRACTAL_EVENTS.REGISTER_FORMULA, {
-      id: def.id,
-      shader: def.shader,
-    });
-  }
-
-  (useEngineStore.getState() as any).loadScene({ preset: migrateUserScene(preset, { kind: 'gallery' }) });
+  (useEngineStore.getState() as any).loadScene({ preset: migrateUserScene(adoptEmbeddedFormula(def, preset), { kind: 'gallery' }) });
 }

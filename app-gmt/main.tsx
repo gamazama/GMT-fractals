@@ -104,9 +104,9 @@ import { installHud } from '../engine/plugins/Hud';
 import { applyPanelManifest } from '../engine/PanelManifest';
 import { GmtPanels } from '../engine-gmt/panels';
 import { loadGMFScene, saveGMFScene } from '../engine-gmt/utils/FormulaFormat';
+import { adoptEmbeddedFormula } from '../engine-gmt/engine/adoptEmbeddedFormula';
 import { pickAndLoadM3pFile } from '../engine-gmt/utils/mb3d/importM3pFile';
 import { pickAndLoadFragFile } from '../engine-gmt/features/fragmentarium_import/pickFragFile';
-import { registry as gmtRegistry } from '../engine-gmt/engine/FractalRegistry';
 import { FractalEvents, FRACTAL_EVENTS } from '../engine/FractalEvents';
 import { getSharedSceneById } from '../engine-gmt/gallery/sharedScene';
 import { showToast } from '../engine/store/toastStore';
@@ -292,20 +292,11 @@ installSceneIO({
 
     // GMT scene files are GMF: a wrapper carrying both the formula's
     // shader source AND the scene preset. The custom parser extracts
-    // both, registers the embedded formula def if it isn't already in
-    // the registry (so workshop saves and Fragmentarium imports load
-    // cleanly even on a fresh runtime), then returns the preset for
-    // engine-core's loadPreset to apply.
+    // both, registers the embedded formula (adoptEmbeddedFormula), and
+    // returns the preset for engine-core's loadPreset to apply.
     parseScene: (content) => {
         const { def, preset } = loadGMFScene(content);
-        if (def && !gmtRegistry.get(def.id)) {
-            gmtRegistry.register(def);
-            FractalEvents.emit(FRACTAL_EVENTS.REGISTER_FORMULA, {
-                id: def.id,
-                shader: def.shader,
-            });
-        }
-        return preset;
+        return adoptEmbeddedFormula(def, preset);
     },
 
     // Saves go out as GMF so the round-trip preserves the formula's
@@ -637,11 +628,7 @@ interface BootChoice { preset: any; keepUnsaved?: boolean }
 /** A stashed GMF -> its preset, registering the embedded formula the way a share link does. */
 const presetFromGmf = (gmf: string): any => {
     const { def, preset } = loadGMFScene(gmf);
-    if (def && !gmtRegistry.get(def.id)) {
-        gmtRegistry.register(def);
-        FractalEvents.emit(FRACTAL_EVENTS.REGISTER_FORMULA, { id: def.id, shader: def.shader });
-    }
-    return preset;
+    return adoptEmbeddedFormula(def, preset);
 };
 
 async function resolveBootPreset(): Promise<BootChoice> {
@@ -671,11 +658,7 @@ async function resolveBootPreset(): Promise<BootChoice> {
             const shared = await getSharedSceneById(shareId);
             if (shared?.gmf_text) {
                 const { def, preset } = loadGMFScene(shared.gmf_text);
-                if (def && !gmtRegistry.get(def.id)) {
-                    gmtRegistry.register(def);
-                    FractalEvents.emit(FRACTAL_EVENTS.REGISTER_FORMULA, { id: def.id, shader: def.shader });
-                }
-                return { preset: migrateUserScene(preset, { kind: 'shared-scene', shareId }) };
+                return { preset: migrateUserScene(adoptEmbeddedFormula(def, preset), { kind: 'shared-scene', shareId }) };
             }
             showToast('That share link is invalid or has been removed.', 'warning', 5000);
         } catch (err) {
