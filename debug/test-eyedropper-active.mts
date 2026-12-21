@@ -69,7 +69,8 @@ console.log('[4] the picker clears the flag on EVERY path, cancellation included
 {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const picker = readFileSync(join(root, 'components/EmbeddedColorPicker.tsx'), 'utf8');
-  const body = picker.slice(picker.indexOf('const doEyedrop'), picker.indexOf('const doEyedrop') + 900);
+  const from = picker.indexOf('const doEyedrop');
+  const body = picker.slice(from, picker.indexOf('\n    };', from));   // the whole function
   ok(/setEyedropperActive\(true\)/.test(body), 'the picker sets the flag before opening');
   ok(/finally\s*\{[^}]*setEyedropperActive\(false\)/s.test(body), 'the picker clears the flag in a finally');
   // a cancelled pick REJECTS, so a clear placed after the try/catch would be skipped only
