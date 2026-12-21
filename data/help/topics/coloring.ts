@@ -72,6 +72,21 @@ Determines the mathematical property used to select color from the gradient.
 - **Potential (Log-Log)**: Measures the electrical potential of the set. Creates very smooth, gradient-like bands, especially near the boundaries of the fractal. Ideal for continuous color flows.
 `
     },
+    'grad.orbit-trap': {
+        id: 'grad.orbit-trap',
+        category: 'Coloring',
+        title: 'Geometric Orbit Trap',
+        parentId: 'panel.gradient',
+        content: `
+Colours the fractal by how close its orbit passes to a shape you place. It is at the bottom of the **Gradient** tab.
+
+1. Turn it on. It compiles for a moment.
+2. In Layer 1 or Layer 2, set the mapping to **Geometric Orbit Trap**.
+3. Pick a **Shape** and move it with **Center**.
+
+- **Point**, **Sphere** (with a **Radius**), **Cross** or **Plane** (with a **Normal** for its tilt and an **Offset**).
+`
+    },
     'grad.escape': {
         id: 'grad.escape',
         category: 'Coloring',

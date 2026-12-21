@@ -6,7 +6,6 @@
       "app-gmt/LoadingScreen.tsx": 4,
       "app-gmt/main.tsx": 12,
       "app-gmt/renderDialogExtras.tsx": 2,
-      "app-gmt/tutorial/lessons.ts": 1,
       "components/ActiveSnapshotFeatures.tsx": 1,
       "components/AutoFeaturePanel.tsx": 2,
       "components/CompilableFeatureSection.tsx": 5,

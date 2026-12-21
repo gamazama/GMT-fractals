@@ -54,7 +54,7 @@ candidate this file named, a cone for every light, did not help). ADR-0154 has t
   light's distance (`lowH-sidebyside.png`: +4%).
 - Look PNGs, before left and after right: `debug/scratch/hardness/look/*-sidebyside.png` (git-ignored).
 
-## Next: help pass and tutorials 3 & 4 (the owner asked, 2026-12-21)
+## Help pass and tutorials 3 & 4 (the owner asked, 2026-12-21): done 2026-12-22
 
 The owner's request: "lets do a runthrough pass of the path-tracing and direct render and
 lighting/shadows help files and update it to be more clear and concise and accurate. lets also use

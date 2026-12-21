@@ -7,7 +7,32 @@ export const RENDERING_TOPICS: Record<string, HelpSection> = {
         category: 'Rendering',
         title: 'Shading & Materials',
         content: `
-Controls the surface properties (PBR) and lighting response of the fractal.
+The **Shader** tab: what the surface is made of, and the glow around it.
+
+- **Surface**: Diffuse (Color), Metallic, Reflectivity, Roughness, Coat and Rim Light.
+- **Glow** and **Color Haze**: light in the air around the fractal.
+- **Self-illumination**: makes the surface itself shine.
+- **Ambient Occlusion**: darkens crevices (Direct only).
+
+The surface's colours come from the **Gradient** tab. The lights and the environment are in the light bar at the top of the window.
+`
+    },
+    'mat.surface': {
+        id: 'mat.surface',
+        category: 'Rendering',
+        title: 'Surface Material',
+        parentId: 'panel.render',
+        content: `
+The first controls in the **Shader** tab decide what the fractal looks made of.
+
+![The same shape as clay, polished plastic, brushed metal and lacquered metal.](help/materials.webp#479x158)
+
+- **Matte** (clay, stone): Metallic 0, Roughness 0.8 or more, low Reflectivity.
+- **Polished** (plastic, wet stone): Metallic 0, Roughness 0.1 to 0.3.
+- **Metal**: Metallic 1. Roughness 0.05 is chrome, 0.4 is brushed.
+- **Lacquered**: any of these with **Coat** turned up.
+
+Glossy and metal surfaces look like what is around them, so give them a bright environment or a light with a **Size** to reflect.
 `
     },
     'panel.quality': {
@@ -15,49 +40,65 @@ Controls the surface properties (PBR) and lighting response of the fractal.
         category: 'Rendering',
         title: 'Quality & Performance',
         content: `
-Managing performance is a trade-off between speed and accuracy.
+The **Quality** tab trades speed for accuracy. From the top:
 
-## Core Settings
-- **Ray Detail**: Multiplies the epsilon (precision). Lower = Faster but "blobbier". Higher = Sharper but slower.
-- **Max Steps** (Advanced): Hard limit on ray calculation. Increase if distant objects are getting cut off (black void).
-- **Internal Scale**: Renders at a lower resolution and upscales.
-  - **0.5x**: Great for editing/animation. 
-  - **1.0x**: Native crispness.
-  - **2.0x**: Super-sampling (very slow).
+- **Render Engine**: Direct or path tracing. See **Direct and Path Tracing**.
+- **Resolution**: fill the window or a fixed size, and the **Internal Scale** it is drawn at. 0.5 is quick to work in, 1.0 is sharp, 2.0 is smoothest and slowest.
+- **UI Responsiveness**: how hard GMT works to stay smooth while you move.
+- **Max Ray Steps**: raise it if distant or deep parts are missing.
+- **Step Size**: lower it if the surface has holes or dust.
+- **Ray detail** and **Pixel threshold**: how fine the smallest detail is.
+
+## Viewport Quality
+The lightning button in the top bar, named after the current preset, sets shadows, reflections and glow for the whole view at once. Pick a preset or set each row, then press **Apply**; it recompiles for a few seconds.
+
+![The Viewport Quality menu. The PT button beside it switches path tracing on and off.](help/viewport-quality.webp#256x339)
+
+- **Balanced** is the default. **Fastest** keeps the shadows and drops reflections and glow. **Preview** has no lighting and no path tracing, for finding your way on a slow GPU. **Full** adds reflections of the fractal itself.
+- **Shadows**: Off, **Soft** (faster) or **Soft HQ**.
+- **Reflections (Direct)**: see **Reflections**.
+- **Atmosphere**: Off, **Fast Glow** or **Color Glow**. Glow needs one of the two.
 `
     },
     'render.engine': {
         id: 'render.engine',
         category: 'Rendering',
-        title: 'Render Engine Mode',
+        title: 'Direct and Path Tracing',
         parentId: 'panel.quality',
         content: `
-Switches the fundamental light transport algorithm.
+GMT can draw a scene in two ways. Switch under **Render Engine** in the **Quality** tab, or with the **PT** button in the top bar.
 
-### Direct (Fast)
-Standard Raymarching with direct lighting.
-- **Fast**: Up to 60FPS on decent GPUs.
-- **Features**: Shadows, AO, Fog.
-- **Best for**: Exploration, Animation, Real-time usage.
+![The same scene in Direct (left) and path traced (right). Path tracing adds the light that bounces from one surface to the next.](help/direct-vs-path-traced.webp#480x238)
 
-### Path Tracer (GI)
-Physically based Monte-Carlo Path Tracing.
-- **Slow**: Requires accumulation (image starts noisy and clears up).
-- **Features**: Global Illumination (Bounce Light), Emissive Lighting, Soft Area Shadows.
-- **Best for**: High-quality still images and photorealistic renders.
+## Direct (Fast)
+- Draws in real time. Use it to explore, to set up a scene, and for most animation.
+- Surfaces are lit by your lights and by the environment. Light does not bounce from one surface to another.
+
+## Path Tracer (GI)
+- Follows light as it bounces, so a lit wall brightens the one facing it and a glowing surface lights what is near it. Use it for final images.
+- The picture starts grainy and clears while the camera is still.
+- The first switch takes several seconds while it compiles.
+
+## What works in one mode only
+- **Path tracing**: Physical Fog, Max Bounces, GI Brightness, Illumination Power.
+- **Direct**: Ambient Occlusion, the Reflections choice in Viewport Quality, shadow Jitter.
+
+Everything else works in both.
 `
     },
     'pt.global': {
         id: 'pt.global',
         category: 'Rendering',
-        title: 'Path Tracer Globals',
-        parentId: 'panel.render',
+        title: 'Path Tracing Settings',
+        parentId: 'panel.quality',
         content: `
-Settings specific to the Path Tracing engine.
+These appear under **Render Engine** in the **Quality** tab while path tracing is on.
 
-- **Bounces**: Number of times light reflects. Higher = brighter interiors but slower render.
-- **GI Strength**: Artificial multiplier for bounce light.
-- **Stochastic Shadows**: If enabled, treats lights as physical spheres (Area Lights) rather than points. Shadows become softer with distance. Requires accumulation to look smooth.
+- **Max Bounces** (1 to 8, default 3): how many surfaces light can visit. 1 is light straight from the lights and the sky. Raise it for deep interiors and for mirrors facing each other; each bounce takes longer. Phones stop at 2.
+- **GI Brightness** (0 to 5, default 1): how strong the bounced light is. 1 is natural. The Viewport Quality menu calls it **GI Strength**.
+
+## Bright specks that will not clear
+In Advanced mode, open the **Shader Compiler** panel and lower **Firefly Clamp** (default 2.5). Lower removes more specks and dims the brightest reflections a little.
 `
     },
     'bucket.render': {
@@ -144,28 +185,29 @@ Once set, the region overlay shows live stats:
     'quality.detail': {
         id: 'quality.detail',
         category: 'Rendering',
-        title: 'Ray Detail (Epsilon)',
+        title: 'Ray Detail',
         parentId: 'panel.quality',
         content: `
-Controls the termination threshold of the raymarcher.
+**Ray detail** (0.1 to 10, default 1) sets how close a ray gets to the surface before it stops.
 
-- **1.0 (Standard)**: Stops when ray is within 1 pixel size of the surface.
-- **< 1.0 (Low)**: Stops earlier. Faster rendering, but surfaces look "puffy" or "blobby". Small details merge together.
-- **> 1.0 (High)**: Forces the ray closer to the surface. Sharpens tiny details but requires significantly more steps (slower).
+- **Below 1**: faster. Small details melt together and look puffy.
+- **Above 1**: sharper fine detail, slower.
+
+**Surface Refinement**, below it, moves each hit onto the surface more exactly. Turn it on if a hybrid or imported formula looks dusty. It compiles in, then **Refine Steps** sets how exact it is.
 `
     },
     'quality.fudge': {
         id: 'quality.fudge',
         category: 'Rendering',
-        title: 'Step Size (Fudge)',
+        title: 'Step Size',
         parentId: 'panel.quality',
         content: `
-Scales the raymarch step size (MB3D's ZstepDiv). The marcher itself uses MB3D's convergence dynamics — an overstep clamp and a damper that decelerates onto surfaces — so most overshoot is caught automatically; this dial trades speed against fine-surface fidelity.
+**Step Size** (0.01 to 1, default 1) scales how far a ray moves at each step.
 
-- **1.0 (Standard)**: Full distance-estimate steps.
-- **< 1.0 (Finer)**: Takes smaller steps. Fixes residual "overstepping" artifacts (holes/dust in the fractal) on hard hybrid or imported formulas, but is slower. MB3D imports set this from the scene's authored step.
+- **1**: full steps, the fastest.
+- **Lower**: smaller steps, slower. Use it when the surface has holes, dust or torn edges, which happens on hard hybrids and imported formulas.
 
-**DE Sub** (advanced) is the remaining scene-authored marcher parameter: a per-step safety subtraction MB3D scenes may author (iOptions bit 2). Leave at 0 unless an import set it; too high can under-step a scene to empty.
+Mandelbulb3D imports set it from the scene. They can also set **DE Sub** (Advanced mode), an extra safety margin for each step: leave it at 0 otherwise, as too much can empty the picture.
 `
     },
     'quality.threshold': {
@@ -174,47 +216,46 @@ Scales the raymarch step size (MB3D's ZstepDiv). The marcher itself uses MB3D's 
         title: 'Pixel Threshold',
         parentId: 'panel.quality',
         content: `
-An adaptive quality optimization. It relaxes the detail requirement for distant objects.
-Increasing this makes the background render faster by allowing it to be slightly blurrier, which is often physically realistic (atmospheric scattering limits detail visibility at range).
+**Pixel threshold** (0.1 to 2, default 0.5) sets how fine the detail is compared with a pixel. The farther away a surface is, the larger a pixel is on it, so this mostly changes distant parts.
+
+- **Higher**: faster, and softer in the distance.
+- **Lower**: finer distant detail, slower. It can shimmer in animation.
 `
     },
     'quality.steps': {
         id: 'quality.steps',
         category: 'Rendering',
-        title: 'Max Steps',
+        title: 'Max Ray Steps',
         parentId: 'panel.quality',
         content: `
-> **REQUIRES ADVANCED MODE**
+**Max Ray Steps** (default 300) is how many steps a ray may take before it gives up and shows the background.
 
-The "Fuel Tank" for the ray.
-If a ray marches for **N** steps and hasn't hit anything, it gives up (returns Sky color).
-- **Low (100)**: Rays die quickly. Deep crevices or distant objects appear as flat black voids.
-- **High (500+)**: Rays can travel into deep holes. Required for high zoom levels or very complex sponges. Significantly impacts performance.
+- **Too low**: deep holes, grazing edges and distant parts turn into background.
+- **Higher**: fills them in, and is slower where rays travel far.
 `
     },
     'quality.scale': {
         id: 'quality.scale',
         category: 'Rendering',
-        title: 'Internal Resolution Scale',
+        title: 'Internal Scale',
         parentId: 'panel.quality',
         content: `
-Controls the resolution of the internal render buffer relative to the screen.
+The size the picture is drawn at, compared with the size it is shown at.
 
-- **0.25x - 0.5x**: Retro/Pixelated look. Extremely fast. Great for complex editing on low-end devices.
-- **1.0x**: Native resolution.
-- **1.5x - 2.0x**: Super-sampling (SSAA). Renders at a higher resolution and scales down. Eliminates aliasing but is very expensive (4x the pixels).
+- **0.25, 0.5, 0.75**: fewer pixels, faster and softer. Good for working on a slow GPU.
+- **1.0**: one to one.
+- **1.5, 2.0**: more pixels, scaled down. The smoothest edges; 2.0 is four times the work of 1.0.
+
+A still picture smooths its own edges as it accumulates, so 1.0 is enough for most work.
 `
     },
     'mat.diffuse': {
         id: 'mat.diffuse',
         category: 'Rendering',
-        title: 'Diffuse Strength',
+        title: 'Diffuse (Color)',
         parentId: 'panel.render',
         content: `
-The base brightness of the surface color.
-- **1.0**: Standard brightness.
-- **> 1.0**: Boosts color saturation and brightness artificially.
-- **0.0**: Surface is black (unless Specular/Emission is active).
+How much of the surface's own colour shows (0 to 2, default 1). 0 leaves only reflections and glow. Above 1 brightens the colours past what a real surface returns.
 `
     },
     'mat.metallic': {
@@ -223,26 +264,19 @@ The base brightness of the surface color.
         title: 'Metallic',
         parentId: 'panel.render',
         content: `
-Controls the surface conductivity and energy conservation.
+- **0**: plastic, stone, wood. The surface shows its own colour, and its reflections are white.
+- **1**: metal. The surface shows only reflections, tinted by its colour.
 
-- **0.0 (Dielectric)**: Plastic, Wood, Stone. 
-  - Reflection color is **White** (4%).
-  - Diffuse color is active.
-- **1.0 (Metal)**: Gold, Chrome, Iron. 
-  - Reflection color is **Tinted** by the surface gradient.
-  - Diffuse color is disabled (Metals don't have diffuse scattering).
+A metal is as bright as what it reflects: with a dark environment it looks black. Turn up the environment, or give a light a **Size**. Values in between are for mixing the two looks.
 `
     },
     'mat.specular': {
         id: 'mat.specular',
         category: 'Rendering',
-        title: 'Specular Intensity',
+        title: 'Reflectivity',
         parentId: 'panel.render',
         content: `
-The strength of the light reflection (F0).
-Even non-metals have some reflection.
-- **Increase** to make the surface look wet or shiny.
-- **Decrease** for a dry, matte look.
+How strongly a surface that is not metal reflects (0 to 2, default 0.3). Raise it for wet or varnished, lower it for dry and dusty. At **Metallic** 1 the surface's colour sets the reflection instead.
 `
     },
     'mat.roughness': {
@@ -251,9 +285,10 @@ Even non-metals have some reflection.
         title: 'Roughness',
         parentId: 'panel.render',
         content: `
-Micro-surface detail.
-- **0.0 (Smooth)**: Mirror-like reflections. Sharp highlights.
-- **1.0 (Rough)**: Concrete/Chalk. Diffuse reflections. Highlights are spread out and dim.
+How blurred reflections and highlights are (0.001 to 1, default 0.5).
+
+- **Low**: a mirror, with small sharp highlights.
+- **High**: chalk or concrete, with wide faint ones.
 `
     },
     'mat.coat': {
@@ -262,13 +297,16 @@ Micro-surface detail.
         title: 'Coat',
         parentId: 'panel.render',
         content: `
-A clear layer over the surface, like lacquer, varnish or car paint. It reflects the light that
-strikes it, more at grazing angles, and the surface underneath gets the rest.
+A clear layer over the surface, like lacquer, varnish or car paint. It reflects most at the edges, where you look along the surface.
 
-- **Coat**: how much of the layer there is. 0 is none.
-- **Roughness**: the coat's own roughness. 0 gives a glossy reflection over a rough surface.
-- **IOR**: how strongly the coat reflects. 1.5 is lacquer or glass; higher reflects more.
-- **Color**: tints the surface seen through the coat, as coloured lacquer does. White is clear.
+![A rough red surface without a Coat (left) and with one (right).](help/coat.webp#480x238)
+
+- **Coat** (0 to 1, default 0): how much of the layer there is. The other three appear above 0.
+- **Roughness** (default 0): the coat's own. 0 is glossy, even over a rough surface.
+- **IOR** (default 1.5): how strongly it reflects. 1.5 is lacquer or glass.
+- **Color**: tints the surface under the coat, like coloured varnish. White is clear.
+
+In Direct the coat reflects your lights and the environment, and the **Fastest** quality preset leaves it out. Path tracing also shows the fractal in it.
 `
     },
     'mat.rim': {
@@ -277,11 +315,11 @@ strikes it, more at grazing angles, and the surface underneath gets the rest.
         title: 'Rim Light',
         parentId: 'panel.render',
         content: `
-Adds a glowing edge effect based on the viewing angle (Fresnel).
-Useful for separating the fractal from the background or adding an "Alien" feel.
+Lights the edges of the fractal, where its surface turns away from you. It separates the shape from a dark background, and needs no light in the scene.
 
-- **Rim Light**: Intensity of the edge glow.
-- **Rim Sharpness**: Controls the width of the edge. Higher values make the rim thinner and sharper.
+- **Rim Light** (0 to 5, default 0): how bright.
+- **Rim Sharpness** (1 to 16, default 4): higher is a thinner line.
+- **Rim Color**: its colour.
 `
     },
     'mat.emission': {
@@ -290,83 +328,53 @@ Useful for separating the fractal from the background or adding an "Alien" feel.
         title: 'Self-Illumination',
         parentId: 'panel.render',
         content: `
-Makes the surface glow independently of light sources.
+Makes the surface shine by itself, with no light on it.
 
-### Emission Sources
-- **Full Surface**: The entire object glows using its final blended color.
-- **Layer 1/2**: Only uses the specific gradient layer for the glow color. Useful for making just the "veins" (Layer 2) glow while the base rock (Layer 1) stays dark.
-- **Layer 3 (Noise)**: Uses the procedural noise pattern to drive the glow intensity. Great for "magma cracks" or energy fields.
-- **Solid Color**: Forces a specific, constant glow color everywhere.
+![A glowing layer in Direct (left) and path traced (right), where it lights what is around it.](help/self-illumination.webp#480x238)
 
-### Path Tracing (GI)
-In Path Tracing mode, the **Illumination Power** slider controls how much light the surface emits into the scene (Global Illumination) without changing how bright the surface looks to the camera.
-- **1.0**: Physically accurate.
-- **> 1.0**: Boosts the bounce light intensity. Great for making dim emissive veins light up a whole room without blowing out the surface detail.
+- **Self-illumination** (0 to 5, default 0): how bright.
+- **Emission Source**: what glows. **Full Surface** uses the finished colours. **Layer 1**, **Layer 2** or **Layer 3** glow with that gradient layer only, for bright veins in dark rock. **Solid Color** is one colour everywhere.
+- **Illumination Power** (0 to 10, default 1, path tracing only): how much light the glow throws on other surfaces. It does not change how bright the glow itself looks, so raise it to light a room from thin veins.
+
+In Direct a glowing surface looks bright but does not light anything else.
 `
     },
     'mat.glow': {
         id: 'mat.glow',
         category: 'Rendering',
-        title: 'Volumetric Glow',
+        title: 'Glow',
         parentId: 'panel.render',
         content: `
-Accumulates light along the ray as it passes *near* fractal surfaces (without hitting them).
+A glow in the air around the fractal, in both render modes. It is strongest where your view passes close to the surface. It does not light the fractal.
 
-- **Intensity**: How bright the air is.
-- **Tightness**: Controls where glow appears relative to the fractal surface.
-  - **< 1 (Aura mode)**: Glow is suppressed near the surface and peaks further away, creating an outer aura effect. Lower values push the glow peak further out.
-  - **1–1000 (Standard)**: Glow hugs the surface. Low values give a general foggy haze, high values give neon outlines around geometry (Tron look).
-  - The transition between aura and standard mode blends smoothly in the 0.75–1.0 range.
+![No glow, a tight glow (Tightness 50) and a loose one (Tightness 5).](help/glow.webp#480x158)
+
+- **Glow Strength** (0 to 5, default 0): how bright. The others appear above 0.
+- **Tightness** (0.1 to 1000, default 50): high hugs the surface like a neon line, low spreads into a haze. Below about 1 it lifts off the surface and fills the air around it.
+- **Glow Source**: **Color** is one colour, set by **Glow Color**. **Surface** takes the fractal's own colours.
+
+No glow at all? **Atmosphere** in the **Viewport Quality** menu may be **Off**.
 `
     },
     'mat.ao': {
         id: 'mat.ao',
         category: 'Rendering',
-        title: 'Ambient Occlusion (AO)',
+        title: 'Ambient Occlusion',
         parentId: 'panel.render',
         content: `
-Darkens crevices and holes to add depth perception.
+Darkens crevices and corners, where less of the environment can reach. **Direct only.**
 
-- **Intensity**: Darkness of the shadows.
-- **Spread**: Radius of the sampling. Larger spread = larger soft shadows in corners.
-- **Samples**: Number of AO samples (default 5, adjustable 2–32). More samples = smoother but slower.
-- **Stochastic Mode** (toggle):
-  - **Off**: Fixed sample positions. Fast and stable — good for editing.
-  - **On**: Randomized sample positions each frame. Requires Temporal AA (Accumulation) to look smooth, but produces photorealistic soft shading.
-- **AO Tint**: Colorizes the ambient occlusion shadows. By default AO darkens to black, but you can tint it to warm brown, cool blue, etc. for a more stylized look.
+![Ambient Occlusion at 0 (left) and 1 (right), under an even sky.](help/ambient-occlusion.webp#480x238)
 
-### What it darkens
-Ambient Occlusion is how much of the environment a point can see, so it darkens only the light that comes from the environment (the Ground and the Sky) and its reflection. Your lights cast their own shadows and are not darkened by it, nor are Self-Illumination and Rim Light. With the environment's Strength at 0 it has nothing to darken.
+- **Ambient Occlusion** (0 to 1.5, default 0.2): how dark.
+- **Spread** (default 0.5): how far it looks for something in the way. Small for fine creases, large for soft shade in big hollows.
+- **Samples** (2 to 32, default 5): more is smoother and slower.
+- **Stochastic Mode** (on by default): softer and truer, and a little grainy until the picture settles. Off is steady at once but coarser.
+- **AO Tint**: the colour it darkens to.
 
-### Path Tracing
-Path tracing has no AO: it traces how much of the sky each point sees.
-`
-    },
-    'fog.settings': {
-        id: 'fog.settings',
-        category: 'Rendering',
-        title: 'Distance Fog',
-        parentId: 'panel.scene',
-        content: `
-Fades the scene toward a colour with distance, in both render modes. Its controls appear when **Distance Fog** is above 0.
+It shades only the light that comes from the **Environment**. If it seems to do nothing, the environment's **Strength** is low: your lights, Self-illumination and Rim Light are not darkened by it.
 
-- **Distance Fog**: How much fog: fades distant objects to the fog colour.
-- **Fog Range** (Start, End): Where the fog begins, and where everything is the fog colour.
-- **Fog Tint**: 0 follows the sky (aerial perspective); toward 1 the custom **Fog Color**.
-- **Fog Density**: Thickens the fog close to surfaces.
-
-Distance Fog paints the colour over the picture; it does not scatter light. For fog that does, lit by the lights and the sky and dimming what is behind it, use **Physical Fog** (path tracing only).
-`
-    },
-    'dof.settings': {
-        id: 'dof.settings',
-        category: 'Rendering',
-        title: 'Depth of Field (DOF)',
-        parentId: 'panel.scene',
-        content: `
-Simulates a physical camera lens by blurring areas outside the focus plane. See **Scene > Optics** for full DOF documentation including Aperture, Focus Distance, Auto-Focus, and High Precision controls.
-
-**Note**: DOF requires **Temporal AA** (Accumulation) to look smooth.
+Path tracing does not use it. Light that bounces darkens the crevices there.
 `
     },
     'render.reflections': {
@@ -375,53 +383,26 @@ Simulates a physical camera lens by blurring areas outside the focus plane. See 
         title: 'Reflections',
         parentId: 'panel.render',
         content: `
-Makes the fractal surface reflect its surroundings. Choose a **Reflection Method**, cheapest to most expensive:
+What polished surfaces reflect **in Direct**. Choose it in the **Viewport Quality** menu (the lightning button in the top bar), under **Reflections (Direct)**, then press **Apply**.
 
-## Reflection Methods
-- **Off**: No reflections. Fastest.
-- **Environment Map**: The surface mirrors the sky only, with Fresnel weighting — cheap, and enough to make metals read as metal even against a black background.
-- **Raymarched (Quality)**: Fires real reflection rays through the fractal, so polished surfaces show the *fractal itself* — nearby structure mirrored back, with real multi-bounce so reflections-of-reflections resolve correctly and pick up accurate color. Adds about 5 seconds of shader compile time; the other methods are free.
+![Env Map (left) reflects the environment only. Raymarched (right) reflects the fractal too.](help/reflections.webp#480x238)
 
-## Raymarched Settings
-- **Raymarch Mix**: Blend between the raymarched reflection (1.0) and the environment reflection (0.0).
-- **Roughness Cutoff**: Surfaces rougher than this skip the expensive raymarched path and fall back to the environment reflection — polished surfaces get the full treatment, matte ones don't pay for it.
-- **Trace Steps**: How far each reflected ray marches — higher reaches more distant reflected detail.
-- **Accurate Colors**: Fuller color reproduction in the reflection, at some extra cost.
-- **Bounce Shadows**: Let reflected rays cast their own shadows. More realistic, slower.
+- **Off**: nothing. The fastest.
+- **Env Map** (default): the environment only. Close to free.
+- **Raymarched**: the fractal too. Slower, and it takes a few seconds to compile.
+- **Full**: Raymarched, with shadows in the reflection.
 
-Fog applies along reflected rays too, so reflections in a foggy scene fade with distance like everything else.
+How mirror-like the surface is comes from the **Shader** tab: low **Roughness** for a sharp reflection, **Metallic** 1 for a strong one.
 
-## Tips
-- Combine with low **Roughness** (0.0–0.3) and high **Metallic** for dramatic mirror effects.
-- Use Environment Map mode while editing, then switch to Raymarched for final renders.
-`
-    },
-    'render.volumetric': {
-        id: 'render.volumetric',
-        category: 'Rendering',
-        title: 'Physical Fog',
-        parentId: 'panel.scene',
-        content: `
-Fog as a real medium, in **path tracing only**: light scatters through it any number of times, it dims what lies behind it (the sky too), and every light and the sky light it, as they light surfaces. In Direct it does nothing, and its header says so.
+Path tracing always reflects everything, mirrors in mirrors included, up to **Max Bounces**. This setting does nothing there.
 
-**Note:** Turning it on compiles it into the path tracer (a one-time shader compile).
-
-## Reach
-The fog fills everything within **Reach** of the camera, so you are always inside it. Past that distance there is no more fog: the sky shows through, dimmed by the fog in front of it. Through fog of Density d, the sky behind keeps about exp(−d × Reach) of its light: half at d × Reach = 0.7.
-
-## Controls
-- **Density**: How thick the fog is. Small values (0.01–0.05) give a light haze; higher values a thick fog.
-- **Reach**: How far from the camera the fog extends (above).
-- **Anisotropy (g)**: Which way light scatters. 0 = every way; above 0 forward (a glow around lights you look toward); below 0 back.
-- **Color**: The share of light each scattering keeps. White loses none; a darker colour absorbs.
-- **Height Falloff**: Thins the fog away from **Height Origin**: ground fog, rising mist.
-- **Height Origin**: The height (world Y) where the fog is thickest.
-
-It also dims what is drawn along the view: Glow, **Color Haze** and the light spheres fade with the fog in front of them.
-
-## Tips
-- Fog makes path tracing work harder: rays scatter in the air, including toward the sky. Thin fog (Density × Reach below 1) clears fastest.
-- For coloured haze that hugs the fractal, in both modes, use **Color Haze** (Shader panel).
+## Fine controls
+In Advanced mode, in the **Shader Compiler** panel under **Reflection Tracing**:
+- **Raymarch Mix** (default 1): fades from the environment's reflection (0) to the fractal's (1).
+- **Roughness Cutoff** (default 0.62): surfaces rougher than this reflect the environment only, which is faster.
+- **Trace Steps** (16 to 128, default 64): raise it if distant parts are missing from the reflection.
+- **Accurate Colors**: gives the reflected fractal its true colours, where the default is a simpler guess.
+- **Reflection Filtering**: calms sparkle in mirrors on curved shapes while you move.
 `
     },
     'render.colorHaze': {
@@ -430,70 +411,17 @@ It also dims what is drawn along the view: Glow, **Color Haze** and the light sp
         title: 'Color Haze',
         parentId: 'panel.render',
         content: `
-The gradient's colours glowing in the air around the fractal, gathered along each view ray. Works in Direct and path tracing. Until December 2026 this was Volume Scatter's **Surface Color Scatter**; old scenes open with it here, looking the same.
+Fills the air around the fractal with the gradient's own colours, in both render modes. Turn it on in the **Shader** tab; it compiles for a moment the first time.
 
-**Note:** Turning it on compiles it in (a short shader compile).
+![Color Haze off (left) and on (right).](help/color-haze.webp#480x238)
 
-- **Strength**: How bright the haze is. 0 = none; the low end rises gently.
-- **Falloff**: Gathers the haze close to the fractal's surface.
-- **Tint**: Tints the gradient's colours.
-- **Quality**: How many march steps sample the haze each frame. 0 is cheap and clean after more frames; 1 costs about 16× per frame and clears sooner. The final picture is the same.
-- **Step Jitter**: 1 = smooth. Lower values fix which steps are sampled, leaving visible slices through the haze: a deliberate look.
+- **Strength** (0 to 20, default 1): how bright.
+- **Falloff** (0 to 5, default 0): higher keeps the haze close to the surface.
+- **Tint**: colours the haze. White leaves the gradient's colours as they are.
+- **Quality** (0 to 1, default 0): higher clears sooner, and each frame is slower. The finished picture is the same.
+- **Step Jitter** (0 to 1, default 1): 1 is smooth. 0 leaves visible slices through the haze, if you want that look.
 
-In path tracing with **Physical Fog** on, the fog in front of the haze dims it.
-`
-    },
-    'mat.reflection': {
-        id: 'mat.reflection',
-        category: 'Rendering',
-        title: 'Reflections',
-        parentId: 'panel.render',
-        content: `
-Adds reflective surfaces to the fractal using raymarched reflection rays.
-
-## How It Works
-When enabled, the renderer fires additional rays from the surface in the reflection direction. These rays march through the fractal just like the camera ray, finding what the surface "sees" and blending that into the final image.
-
-## Key Controls
-- **Max Bounces (1–3)**: How many times light can bounce between surfaces. One bounce is a simple mirror; two or three bounces let you see reflections of reflections (like standing between two mirrors). More bounces = slower rendering.
-- **Roughness**: Smooth surfaces (low roughness) produce sharp, mirror-like reflections. Rough surfaces scatter the reflection into a soft, blurry highlight.
-- **Roughness Cutoff**: Surfaces rougher than this threshold skip raymarching entirely to save performance — they fall back to the environment map.
-- **Raymarch Mix**: Blends between full raymarched reflections (1.0) and the cheaper environment map reflections (0.0). Useful for dialing in the right balance of quality vs speed.
-- **Metallic Influence**: Metallic surfaces tint reflections with their own color (like gold or copper), while non-metallic surfaces (plastic, stone) reflect white light.
-
-## Bounce Shadows
-When enabled, reflected surfaces also receive proper shadows — so a reflection of a crevice will show the correct darkness inside it. This adds realism but increases compile time.
-
-## Performance Note
-Raymarched reflections are a compile-time feature. Enabling them triggers a shader recompile (roughly 7–8 seconds). Bounce shadows add another 3–5 seconds on top of that. Use Environment Map mode for fast editing, then switch to Raymarched for final renders.
-`
-    },
-    'water.settings': {
-        id: 'water.settings',
-        category: 'Rendering',
-        title: 'Water Plane',
-        content: `
-An infinite ocean plane with animated waves, integrated into the raymarcher. The water surface participates in shadows, AO, and reflections.
-
-## Controls
-- **Height**: Y-level of the water surface.
-- **Color**: Albedo of the water.
-- **Roughness**: Surface roughness (0 = mirror, 1 = matte).
-- **Wave Strength**: Amplitude of the animated waves. Set to 0 for a flat mirror plane.
-- **Wave Speed**: Animation speed of the waves.
-- **Wave Frequency**: Density of wave peaks.
-
-## How It Works
-The water plane is a signed distance field (SDF) composed of 3 layered noise octaves:
-1. Rolling swell (sine-based)
-2. Organic surface (simplex noise)
-3. Fine choppiness (high-frequency noise)
-
-Normals are recomputed via finite differences for accurate specular highlights and reflections.
-
-## Tips
-- Works best with **Reflections** enabled (Environment Map or Raymarched).
-- Set the fractal near the water surface and use **Fog** to create depth.
+**Glow** hugs the surface. Color Haze fills the space around it.
 `
     },
     'quality.metric': {
@@ -502,14 +430,14 @@ Normals are recomputed via finite differences for accurate specular highlights a
         title: 'Distance Metric',
         parentId: 'panel.quality',
         content: `
-> **REQUIRES ADVANCED MODE**
+What shape "near" has. It changes the form of the fractal itself. It is beside the **Distance Estimator** in the **Formula** tab.
 
-Controls how "distance" is measured in 3D space. Different metrics produce different geometric styles.
+- **Euclidean (Sphere)**: the default, round and natural.
+- **Chebyshev (Box)**: blocky.
+- **Manhattan (Diamond)**: angular, with diamond facets.
+- **Minkowski 4 (Rounded)**: between round and blocky.
 
-- **Euclidean** (default): Standard straight-line distance. Produces natural, round shapes.
-- **Chebyshev**: Uses the largest coordinate difference. Tends to produce cube-like, blocky geometry.
-- **Manhattan**: Uses the sum of coordinate differences. Creates diamond-shaped, angular geometry.
-- **Minkowski**: A tunable blend between the other metrics. Adjust the exponent to interpolate between Manhattan (1), Euclidean (2), and Chebyshev (infinity).
+It has little effect on formulas using the **Cutting Plane** estimator.
 `
     },
     'quality.estimator': {
@@ -518,18 +446,16 @@ Controls how "distance" is measured in 3D space. Different metrics produce diffe
         title: 'Distance Estimator',
         parentId: 'panel.quality',
         content: `
-> **REQUIRES ADVANCED MODE**
+How GMT works out how far away the surface is. Each formula comes with one that suits it, so change it only to fix a problem or to look for a different shape. It is in the **Formula** tab, and changing it recompiles.
 
-Controls the mathematical method used to estimate the distance to the fractal surface. Different estimators suit different formula types. **Compile-time setting** — changing it triggers a shader rebuild.
-
-- **Analytic Log**: Uses the logarithmic distance estimate. Best for standard fractals (Mandelbulb, Mandelbox) where the analytic derivative is reliable.
-- **Linear (Unit 1.0)**: A simpler linear estimate \`(r-1)/dr\`. Standard for IFS / box / Menger fractals.
-- **Linear (Offset 2.0)**: Same family with a 2.0 offset — classic Menger variant.
-- **Pseudo (Raw)**: Approximates the distance without true derivatives \`r/dr\`. Useful as a fallback when analytic methods produce artifacts.
-- **Dampened**: A conservative estimate that under-steps slightly for stability. Helps with formulas prone to overstepping artifacts (holes or noise on surfaces).
-- **Cutting Plane**: Knighty fold-and-cut DE — uses formula-specific face plane geometry instead of \`length(z)/dr\`. Produces visibly sharper edges and faces on supported polyhedra. Grayed out on formulas that don't support it; the supported set currently includes the Knighty polyhedra (Coxeter, Cuboctahedron, Dodecahedron, Icosahedron, Octahedron, Truncated Icosahedron, Great Stellated Dodecahedron, Rhombic Dodecahedron, Rhombic Triacontahedron) plus Menger Sponge, Menger Advanced, and Sierpinski Tetrahedron.
-
-**Note**: The **Distance Metric** setting (Euclidean / Chebyshev / Manhattan / Minkowski) only affects the four \`length()\`-based estimators above. Cutting Plane uses dot-products with face normals directly, so the metric setting has no visual effect on geometry under CP — though it still affects orbit-trap coloring.
+- **Analytic (Log)**: smooth. For Mandelbulbs and other power formulas.
+- **Linear (Unit 1.0)**: sharp. For box, Menger and other folding formulas.
+- **Linear (Offset 2.0)**: the same, a little larger. For some Menger variants.
+- **Pseudo (Raw)**: a rough guess. Try it when the others leave artifacts.
+- **Dampened**: more cautious. Helps with holes and noise.
+- **Cutting Plane**: true flat faces and sharp edges. Only for the formulas that support it: the polyhedra, the Menger sponges and the Sierpinski tetrahedron.
+- **dIFS (Orbit Trap)**: only for some imported Mandelbulb3D shapes.
+- **Numerical (Finite-Diff)**: measures the distance instead of calculating it, about four times slower. It works on any formula, and fixes ones that render as dust.
 `
     },
     'quality.jitter': {
@@ -538,33 +464,26 @@ Controls the mathematical method used to estimate the distance to the fractal su
         title: 'Step Jitter',
         parentId: 'panel.quality',
         content: `
-> **REQUIRES ADVANCED MODE**
+**Step Jitter** (0 to 1, default 0.15) varies each ray's steps a little at random, which hides banding on smooth surfaces.
 
-Adds stochastic (random) variation to each ray step position (default 0.15).
-
-- **Purpose**: Breaks up banding and aliasing artifacts by randomizing where the ray samples. Over multiple frames with Temporal AA enabled, the random offsets average out to produce a smooth, noise-free image.
-- **0.0**: No jitter. Clean single frames but may show visible stepping bands on smooth surfaces.
-- **0.1–0.2**: Subtle variation. Good balance for most scenes.
-- **Higher values**: More randomness per frame — noisier in motion but converges faster when still.
+- **0**: steady, but bands may show.
+- **0.1 to 0.2**: right for most scenes.
+- **Higher**: softer edges and more grain while moving. It settles when the camera is still.
 `
     },
     'quality.adaptive': {
         id: 'quality.adaptive',
         category: 'Rendering',
-        title: 'Adaptive Resolution',
+        title: 'UI Responsiveness',
         parentId: 'panel.quality',
         content: `
-Automatically adjusts the rendering resolution to maintain a target frame rate (default 30 FPS). Enabled by default — toggle via the top bar icon.
+**UI Responsiveness** is the frame rate GMT tries to hold while you move or change something (0 to 60, default 30). To reach it, the picture is drawn smaller for a moment and returns to full size when you stop.
 
-**Context-aware behavior:**
-- **Mouse on canvas**: Lowers resolution during camera movement or gizmo interaction. Restores full resolution after a grace period that scales with scene complexity (slow scenes get more time before restoring).
-- **Mouse on UI** (panels, menus, sliders): Keeps adaptive resolution active continuously so parameter adjustments and menu interactions stay responsive.
+- **Higher**: smoother to work with, blurrier while moving.
+- **Lower**: sharper while moving, and slower.
+- **0 (Off)**: always full size. Heavy scenes will feel stuck.
 
-**How it works:** The system measures FPS every 500ms and adjusts the internal render scale (1x–4x downsample) proportionally. A 5% dead zone prevents tiny fluctuations from causing constant resolution changes. On interaction start, the scale is immediately seeded from the current still-frame FPS so there's no slow ramp-up period.
-
-**Target FPS** can be adjusted in the Quality panel. The top bar icon shows the current state: **cyan** = auto mode (will restore full res), **amber** = always-on mode (mouse over UI).
-
-Disabled automatically during bucket rendering and video export.
+The button in the top bar turns it on and off. It never affects rendered images or video.
 `
     },
     'export.video': {
@@ -572,45 +491,32 @@ Disabled automatically during bucket rendering and video export.
         category: 'Export',
         title: 'Video & Image Sequence Export',
         content: `
-Render high-quality video files or per-frame image sequences from the timeline.
+Renders your animation to a video file or to a folder of images. Open it with the **Render** button in the timeline toolbar.
 
-### Formats
-- **MP4 (H.264 / HEVC / AV1)**: universal video containers. H.264 is the most compatible; HEVC and AV1 give better compression but require a GPU/browser that can encode them.
-- **WebM (VP9)**: web-native open format. Firefox encodes VP9 natively (no cap).
-- **PNG Sequence (RGBA)**: per-frame image files written into a folder. When you select both Beauty and Alpha, they're merged into one RGBA PNG per frame — perfect for compositing in After Effects, Nuke, Resolume, etc. Depth (if selected) goes out as a separate greyscale PNG per frame.
-- **JPG Sequence**: per-frame files, one per selected pass. Lossy but small — good for preview proofs or social-media clips.
+## What to render
+- **What**: **Video MP4** plays everywhere. The two MP4s marked for newer players look better at the same size. **Video WebM** is an open format. **Frames (PNG folder)** and **Frames (JPG folder)** write one image per frame.
+- **Size**, **Width**, **Height**: presets include square, portrait and vertical sizes.
+- **Start**, **End**: the frames to render. **Step** 2 renders every second frame, for a quick preview.
 
-### Passes
-Three checkboxes control which render passes go to the output:
+## Quality
+- **Samples / Frame**: how long each frame cleans up. 16 to 32 for a draft, 64 to 128 for a final. Path traced scenes need more.
+- **Internal Scale (SSAA)**: 1.5x or 2x draws each frame larger and scales it down, for finer edges. 2x is four times the work.
+- **Bitrate (Mbps)**: 12 to 20 is enough for most 1080p video. Raise it for grainy or very detailed scenes.
 
-- **Beauty** — the normal tone-mapped color image.
-- **Alpha** — a surface mask (white = surface, black = sky). Anti-aliased "for free" via the accumulation pipeline.
-- **Depth** — a linear distance map (near = black, far = white). When Depth is selected you'll see **Near / Far (world units)** inputs — anything closer than Near reads as black, anything farther than Far reads as white. The **Use fog range** shortcut copies your scene's current fog start/end if fog is enabled.
+## Passes
+- **Beauty**: the picture.
+- **Alpha**: white where the fractal is, black where the background is.
+- **Depth**: distance, black at **Near** and white at **Far**. **Use fog range** copies Distance Fog's Start and End.
 
-Each selected pass produces its own file for video / JPG exports. PNG merges Beauty + Alpha into one RGBA file.
+Each pass is a file of its own, except in a PNG folder, where Beauty and Alpha become one transparent PNG per frame.
 
-### Browser Compatibility
-- **MP4 / WebM — Disk Mode** (Chrome / Edge / Opera): direct file write. You pick the output file when you click Render; video streams to disk, unlimited file size.
-- **MP4 / WebM — RAM Mode** (Firefox / Safari): the entire video is buffered in memory before download. Crashes the tab if the file would exceed ~2–4 GB. Render short segments and stitch in a video editor for long animations.
-- **Image Sequences**: **Chrome / Edge only** — needs the directory-picker API. The render button shows a notice in unsupported browsers.
+## Browsers
+- **Chrome and Edge** write the file as they go, so long videos are safe.
+- **Firefox and Safari** make the video in memory and save it as a download. A long video at a large size may not fit: render it in parts. Firefox also limits MP4 to about 31 Mbps; use WebM for more.
+- **Frames into a folder** need Chrome or Edge.
 
-### Firefox notes
-- Firefox encodes H.264 through Cisco's OpenH264 plugin, which is **capped at ~31 Mbps** regardless of the bitrate slider. An inline notice appears in the dialog when you set a bitrate above this threshold. Use VP9/WebM (or Chrome) if you need higher bitrate for H.264-visible quality.
-- Exported fps / timing is automatically corrected — the encoder returns timestamps with a one-frame leading offset on Firefox, which we cancel internally.
-
-### Settings
-- **Resolution**: includes social presets (Square 1:1, Portrait 4:5, Vertical 9:16). Any 2-pixel-aligned resolution works.
-- **Bitrate**: the slider value is a "visible quality" target — the encoder is actually given 2.5× this value to compensate for CBR under-shoot on smooth content. 12–20 Mbps on the slider is usually sufficient for 1080p beauty.
-- **Samples**: accumulation passes per frame (shared across all render passes in image-sequence mode).
-  - 16–32: draft.
-  - 64–128: production quality (removes residual grain).
-- **Internal Scale**: render above resolution (1.5×–2× for SSAA) at proportionally higher cost.
-
-### Multi-pass file naming
-- Single video / single pass: \`{project}_v{n}_{WxH}.{ext}\`
-- Video with multiple passes: \`{project}_{pass}_v{n}_{WxH}.{ext}\` — one file per pass.
-- PNG merged: \`{project}_v{n}_{WxH}_{frame}.png\`
-- JPG / PNG depth: \`{project}_{pass}_v{n}_{WxH}_{frame}.{png|jpg}\`
+## While it renders
+**Interrupt Render** pauses. Then **Resume** carries on, **Finish** makes a shorter video from the frames so far, and **Discard** throws them away.
 `
     }
 };

@@ -208,62 +208,18 @@ To keyframe the camera:
         title: 'LFO Modulators',
         parentId: 'ui.timeline',
         content: `
-Low Frequency Oscillators (LFOs) generate repeating waveforms that can be linked to any animatable parameter, creating organic, rhythmic motion without manually placing keyframes.
+An LFO moves a slider up and down by itself, in a repeating wave: breathing, pulsing or drifting motion without keyframes. They are at the bottom of the **Formula** tab. Click **+** to add one (up to 16).
 
-## Setup
-You can add up to **3 LFO modulators** simultaneously.
+- **Target**: the control to move.
+- **Shape**: **Sine** is smooth, **Triangle** goes up and down evenly, **Sawtooth** climbs and jumps back, **Pulse** switches between two values, and **Noise** wanders at random.
+- **Period (Sec)** (0.1 to 30, default 5): how long one wave takes.
+- **Min strength** and **Max strength**: how far it moves, below and above the control's own value.
+- **Phase Offset** (Advanced mode): starts the wave later. Use it to put two LFOs out of step.
+- **Smoothing** (0 to 1, default 0.5): rounds off sudden jumps.
 
-## Waveform Shapes
-- **Sine**: Smooth, continuous oscillation. Classic "breathing" motion.
-- **Triangle**: Linear ramp up and down. Sharper transitions than Sine.
-- **Sawtooth**: Ramps up linearly, then drops instantly. Good for repeating sweeps.
-- **Pulse**: Switches between two values (on/off). Creates strobe-like effects.
-- **Noise**: Random values each cycle. Adds natural variation and chaos.
+The preview draws the wave as you change it, and a line on the target's slider shows its value as it moves. The switch in the header turns all LFOs on or off.
 
-## Parameters
-- **Target**: The parameter to modulate (any slider in the application).
-- **Period**: Length of one full cycle (in seconds). Lower = faster oscillation.
-- **Strength**: How much the LFO affects the target value.
-- **Phase Offset** (Advanced Mode): Shifts the starting point of the waveform. Useful for offsetting multiple LFOs from each other.
-- **Smoothing**: Softens sharp transitions in the waveform.
-
-## Waveform Preview
-Each LFO displays a small real-time waveform visualization so you can see the shape and timing before applying it.
-
-## Audio Links
-LFOs can also be used as modulation sources in the Audio Links system, allowing audio-reactive control combined with oscillator patterns.
-`
-    },
-    'export.video': {
-        id: 'export.video',
-        category: 'Timeline',
-        title: 'Video Export',
-        content: `
-Renders your animation to a video file. Open the export popup using the **Render** button in the timeline toolbar.
-
-## Resolution
-Choose from built-in presets ranging from **720p** to **4K**, plus social media formats optimised for platforms like Instagram and YouTube.
-
-## Quality Settings
-- **Format**: Select the output video format.
-- **Bitrate**: Controls the file size and compression quality.
-- **Samples**: Number of render samples per frame. Higher values produce cleaner images but take longer.
-- **Internal Scale (SSAA)**: Renders each frame at a higher resolution internally, then downscales for the final output. This is super-sampled anti-aliasing and produces much sharper results, especially on fine fractal detail.
-
-## Frame Range
-- **Start / End Frame**: Set which portion of the animation to render.
-- **Frame Step**: Skip frames for faster preview renders (e.g., step 2 renders every other frame).
-
-## Render Modes
-- **RAM Mode**: Stores all rendered frames in memory, then encodes the video at the end. Faster encoding but uses more memory.
-- **Disk Mode**: Writes each frame to disk as it renders. Uses less memory and is safer for long animations.
-
-## Progress & Controls
-- A progress bar shows the current frame, percentage complete, and estimated time remaining.
-- **Interrupt**: Pause the render at any time.
-- **Resume**: Continue a paused render from where it stopped.
-- **Finish Early**: Encode whatever frames have been rendered so far into a shorter video.
-- **Discard**: Cancel the render and discard all frames.
+An **Audio Link** can also use LFO 1, 2 or 3 as its source.
 `
     }
 };

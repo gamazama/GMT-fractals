@@ -33,7 +33,6 @@ You can adjust parameters without opening the panel!
 3. A popup slider will appear at your mouse cursor for Param A (1) through Param F (6).
 `
     },
-    
     'hybrid.mode': {
         id: 'hybrid.mode',
         category: 'Formulas',
@@ -66,7 +65,6 @@ This mode merges the Box Fold logic into the main iteration loop, allowing for c
 - **Swap Order (Advanced)**: Changes whether the Box Fold or Main Formula runs first in the loop.
 `
     },
-    
     'julia.mode': {
         id: 'julia.mode',
         category: 'Formulas',
@@ -89,23 +87,6 @@ Unlocks the 4D parameter space of the fractal.
 
 ## Animation
 Animating the Julia coordinates is the best way to create "shapeshifting" organic motion loops.
-`
-    },
-    
-    'lfo.system': {
-        id: 'lfo.system',
-        category: 'Animation',
-        title: 'LFO Modulators',
-        content: `
-**Low Frequency Oscillators** allow you to animate parameters automatically over time.
-
-## Usage
-1. Click **+** to add an LFO.
-2. Select a **Target** (e.g., Param A).
-3. Choose a **Shape** (Sine, Sawtooth, Noise).
-4. Adjust **Period** (Speed) and **Amplitude** (Strength).
-
-The slider for the target parameter will show a **purple indicator line** on the slider track, showing the current modulated value in real time.
 `
     }
 };

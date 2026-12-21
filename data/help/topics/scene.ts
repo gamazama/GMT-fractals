@@ -7,16 +7,19 @@ export const SCENE_TOPICS: Record<string, HelpSection> = {
         category: 'UI',
         title: 'Scene Panel',
         content: `
-Configures the camera, the atmosphere, and post-processing. The background and sky are the **Environment**, the square at the left of the light bar.
+The **Scene** tab: the camera's lens, the fog, the water, and the finish of the picture.
 
-## Sections
-- **Optics (DOF & Lens)**: Field of view, projection mode, and Depth of Field (blur).
-- **Camera & Navigation** (Advanced Mode Only): Movement mode, speed, and absolute coordinates.
-- **Fog**: Distance fog that follows the sky's colors by default.
-- **Volumetric Scatter**: Atmospheric light scattering (compiled in only when you enable it).
-- **Water Plane** (when enabled): Water surface simulation.
-- **Color Correction**: Saturation, levels, and gamma adjustments.
-- **Effects**: Bloom, Chromatic Aberration, and Droste effect.
+- **Camera Blur**: depth of field.
+- **Projection** and **Field of View**: the lens.
+- **Camera & Navigation** (Advanced mode): how the camera moves, and its exact position.
+- **Distance Fog**: fades the distance into the sky, in both render modes.
+- **Physical Fog**: fog that light shines through (path tracing only).
+- **Exposure** and **Tone Mapping**: how bright the picture is, and how its brightest parts are held.
+- **Color Correction**: saturation, black and white points, gamma.
+- **Effects**: Bloom, Chromatic Aberration and Droste.
+- **Water Plane**, once it is turned on.
+
+The ground, the sky and the background are not here: they are the **Environment**, the square at the left of the light bar.
 `
     },
     'scene.background': {
@@ -25,73 +28,108 @@ Configures the camera, the atmosphere, and post-processing. The background and s
         title: 'Environment',
         parentId: 'panel.light',
         content: `
-The square at the left of the light bar is the **Environment**: everything around the fractal. It shows what is set — the Ground's color or gradient (a landscape icon for an image), with a blue band over the top while the Sky is on. Click it to open its controls; drag the popup's handle to tear it off into a floating panel.
+Everything around the fractal: the background you see, the light it gives, what glossy surfaces reflect, and the colour of Distance Fog. Click the **square at the left of the light bar** to open it. Drag it by its handle to keep it open.
 
-One environment feeds everything that looks at it: the visible background, environment lighting, fog color, and reflections.
+![A Gradient ground, the Sky, and the Sky with Clouds.](help/environment.webp#480x158)
 
-## Strength and Visible
-- **Strength**: How bright the world around the fractal is. It lights the fractal (the Ground and the Sky; your Sun lights have their own Power) and it is what you see behind it.
-- **Visible**: How much of it you see behind the fractal, as a share of Strength. At 1 you see what lights the fractal; at 0 the background is black and the lighting is unchanged.
+- **Strength** (0 to 5, default 1): how bright it is, both as light on the fractal and as the background.
+- **Visible** (0 to 4, default 1): how much of it shows behind the fractal. 0 gives a black background and leaves the light as it is.
 
-At Strength 0 the environment lights nothing, and Visible alone sets how bright the background is: a background you can see that does not light the fractal. For no environment at all, pick a black Solid Ground.
+For a background that does not light the fractal, set Strength to 0 and leave Visible up. For no environment, use a black Solid.
 
 ## Ground
-Pick its **Source**:
-- **Solid**: A single **Color**. Simple, and still a real environment — lighting and fog read from it.
-- **Gradient**: A **Sky Gradient**, from below (its left end) to overhead (its right end), that you can edit like any other gradient.
-- **Sky Image**: An HDR environment map. The **Skies** button opens the Sky Library — bundled sample skies load with one click, and skies you upload are kept on your device.
-
-**Lit** makes the Ground a lit surface: its colour becomes the colour of the ground itself, lit by your Sun lights and the Sky, so it is bright and warm at midday, orange at sunset, dark blue at night and soft grey under cloud. Only the Sun lights and the Sky light it: with the Sky off and no Sun light, a Lit ground is black.
-
-**Rotation** turns the environment any way round, since a fractal has no down, and **Align** turns its up to the view's up.
+- **Solid**: one **Color**.
+- **Gradient**: the **Sky Gradient**, from straight down (left end) to straight up (right end).
+- **Sky Image**: a photograph of a whole sky. **Skies** opens the library: click one to use it, or add your own.
+- **Lit**: the Ground is lit by your Suns and the Sky like real ground, so it changes with the time of day. With no Sun and the Sky off, it is black.
+- **Rotation**: turns the environment. **Align** makes its up the view's up.
 
 ## Sky
-The **Sky** switch lays a physical daylight sky over the upper half, with the Ground below the horizon. Your Sun lights light it (turning the Sky on with no Sun adds one, and sets **Strength** and **Visible** to 1 if they are at 0; add more with the **+** in the light bar): high, white noon light; low, warm light; below the horizon, night. Every Sun adds its own glow, whatever its Shape: a brighter Sun brightens the sky, a coloured one tints it, and a Moon gives a dim blue moonlit sky. With the Sky on, every Sun takes the real sun's colour for its height; off, they are studio lights in their own colour. **Haze** runs from crystal clear to hazy.
+The **Sky** switch adds a real sky above the Ground. Your **Sun** lights make the time of day: a high Sun gives noon, a low one gives sunset, and below the horizon it is night. If you have no Sun, turning the Sky on adds one.
 
-**Horizon** raises or lowers the sky's edge, in degrees: the sky ends there and the Ground shows below it. Sunset happens at that line, so a sun sitting on it sets, and below it is night.
+- **Haze** (1 to 10, default 3): from crystal clear to milky.
+- **Horizon** (−30° to 30°): raises or lowers the edge of the sky. A Sun sets at this line.
+- **Clouds** (0 to 1): from none to overcast. **Size**, **Density** and **Drift** appear with them; keyframe Drift to make them move. Heavy cloud softens and dims the Sun.
+- **Stars** (0 to 2): how bright the stars are at night. A Moon washes out the faint ones.
 
-**Twilight and night.** A sun that sets keeps lighting the sky for a while: the sky overhead deepens to the blue of the blue hour, a warm glow lingers low where the sun went down and turns from orange to red, and opposite it a dark blue band (the Earth's shadow) rises with a pink one above it. Clouds stay lit pink just after sunset. As the twilight fades, night comes in: a dark blue sky full of stars. A Moon above the horizon adds a soft blue moonlit glow. The night sky lights the scene at **Strength**, as any sky does.
-
-**Stars** sets how bright the stars are, from none at 0 to bright at 2. They come out as the sky darkens, a Moon above the horizon washes the faint ones out, clouds hide them, and the Ground below the horizon covers them. They are sharp points at any render size, seen in the background only.
-
-**Clouds** fills the sky with a cloud layer, from clear at 0 to overcast at 1. The sun lights them: white at noon, golden underneath at sunset, with bright edges when they pass in front of it, and they fade into the haze toward the horizon. **Size** runs from many small puffs to broad banks, **Density** from thin wisps to thick clouds with grey cores, and **Drift** slides them across the sky; keyframe it to make them move. A Sun behind a cloud gives softer, dimmer light, and an overcast sky casts no hard shadows.
-
-Camera Blur (Depth of Field) softens the backdrop consistently with scene depth, so an out-of-focus sky reads naturally.
+A Moon (a Sun light's **Shape**) lights the night blue.
 `
     },
-    'scene.fog': {
-        id: 'scene.fog',
+    'fog.settings': {
+        id: 'fog.settings',
         category: 'UI',
-        title: 'Fog',
+        title: 'Distance Fog',
         parentId: 'panel.scene',
         content: `
-Distance fog fades the fractal toward the sky. Turn up **Distance Fog** and its controls unfold beneath it.
+Fades distant parts into the colour of the sky, in both render modes. It is cheap, and good for depth and scale.
 
-## Controls
-- **Fog Range**: A dual-thumb slider — where the fog starts and where it saturates.
-- **Sky Tint**: How much the fog takes its color from the sky, per viewing direction. At full tint, fog in front of a sunset horizon is warm while fog against the zenith is cool — it belongs to the scene. Lower the tint to reveal a flat **Fog Color** of your choosing underneath.
-- **Density**: How thick the fog builds across the range.
+![Distance Fog off (left) and on (right).](help/distance-fog.webp#480x238)
 
-Fog is consistent everywhere it appears: it also grades reflections along their reflected rays and dims distant light spheres, so foggy scenes hold together.
+- **Distance Fog** (0 to 1, default 0): how much. The others appear above 0.
+- **Fog Range**: where the fog starts, and where it is full.
+- **Fog Tint** (0 to 1, default 0): 0 follows the sky. Higher moves to a **Fog Color** you choose. With a Solid Ground the fog simply takes its colour.
+- **Fog Density** (default 0.01): thickens the fog right against surfaces.
 
-## Volumetric Scatter
-The section below Fog adds true light scattering — god-rays and glowing air around lights. It costs compile time and framerate, so it is **compiled in only when you enable it** with its toggle; quality presets never switch it on behind your back.
+The fog is as bright as the sky at **Strength** 1, even when the environment's Strength is lower. For darker fog, raise **Fog Tint** and pick a dark **Fog Color**.
+
+Distance Fog is a colour painted over the picture. For fog that lights shine through, use **Physical Fog**.
+`
+    },
+    'render.volumetric': {
+        id: 'render.volumetric',
+        category: 'UI',
+        title: 'Physical Fog',
+        parentId: 'panel.scene',
+        content: `
+Real fog, in **path tracing only**. Your lights and the sky shine through it, so it shows beams, shadows in the air and glows around lights, and it dims what is behind it. Turn it on in the **Scene** tab, under Distance Fog. It compiles for a few seconds the first time.
+
+![A light inside the fractal, without fog (left) and with it (right).](help/physical-fog.webp#480x238)
+
+- **Density** (default 0.01): how thick the fog is.
+- **Reach** (0.1 to 100, default 10): how far from the camera the fog goes. Beyond it the air is clear.
+- **Anisotropy (g)** (−0.99 to 0.99, default 0.3): which way the fog sends light on. Above 0 it is brightest when you look toward a light, like mist. 0 is even. Below 0 it is brightest with the light behind you.
+- **Color**: white fog passes all its light on. Darker fog soaks some up, like smoke.
+- **Height Falloff** (0 to 10, default 0): thins the fog above and below **Height Origin**, for a layer of mist. 0 is even at every height.
+
+## Tips
+- Density and Reach work together: Density × Reach of 0.7 hides half of the sky's light. Above 1 the fog is thick and takes longer to clear.
+- For clear beams, put a strong light with a small **Size** inside or behind the fractal.
+- Direct ignores Physical Fog. **Distance Fog** and **Color Haze** work there.
+`
+    },
+    'water.settings': {
+        id: 'water.settings',
+        category: 'UI',
+        title: 'Water Plane',
+        parentId: 'panel.scene',
+        content: `
+An endless sheet of water with moving waves. In Advanced mode, turn on **Water Plane** in the **Shader Compiler** panel; it compiles for a moment, and these controls appear in the **Scene** tab.
+
+- **Height (Y)**: the water's level. If you cannot see it, raise it toward the fractal.
+- **Water Color**: its colour. Dark blues and greens look most like water.
+- **Roughness**: 0 is a mirror, 1 is matte.
+- **Wave Height**: 0 is perfectly flat, which also makes a good studio floor.
+- **Wave Speed** and **Wave Freq**: how fast the waves move, and how close together they are.
+
+In Direct, set **Reflections** to **Raymarched** in the Viewport Quality menu to see the fractal in the water. Path tracing always shows it.
 `
     },
     'scene.grading': {
         id: 'scene.grading',
         category: 'UI',
-        title: 'Color Correction',
+        title: 'Exposure and Color Correction',
         parentId: 'panel.scene',
         content: `
-Post-processing adjustments applied to the final image.
+The finish of the picture, in the **Scene** tab. None of it changes the scene's light.
 
-## Controls
-- **Saturation**: Controls color intensity. 0.0 is Grayscale, 1.0 is Normal, >1.0 is Vivid.
-- **Histogram & Levels**:
-  - **Black Point (Min)**: Any pixel darker than this becomes pure black. Increasing this adds contrast.
-  - **White Point (Max)**: Any pixel brighter than this becomes pure white.
-  - **Gamma**: Non-linear brightness curve. Adjusts mid-tones without crushing blacks or whites.
+- **Exposure** (−6 to 6, default 0): brightness in photographic stops. +1 doubles it, −1 halves it.
+- **Tone Mapping**: how very bright parts are fitted to the screen. **Neutral** keeps colours as picked. **ACES** and **AgX** look like film, **Reinhard** is soft, and **None** cuts bright parts off at white.
+
+Turn on **Color Correction** for the rest:
+- **Saturation** (0 to 2, default 1): 0 is greyscale.
+- **Black Point**: everything darker than this becomes black. Raise it for contrast.
+- **White Point**: everything brighter than this becomes white. Lower it to brighten.
+- **Gamma**: brightens or darkens the middle tones only.
 `
     },
     'cam.mode': {
@@ -220,20 +258,20 @@ Injects a geometric folding operation into the fractal iteration loop. The fold 
     },
     'dof.settings': {
         id: 'dof.settings',
-        category: 'Rendering',
-        title: 'Depth of Field (DOF)',
+        category: 'UI',
+        title: 'Camera Blur (Depth of Field)',
         parentId: 'panel.scene',
         content: `
-Simulates a physical camera lens.
+Blurs what is nearer or farther than the focus, as a camera lens does. At the top of the **Scene** tab.
 
-- **Camera Blur**: Strength of the blur. 0.0 = Pinhole camera (infinite focus). 
-  - The blur effect accumulates over time when the camera is stationary.
-  - During camera movement, DOF is temporarily disabled for a stable preview.
-  - Supports **High Precision** (down to $0.0001$) for macro photography.
-- **Focus Distance**: Distance to the sharp plane.
-- **Auto-Focus**: Use the "Pick Focus" button in the Scene tab to click a point and set this value automatically.
+![Camera Blur off (left) and on (right), focused on the near part.](help/camera-blur.webp#480x238)
 
-**Note**: DOF requires **Temporal Accumulation** to look smooth. It uses stochastic jittering of the camera ray.
+- **Camera Blur** (0 to 1, default 0): how strong. Small values go a long way, and close-ups need less. The others appear above 0.
+- **Focus Distance**: how far away the sharp part is.
+- **Pick Focus**: click it, then click what should be sharp.
+- **Focus Lock**: keeps the focus on the surface in the middle of the view as you move.
+
+The blur builds up while the camera is still, so it looks grainy at first.
 `
     }
 };
