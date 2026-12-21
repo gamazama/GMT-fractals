@@ -21,7 +21,6 @@ import { FractalEvents, FRACTAL_EVENTS } from '../../engine/FractalEvents';
 import type { TutorialLesson } from '../../engine/plugins/Tutorial';
 import { ANCHOR } from './anchors';
 import { asOneEdit } from './effects';
-import { newLightSizePatch } from '../../engine-gmt/features/lighting/utils/lightMenuUtils';
 import type { Preset, EngineStoreState, EngineActions } from '../../types';
 
 // Side-effect import: declaration-merges GMT's DDFS feature state types
@@ -32,13 +31,22 @@ import '../../engine-gmt/storeTypes';
 
 type Store = EngineStoreState & EngineActions;
 
+/** To the left of an open light popup (208 px wide, under its orb), so the card covers none of it. */
+const BESIDE_LIGHT_POPUP = { target: ANCHOR.lightOrbs, offset: { x: -390, y: 10 } };
+
+/** A copy of the Mandelbulb's own preset, free to edit. */
+const mandelbulbPreset = (): Preset | null => {
+    const def = registry.get('Mandelbulb');
+    return def?.defaultPreset ? JSON.parse(JSON.stringify(def.defaultPreset)) as Preset : null;
+};
+
 const seedMandelbulb = (store: Store) => {
-    const def = registry.get('Mandelbulb' as any);
-    if (!def?.defaultPreset) return;
+    const preset = mandelbulbPreset();
+    if (!preset) return;
     if (store.formula !== 'Mandelbulb') {
         store.setFormula('Mandelbulb');
     } else {
-        store.loadPreset(JSON.parse(JSON.stringify(def.defaultPreset)) as Preset);
+        store.loadPreset(preset);
         store.resetCamera();
     }
 };
@@ -295,17 +303,26 @@ const lesson3: TutorialLesson = {
         },
         {
             id: 'l3-popup',
-            text: 'Hover over an active light orb to open its settings — power, colour, range, and cast shadows.',
+            text: 'Hover over a lit orb to open its settings: Power, colour, Range, Size and Cast Shadows.',
             highlightTargets: [ANCHOR.lightOrbs],
             position: { offset: { y: 40 } },
             trigger: { kind: 'value', path: 'openLightPopupIndex', compare: 'gte', value: 0 },
         },
         {
+            id: 'l3-size',
+            text: 'Size is how large the light is. The larger it is, the softer its shadow. At 0 the shadow is crisp.',
+            subtext: 'Drag Size and watch the shadows change.',
+            highlightTargets: [ANCHOR.lightSize],
+            position: BESIDE_LIGHT_POPUP,
+            trigger: { kind: 'delta', path: 'lighting.lights', settleMs: 400, waitForRelease: true },
+            allowManual: true,
+        },
+        {
             id: 'l3-directional',
-            text: "Most of these settings are straightforward. Let’s look at directional lights.",
-            subtext: 'Select Directional from the menu.',
+            text: "Now a directional light: even light from one side, like the sun’s.",
+            subtext: 'Open the ☰ menu in the popup and select Directional.',
             highlightTargets: [ANCHOR.lightPopupMenu],
-            position: { target: ANCHOR.lightOrbs, offset: { y: 360 } },
+            position: BESIDE_LIGHT_POPUP,
             trigger: {
                 kind: 'or',
                 conditions: [
@@ -317,13 +334,15 @@ const lesson3: TutorialLesson = {
         },
         {
             id: 'l3-direction-pad',
-            text: 'The directional controls are relative to the camera, with light coming from behind the camera in the centre, and behind the fractal at the edges.',
-            position: { target: ANCHOR.lightOrbs, offset: { y: 360 } },
+            text: 'The round pad aims the light. The dot is where the light comes from as you look at the fractal: in the middle it shines from behind you, outside the ring from behind the fractal.',
+            subtext: 'Drag the dot. If the settings have closed, hover over the orb again.',
+            highlightTargets: [ANCHOR.lightOrbs],
+            position: BESIDE_LIGHT_POPUP,
             trigger: { kind: 'manual' },
         },
         {
             id: 'l3-expand',
-            text: 'GMT supports up to 8 lights. You can access them from here.',
+            text: 'GMT supports up to 8 lights. Add more from here.',
             highlightTargets: [ANCHOR.lightsExpand],
             position: { target: ANCHOR.lightsExpand, side: 'below', align: 'start' },
             trigger: { kind: 'manual' },
@@ -336,25 +355,25 @@ const lesson3: TutorialLesson = {
 const lesson4: TutorialLesson = {
     id: 4,
     title: 'Shadows',
-    subtitle: 'Hard shadows, steps & area lights',
-    onStart: (store: Store) => asOneEdit(store, () => {
-        // Light 1 is a lit Point with a Size (its shadow's softness, ADR-0154): the lesson takes the
-        // Size to 0 for crisp shadows, then back up.
-        const lights = store.lighting?.lights ?? [];
-        store.setLighting({
-            lights: lights.map((l, i) => {
-                if (i !== 0) return l;
-                const point = { ...l, visible: true, type: 'Point' as const };
-                return (point.radius ?? 0) > 0.001 ? point : { ...point, ...newLightSizePatch(point) };
-            }),
-        });
-        store.setLighting({
-            shadows: true, shadowsCompile: true,
-            shadowSteps: 128, areaLights: false, ptStochasticShadows: false,
-        });
-        store.setSubsystemTier?.('shadows', 2);
+    subtitle: 'Light size, shadow steps & jitter',
+    // The Mandelbulb in Direct (Jitter is Direct's: path tracing has no such button), its shadow steps
+    // low enough to see the fault, and Light 1 the only one with a shadow. All in one scene load:
+    // `seedMandelbulb` loads a formula's own preset a moment later, over whatever is set here.
+    onStart: (store: Store) => {
+        const preset = mandelbulbPreset();
+        if (!preset) return;
+        const f = preset.features as Record<string, Record<string, unknown>>;
+        f.lighting = {
+            ...f.lighting, renderMode: 0,
+            shadows: true, shadowsCompile: true, shadowIntensity: 1, shadowSteps: 32, areaLights: false,
+        };
+        preset.lights = preset.lights?.map((l, i) => i === 0
+            ? { ...l, visible: true, castShadow: true, radius: 0.12, hideSphere: true }
+            : { ...l, castShadow: false, visible: i === 2 });
         if (store.cameraMode !== 'Orbit') store.setCameraMode('Orbit');
-    }),
+        store.setSubsystemTier?.('shadows', 2);
+        store.loadScene({ preset });
+    },
     steps: [
         {
             id: 'l4-open',
@@ -366,61 +385,45 @@ const lesson4: TutorialLesson = {
         },
         {
             id: 'l4-size-crisp',
-            text: "Let's get some hard shadows. A light's Size sets how soft its shadow is: drag Light 1's Size all the way to the left, to 0.",
+            text: 'A light’s Size sets how soft its shadow is. Make this one crisp: drag Light 1’s Size all the way left, to 0.',
             subtext: 'Hover over the first light orb to open its settings.',
             highlightTargets: [ANCHOR.lightOrbs, ANCHOR.lightSize],
-            position: { target: ANCHOR.lightOrbs, offset: { y: 360 } },
+            position: BESIDE_LIGHT_POPUP,
             trigger: { kind: 'value', path: 'lighting.lights.0.radius', compare: 'lte', value: 0.0001, waitForRelease: true },
         },
         {
             id: 'l4-steps',
-            text: "It doesn't look quite right yet. Hard shadows need more ray steps to reach the surface.",
-            subtext: 'Open the shadow panel and increase Shadow Steps, but stop when the shadows look fully formed — steps are expensive.',
-            highlightTargets: [ANCHOR.shadowBtn, ANCHOR.shadowSteps],
+            text: 'The shadow is not complete yet: a crisp shadow needs more steps to find everything in its way.',
+            subtext: 'Raise Quality (Steps) in the shadow panel, to 200 or more. More steps are slower, so stop when the shadow looks whole.',
+            highlightTargets: [ANCHOR.shadowSteps],
             position: { target: ANCHOR.shadowPanel },
+            onEnter: (store: Store) => { store.setShadowPanelOpen(true); },
             trigger: { kind: 'value', path: 'lighting.shadowSteps', compare: 'gte', value: 200, waitForRelease: true, settleMs: 300 },
             allowManual: true,
         },
         {
-            id: 'l4-vp-intro',
-            text: "GMT also has area light shadows, but they’re disabled by default. Open Viewport Quality to enable them.",
-            highlightTargets: [ANCHOR.viewportQualityBtn],
-            trigger: { kind: 'bool', path: 'vpQualityOpen', value: true },
-            position: { offset: { y: 40 } },
+            id: 'l4-size-soft',
+            text: 'Now make the light larger. The shadow softens, most of all far from what casts it.',
+            subtext: 'Hover over the first light orb and drag Size to the right, past 0.2.',
+            highlightTargets: [ANCHOR.lightOrbs, ANCHOR.lightSize],
+            position: BESIDE_LIGHT_POPUP,
+            trigger: { kind: 'value', path: 'lighting.lights.0.radius', compare: 'gte', value: 0.2, waitForRelease: true },
+            allowManual: true,
         },
         {
-            id: 'l4-vp-apply',
-            text: 'Set Shadows to Soft (or higher) and click Apply.',
-            subtext: 'Enabling shadows compiles in area-light shadows and takes a few seconds.',
-            highlightTargets: [ANCHOR.vpQualityRow('shadows'), ANCHOR.viewportQualityBtn],
-            position: { target: ANCHOR.vpQualityRow('shadows') },
-            // Shadows now has 3 tiers (0 Off / 1 Soft / 2 Soft HQ); enabling any
-            // shadow tier (>=1) compiles the march + area-light jitter in.
-            trigger: { kind: 'value', path: 'scalability.subsystems.shadows', compare: 'gte', value: 1 },
-        },
-        {
-            id: 'l4-area-toggle',
-            text: 'Area light shadows are now compiled in.',
-            subtext: 'In Direct mode, enable them with the Jitter button. (Path tracing has them already: a light with a Size casts them.)',
+            id: 'l4-jitter',
+            text: 'That soft edge is a quick estimate. For the real one, turn on Jitter in the shadow panel.',
+            subtext: 'Jitter is for Direct mode. Path tracing always works soft shadows out in full.',
             highlightTargets: [ANCHOR.shadowAreaBtn],
-            position: { target: ANCHOR.shadowPanel },
+            position: { target: ANCHOR.shadowPanel, offset: { y: 50 } },
             onEnter: (store: Store) => { store.setShadowPanelOpen(true); },
             trigger: { kind: 'bool', path: 'lighting.areaLights', value: true },
             allowManual: true,
         },
         {
             id: 'l4-accumulate',
-            text: 'Area shadows render as noisy at first and get smoother as samples accumulate. Watch the image converge.',
+            text: 'It is grainy at first and gets smoother with every frame. Keep the camera still and watch it settle.',
             trigger: { kind: 'delay', ms: 3500 },
-        },
-        {
-            id: 'l4-size-soft',
-            text: "They look more realistic when soft, especially for ambient scenes. Give Light 1 its Size back: the bigger the light, the softer its shadow.",
-            subtext: 'Hover over the first light orb and drag Size to the right.',
-            highlightTargets: [ANCHOR.lightOrbs, ANCHOR.lightSize],
-            position: { target: ANCHOR.lightOrbs, offset: { y: 360 } },
-            trigger: { kind: 'value', path: 'lighting.lights.0.radius', compare: 'gte', value: 0.05, waitForRelease: true },
-            allowManual: true,
         },
         {
             id: 'l4-done',

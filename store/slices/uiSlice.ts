@@ -108,7 +108,7 @@ export type UISlice = Pick<EngineStoreState,
     'showLightGizmo' |
     'histogramData' | 'histogramAutoUpdate' | 'histogramTrigger' | 'histogramLayer' | 'histogramActiveCount' | 'histogramLoading' |
     'sceneHistogramData' | 'sceneHistogramTrigger' | 'sceneHistogramActiveCount' |
-    'draggedLightIndex' | 'openLightPopupIndex' | 'shadowPanelOpen' | 'vpQualityOpen' | 'advancedMode' | 'showHints' | 'uiModePreference' | 'isDeviceMobile' | 'isPortrait' | 'mobileActiveMenu' | 'invertY' |
+    'draggedLightIndex' | 'openLightPopupIndex' | 'shadowPanelOpen' | 'advancedMode' | 'showHints' | 'uiModePreference' | 'isDeviceMobile' | 'isPortrait' | 'mobileActiveMenu' | 'invertY' |
     'helpWindow' | 'contextMenu' |
     'lockSceneOnSwitch' | 'exportIncludeScene' |
     'isTimelineHovered' | 
@@ -129,7 +129,7 @@ export type UISlice = Pick<EngineStoreState,
     'setShowLightGizmo' |
     'setHistogramData' | 'setHistogramAutoUpdate' | 'setHistogramLoading' | 'refreshHistogram' | 'setHistogramLayer' | 'registerHistogram' | 'unregisterHistogram' |
     'setSceneHistogramData' | 'refreshSceneHistogram' | 'registerSceneHistogram' | 'unregisterSceneHistogram' |
-    'setDraggedLight' | 'setOpenLightPopupIndex' | 'setShadowPanelOpen' | 'setVpQualityOpen' | 'setAdvancedMode' | 'setShowHints' | 'setUiModePreference' | 'setMobileActiveMenu' | 'setInvertY' |
+    'setDraggedLight' | 'setOpenLightPopupIndex' | 'setShadowPanelOpen' | 'setAdvancedMode' | 'setShowHints' | 'setUiModePreference' | 'setMobileActiveMenu' | 'setInvertY' |
     'setLockSceneOnSwitch' | 'setExportIncludeScene' |
     'setIsTimelineHovered' | 
     'setInteractionMode' | 'setFocusLock' |
@@ -180,7 +180,6 @@ export const createUISlice: StateCreator<EngineStoreState & EngineActions, [["zu
     draggedLightIndex: null,
     openLightPopupIndex: -1,
     shadowPanelOpen: false,
-    vpQualityOpen: false,
 
     isUserInteracting: false,
 
@@ -286,7 +285,6 @@ export const createUISlice: StateCreator<EngineStoreState & EngineActions, [["zu
     setDraggedLight: (index) => set({ draggedLightIndex: index }),
     setOpenLightPopupIndex: (index) => set({ openLightPopupIndex: index }),
     setShadowPanelOpen: (v) => set({ shadowPanelOpen: v }),
-    setVpQualityOpen: (v) => set({ vpQualityOpen: v }),
     setAdvancedMode: (v) => { writeBool(LS.advancedMode, v); set({ advancedMode: v }); },
     setShowHints: (v) => { writeBool(LS.showHints, v); set({ showHints: v }); },
     setUiModePreference: (v) => { writeUiModePreference(v); set({ uiModePreference: v }); },

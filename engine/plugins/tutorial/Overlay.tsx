@@ -234,7 +234,7 @@ const TutorialOverlayInner: React.FC = () => {
     // ring inside the sticky shell.
     const posStyle: React.CSSProperties = pos
         ? {
-            left: pos.left + offsetX, top: pos.top + offsetY,
+            left: Math.max(PANEL_MARGIN, pos.left + offsetX), top: pos.top + offsetY,
             pointerEvents: 'auto', width: PANEL_WIDTH,
             transition: `left ${TRANSITION_MS}ms ease, top ${TRANSITION_MS}ms ease, opacity ${TRANSITION_MS}ms ease`,
             opacity: visible ? 1 : 0,

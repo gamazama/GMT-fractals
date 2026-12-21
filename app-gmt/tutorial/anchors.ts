@@ -32,19 +32,14 @@ export const ANCHOR = {
     maxSteps: 'param:maxSteps',
 
     // Topbar
-    viewportQualityBtn: 'viewport-quality-btn',
     snapshotBtn: 'snapshot-btn',
     bucketBtn: 'bucket-btn',
-    /** Per-subsystem row inside the Viewport Quality popover. Suffix
-     *  is the subsystem id (e.g. 'shadows'). */
-    vpQualityRow: (id: string) => `vp-quality-row-${id}`,
 
     // Center HUD — lights
     lightOrbs: 'light-orbs',
     lightsExpand: 'lights-expand',
     shadowBtn: 'shadow-btn',
     lightGizmoBtn: 'light-gizmo-btn',
-    lightAnchor: 'light-anchor',
     lightPopupMenu: 'light-popup-menu',
     lightSize: 'light-size',
     shadowPanel: 'shadow-panel',

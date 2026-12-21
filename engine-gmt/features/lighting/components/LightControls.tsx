@@ -200,7 +200,6 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
     ) as THREE.Vector3 | undefined;
 
     const menuBtnRef = useRef<HTMLButtonElement>(null);
-    const lightAnchorRef = useTutorAnchor('light-anchor');
     const lightMenuAnchorRef = useTutorAnchor('light-popup-menu');
     const lightSizeAnchorRef = useTutorAnchor('light-size');
 
@@ -520,7 +519,6 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                                 handleToggleFixed();
                                 handleInteractionEnd();
                             }}
-                            ref={lightAnchorRef}
                             className={`p-1 rounded transition-colors ${light.fixed ? 'text-warn hover:text-warn hover:bg-warn/15' : 'text-accent-400 hover:text-cyan-200 hover:bg-accent-900/20'}`}
                             title={light.fixed ? 'Attached to Camera (click to unanchor)' : 'World Anchored (click to attach to camera)'}
                         >

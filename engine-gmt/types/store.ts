@@ -150,7 +150,6 @@ export interface EngineStoreState extends FeatureStateMap {
   draggedLightIndex: string | null;
   openLightPopupIndex: number;  // -1 = no popup open
   shadowPanelOpen: boolean;
-  vpQualityOpen: boolean;
   
   // Consolidated Interaction State
   interactionMode: InteractionMode;
@@ -299,7 +298,6 @@ export interface EngineActions extends FeatureSetters, FeatureCustomActions {
     setDraggedLight: (id: string | null) => void;
     setOpenLightPopupIndex: (index: number) => void;
     setShadowPanelOpen: (v: boolean) => void;
-    setVpQualityOpen: (v: boolean) => void;
 
     setInteractionMode: (mode: InteractionMode) => void;
     setFocusLock: (v: boolean) => void;

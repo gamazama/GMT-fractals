@@ -1,9 +1,8 @@
 
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { useEngineStore } from '../../store/engineStore';
 import { Popover } from '../../components/Popover';
 import { useRenderPause } from '../../hooks/useRenderPause';
-import { useTutorAnchor, tutorAnchors } from '../../engine/plugins/Tutorial';
 import {
     getShaderCompilerSubsystems,
     getShaderCompilerPresets,
@@ -26,8 +25,6 @@ export const ViewportQuality: React.FC = () => {
     const setSubsystemTier = useEngineStore(s => s.setSubsystemTier);
     const setLighting = useEngineStore(s => (s as any).setLighting);
     const advancedMode = useEngineStore(s => s.advancedMode);
-    const setVpQualityOpen = useEngineStore(s => s.setVpQualityOpen);
-    const tutAnchor = useTutorAnchor('viewport-quality-btn');
 
     // PT state — determines which subsystems are visually active
     const ptEnabled = useEngineStore(s => (s as any).lighting?.ptEnabled ?? false);
@@ -50,8 +47,6 @@ export const ViewportQuality: React.FC = () => {
     // formula picker uses (save/restore so a manual pause isn't auto-resumed).
     useRenderPause(isOpen);
 
-    // Sync to store so tutorial triggers can observe panel open state
-    useEffect(() => { setVpQualityOpen(isOpen); }, [isOpen]);
     const containerRef = useRef<HTMLDivElement>(null);
 
     // Local pending state for batching (changes staged until Apply).
@@ -124,7 +119,6 @@ export const ViewportQuality: React.FC = () => {
         <div className="relative" ref={containerRef}>
             <button
                 onClick={() => setIsOpen(!isOpen)}
-                ref={tutAnchor}
                 className={`flex items-center gap-1.5 px-2 py-1 leading-4 rounded text-[10px] font-bold transition-colors ${
                     hasPending
                         ? 'text-warn bg-warn/15 border border-warn/30'
@@ -186,7 +180,6 @@ export const ViewportQuality: React.FC = () => {
                                     return (
                                         <div
                                             key={sub.id}
-                                            ref={(el) => { if (el) tutorAnchors.register(`vp-quality-row-${sub.id}`, el); }}
                                             className={`flex items-center justify-between px-2 transition-opacity ${isDimmed ? 'opacity-35' : ''}`}
                                         >
                                             <span className={`text-[10px] ${isDimmed ? 'text-fg-faint' : 'text-fg-muted'}`}>
