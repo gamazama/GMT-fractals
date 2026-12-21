@@ -312,6 +312,8 @@ In Path Tracing mode, the **Illumination Power** slider controls how much light 
         content: `
 Accumulates light along the ray as it passes *near* fractal surfaces (without hitting them).
 
+In path tracing the glow also lights the surfaces around it, like a light: with **Glow Source** Surface, in the colour of the surface it surrounds.
+
 - **Intensity**: How bright the air is.
 - **Tightness**: Controls where glow appears relative to the fractal surface.
   - **< 1 (Aura mode)**: Glow is suppressed near the surface and peaks further away, creating an outer aura effect. Lower values push the glow peak further out.

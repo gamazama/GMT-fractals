@@ -1,7 +1,7 @@
 
 import { FeatureDefinition } from '../../engine/FeatureSystem';
 import * as THREE from 'three';
-import { ATMOSPHERE_VOLUME_BODY, ATMOSPHERE_VOLUME_FINALIZE } from './shader';
+import { ATMOSPHERE_VOLUME_BODY, ATMOSPHERE_VOLUME_FINALIZE, ATMOSPHERE_BOUNCE_GLOW_BODY } from './shader';
 
 // ---------------------------------------------------------------------------
 // POST-PROCESSING GLSL — injected via addPostProcessLogic()
@@ -213,6 +213,8 @@ export const AtmosphereFeature: FeatureDefinition = {
 
         // Glow volume tracing: conditionally compiled
         if (state && state.glowEnabled) {
+            // Path tracing: bounce rays sum the glow too, and it lights what it surrounds (ADR-0151).
+            builder.addBounceGlow(ATMOSPHERE_BOUNCE_GLOW_BODY);
             if (state.glowQuality > 0.5) {
                 builder.addDefine('GLOW_FAST', '1');
                 // GLOW_FAST needs finalize code (tints accumulated scalar glow using hit color)

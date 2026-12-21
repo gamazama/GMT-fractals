@@ -8,8 +8,13 @@ import { MAX_SHADOW_STEPS, hardMarchStepGLSL } from './lighting/shadows';
  * the path tracer before the medium existed (debug/test-trace-refine.mts block F proves it).
  * @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md
  */
-export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochasticShadows: boolean = true, medium: boolean = false) => {
+export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochasticShadows: boolean = true, medium: boolean = false,
+    bounceGlow: boolean = false) => {
     const M = (glsl: string) => (medium ? glsl : '');
+    // bounceGlow: the bounce march sums the glow (ShaderBuilder.addBounceGlow, the atmosphere feature
+    // when glow is compiled); the path tracer adds it, so glow lights what it surrounds. Off (no
+    // glow compiled), nothing is emitted for it. @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md
+    const G = (glsl: string) => (bounceGlow ? glsl : '');
 
     // The lighting feature passes shadowsCompiled here (features/lighting, grep stochasticShadows).
     const shadowsCompiled = stochasticShadows;
@@ -1025,7 +1030,8 @@ ${M(`
         // The env-NEE sample's contribution but for its light, applied after the join.
         bool  envNEEOpen = false;
         vec3  envNEEPre = vec3(0.0), envNEEThroughput = vec3(0.0);
-        float envNEENdotL = 0.0, envNEEPdf = 1.0;
+        float envNEENdotL = 0.0, envNEEPdf = 1.0;${G(`
+        vec3  glowTint = uGlowColor;   // the colour of the glow this bounce's ray gathers (Surface: the surface's)`)}
         // Last-bounce skip: bounce-direction selection, the next-bounce trace,
         // and RR all only matter for the *next* iteration. On the final bounce,
         // their outputs are written and never read. The fog block is the one
@@ -1323,7 +1329,10 @@ ${neeLightContrib}
                 probSpec_prev = probSpec;
                 coatRough_prev = coatRough;
                 coatShare_prev = coatShare;${M(`
-                inMediumPrev = inMedium;`)}
+                inMediumPrev = inMedium;`)}${G(`
+                // Glow Source Surface: the surface's colour, as the camera ray's glow takes the
+                // gradient's; set here, after NEE's march, so it is not carried across it.
+                if (uGlowMode < 0.5${medium ? ' && !inMedium' : ''}) glowTint = albedo;`)}
             }
         }
 
@@ -1373,7 +1382,10 @@ ${neeLightContrib}
         vec3 bounceGlow = vec3(0.0);
         vec3 bounceScatter = vec3(0.0);
 
-        hit = tracePTBounce(currentRo, currentRd, d, result, bounceGlow, seed + float(bounce), bounceVol, bounceScatter, lightHit);
+        hit = tracePTBounce(currentRo, currentRd, d, result, bounceGlow, seed + float(bounce), bounceVol, bounceScatter, lightHit);${G(`
+        // Glow lights what it surrounds (ADR-0151): the glow this ray passed through, summed as the
+        // camera ray's is (atmosphere/shader.ts GLOW_FACTOR) and scaled by Glow Strength as there.
+        radiance += throughput * glowTint * (bounceGlow.x * uGlowIntensity);`)}
 
         // Absorption-only fog on bounce paths (Beer-Lambert with actual march distance).
         // Primary-ray scatter (god rays) is accumulated in traceScene on the camera ray.

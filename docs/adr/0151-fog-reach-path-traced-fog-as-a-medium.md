@@ -127,3 +127,21 @@ clock, two runs each); the boot scene with Volume Scatter compiled, fog on 9.22 
 **The preview.** The two-stage compile's lighting-off preview stubs the path tracer with its old
 signature; main()'s medium form did not link against it. The path tracer's generator now claims the
 medium (`ShaderBuilder.claimPathMedium`) and main() takes the medium form only then.
+
+## Update 2026-12-21 (same day): glow lights its surroundings (the 2026-12-18 call)
+
+Bounce rays never gathered glow: the bounce march (`traceSceneLean`) had no volume body, so
+`bounceGlow` was always zero and glow lit nothing. Now, with glow compiled (`atmosphere.glowEnabled`,
+glow's own switch, not Volume Scatter's), the bounce march sums the camera ray's per-step glow factor
+(`GLOW_FACTOR`, one source for both, atmosphere/shader.ts) as a scalar, and the path tracer adds
+`throughput · tint · sum · Glow Strength` after each bounce trace (`ShaderBuilder.addBounceGlow`,
+claimed by the path tracer as the medium is). The tint is Glow Color, or with Glow Source Surface the
+colour of the surface the ray leaves (from a fog vertex: Glow Color); the camera ray colours each step
+from the gradient, which a bounce march cannot afford (the orbit trap at every step). Programs without
+glow compiled are byte-identical. Glow on a segment is not dimmed by the fog, and a segment that
+scatters in the fog still adds the glow beyond the scatter point.
+
+Measured: kleinsideoutside (Glow Strength 0.0044, Surface) brightens 0.300 → 0.355 mean (+18%), its
+glow now lighting the interior. Speed with glow compiled (GPU timer, the boot scene): Glow Strength 0
++0.8% and +2.5% (two runs), 0.5 +1.0% and -1.5%; PT Lab bonetower 15.9 → 16.0, metallonian 15.9 →
+16.2 ms/spp, kleinsideoutside as above.
