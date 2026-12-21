@@ -224,9 +224,9 @@ export const ViewportQuality: React.FC = () => {
                                             <span className={`text-[10px] ${PT_COLOR} font-mono w-3 text-right`}>{ptBounces}</span>
                                         </div>
                                     </div>
-                                    {/* GI Strength — runtime, instant update */}
+                                    {/* GI Brightness — runtime, instant update */}
                                     <div className="flex items-center justify-between px-2">
-                                        <span className={`text-[10px] ${PT_COLOR}`}>GI Strength</span>
+                                        <span className={`text-[10px] ${PT_COLOR}`}>GI Brightness</span>
                                         <div className="flex items-center gap-1.5">
                                             <input
                                                 type="range"

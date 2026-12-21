@@ -95,7 +95,7 @@ Everything else works in both.
 These appear under **Render Engine** in the **Quality** tab while path tracing is on.
 
 - **Max Bounces** (1 to 8, default 3): how many surfaces light can visit. 1 is light straight from the lights and the sky. Raise it for deep interiors and for mirrors facing each other; each bounce takes longer. Phones stop at 2.
-- **GI Brightness** (0 to 5, default 1): how strong the bounced light is. 1 is natural. The Viewport Quality menu calls it **GI Strength**.
+- **GI Brightness** (0 to 5, default 1): how strong the bounced light is. 1 is natural. It is in the Viewport Quality menu too.
 
 ## Bright specks that will not clear
 In Advanced mode, open the **Shader Compiler** panel and lower **Firefly Clamp** (default 2.5). Lower removes more specks and dims the brightest reflections a little.

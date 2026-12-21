@@ -207,7 +207,7 @@ export const LightingFeature: FeatureDefinition = {
             description: 'Recursion depth. Higher = Brighter interiors, Slower render.'
         },
         ptGIStrength: { 
-            type: 'float', default: 1.0, label: 'GI Strength', shortId: 'pg', uniform: 'uPTGIStrength', 
+            type: 'float', default: 1.0, label: 'GI Brightness', shortId: 'pg', uniform: 'uPTGIStrength', 
             min: 0.0, max: 5.0, step: 0.01, 
             group: 'engine_settings',
             parentId: 'ptEnabled',

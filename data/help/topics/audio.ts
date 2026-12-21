@@ -105,7 +105,7 @@ Bands are shown and edited in **Hz**. A kick occupies well under 1% of the raw a
 ## Source Selector
 Each link has a **Source** dropdown to choose what drives the modulation:
 - **Audio Spectrum** (default): Uses the selected frequency range from the live audio.
-- **LFO 1 / LFO 2 / LFO 3**: Low-frequency oscillators that provide rhythmic modulation without any audio input — useful for automated, repeating animation.
+- **LFO 1, 2, 3 and up**: Low-frequency oscillators that provide rhythmic modulation without any audio input — useful for automated, repeating animation.
 
 ## Target Parameter
 Each link has a dropdown to choose which fractal parameter to modulate (e.g., Scale, Rotation, Fold Amount).

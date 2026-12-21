@@ -50,6 +50,9 @@ export const AudioLinkControls: React.FC<Partial<FeatureComponentProps>> = () =>
     
     // If user selected a non-audio rule, hide frequency controls or show simplified UI
     const isAudio = rule.source === 'audio';
+    // The LFOs there are (three at least, as always offered), and the rule's own if it has gone.
+    const ownLfo = isAudio ? 0 : Number(rule.source.slice(4)) || 0;
+    const lfoSources = Array.from({ length: Math.max(3, store.animations.length, ownLfo) }, (_, i) => i + 1);
 
     const setBand = (lowHz: number, highHz: number) => {
         updateRule(rule.id, { lowHz, highHz });
@@ -97,9 +100,7 @@ export const AudioLinkControls: React.FC<Partial<FeatureComponentProps>> = () =>
                     className="t-select text-accent-300"
                  >
                      <option value="audio">Audio Spectrum</option>
-                     <option value="lfo-1">LFO 1</option>
-                     <option value="lfo-2">LFO 2</option>
-                     <option value="lfo-3">LFO 3</option>
+                     {lfoSources.map((n) => <option key={n} value={`lfo-${n}`}>LFO {n}</option>)}
                  </select>
             </div>
             

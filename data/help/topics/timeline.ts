@@ -219,7 +219,7 @@ An LFO moves a slider up and down by itself, in a repeating wave: breathing, pul
 
 The preview draws the wave as you change it, and a line on the target's slider shows its value as it moves. The switch in the header turns all LFOs on or off.
 
-An **Audio Link** can also use LFO 1, 2 or 3 as its source.
+An **Audio Link** can also use any LFO as its source.
 `
     }
 };

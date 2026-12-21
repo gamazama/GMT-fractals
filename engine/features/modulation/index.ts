@@ -20,7 +20,8 @@ import { nanoid } from 'nanoid';
 const PRESET_COLORS = ['#ef4444', '#f97316', '#f59e0b', '#84cc16', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#d946ef', '#f43f5e'];
 
 // --- TYPES ---
-export type ModulationSource = 'audio' | 'lfo-1' | 'lfo-2' | 'lfo-3';
+/** The audio, or the nth LFO of the store's list (ModulationEngine `lfoValues`). */
+export type ModulationSource = 'audio' | `lfo-${number}`;
 
 /**
  * How an audio band is turned into a signal.

@@ -317,7 +317,7 @@ export const ReflectionsFeature: FeatureDefinition = {
     groups: {
         shading: {
             label: 'Reflections',
-            description: 'Screen-space reflection tracing for glossy surfaces.',
+            description: 'What glossy surfaces reflect in Direct.',
             helpId: 'render.reflections',
         },
     },
