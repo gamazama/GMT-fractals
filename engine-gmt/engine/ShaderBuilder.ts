@@ -18,7 +18,7 @@
 // 14. Trace              — (core, with addVolumeTracing() body/finalize injected inside trace loop)
 // 15. Integrators        — addIntegrator()             [after trace, can call everything above]
 //                          + requestShading()           [deferred: generates calculateShading() with addShadingLogic() code]
-//                          + addDeferredIntegrator()    [deferred: the path tracer, which reads enablePathMedium()]
+//                          + addDeferredIntegrator()    [deferred: the path tracer, which claims enablePathMedium()]
 // 16. Post Processing    — addPostProcessLogic()  [inside applyPostProcessing(), fully feature-injected]
 // 17. Main Fragment      — addCompositeLogic()         [inside renderPixel(), after integrator]
 //
@@ -78,6 +78,7 @@ export class ShaderBuilder {
     private shadingReflectionCode: string[] = []; // Position 15: Injected into calculateShading() reflection block
     private needsShading: boolean = false;        // Set by requestShading(); triggers getShadingGLSL() in buildFragment()
     private pathMedium: boolean = false;          // Set by enablePathMedium(); the path tracer and main() carry the medium
+    private pathMediumClaimed: boolean = false;   // The path tracer's generator emitted it (claimPathMedium)
     private perIterInject: string[] = [];      // Position 9: top of each DE iteration, before the formula (burning mix, geom-trap accum)
 
     // 3. Distance Estimator Configuration
@@ -268,20 +269,23 @@ export class ShaderBuilder {
 
     /** Position 15, generated late: `make` runs in buildFragment(), after every feature's inject(),
      *  and its text takes this call's place among the integrators. For an integrator that reads a
-     *  seam a feature registered after its own arms (the path tracer reads `hasPathMedium`). */
+     *  seam a feature registered after its own arms (the path tracer claims the medium). */
     addDeferredIntegrator(make: () => string) {
         this.integrators.push(make);
     }
 
-    /** Arms the path tracer's participating medium: the path tracer is generated with it and main()
-     *  hands it camera rays that miss too. Called by the volumetric feature's inject() when Volume
-     *  Scatter is compiled; read through `hasPathMedium` by the deferred path-tracer integrator.
-     *  Off, nothing is emitted for it. @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md */
+    /** Arms the path tracer's participating medium. Called by the volumetric feature's inject() when
+     *  Volume Scatter is compiled. It is emitted only if the path tracer's generator claims it
+     *  (`claimPathMedium`), and main() hands camera misses to the path tracer only then: a program
+     *  with no real path tracer (the lighting-off preview stub) keeps the old main(). Off, nothing is
+     *  emitted for it. @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md */
     enablePathMedium() {
         this.pathMedium = true;
     }
 
-    get hasPathMedium(): boolean {
+    /** For the path tracer's generator (deferred): whether to emit the medium, recorded for main(). */
+    claimPathMedium(): boolean {
+        this.pathMediumClaimed = this.pathMedium;
         return this.pathMedium;
     }
 
@@ -727,7 +731,7 @@ void main() {
         const traceLeanGLSL = isPathTracing
             ? getTraceGLSL({ isMobile: this.isLite, precisionMode: this.precisionMode, functionName: 'traceSceneLean', footprintFromCamera: true })
             : "";
-        const mainGLSL = getFragmentMainGLSL(isPathTracing, this.maxLights, this.compositeLogic.join('\n'), isPathTracing && this.pathMedium);
+        const mainGLSL = getFragmentMainGLSL(isPathTracing, this.maxLights, this.compositeLogic.join('\n'), isPathTracing && this.pathMediumClaimed);
         const rayGLSL = getRayGLSL(this.renderMode);
         const postGLSL = getPostGLSL(this.postProcessLogic.join('\n'));
 
