@@ -49,7 +49,7 @@ candidate this file named, a cone for every light, did not help). ADR-0154 has t
 ## Not verified
 
 - Not tried by hand: dragging a new light in, tutorial lesson 4, the Hardness notice toast.
-- MB3D imports come in crisp (they were soft at 16; MB3D's own flag is "hard shadow"): the owner's call.
+- MB3D imports come in crisp (they were soft at 16; MB3D's own flag is "hard shadow"): the owner agreed, 2026-12-21.
 - The 9 Direct saves with a Hardness below 4 come out brighter in Direct: the radius stops at half the
   light's distance (`lowH-sidebyside.png`: +4%).
 - Look PNGs, before left and after right: `debug/scratch/hardness/look/*-sidebyside.png` (git-ignored).

@@ -93,7 +93,7 @@ at once, unlike anything a real light does.
 - **Shadow Jitter in path tracing is gone**: its button hides there; the 17 Jitter-on saves get Sizes
   instead, real area lights where the cone used to aim the shadow ray only.
 - **MB3D imports** bring no Hardness: their lights stay Size 0, crisp where they were soft at 16 (an
-  MB3D light's own flag is "hard shadow"). Put to the owner. The Formula Workshop's key light, GMT's
+  MB3D light's own flag is "hard shadow"): the owner agreed to keep them crisp. The Formula Workshop's key light, GMT's
   own for a Fragmentarium import, takes a new Directional light's Size, soft as it was.
 - A Point turned into a Directional light keeps no Size from its radius (Size 0); a Directional light
   turned into a Sun takes the shape's size unless it was a Sun before.
