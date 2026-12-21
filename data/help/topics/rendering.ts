@@ -256,6 +256,21 @@ Micro-surface detail.
 - **1.0 (Rough)**: Concrete/Chalk. Diffuse reflections. Highlights are spread out and dim.
 `
     },
+    'mat.coat': {
+        id: 'mat.coat',
+        category: 'Rendering',
+        title: 'Coat',
+        parentId: 'panel.render',
+        content: `
+A clear layer over the surface, like lacquer, varnish or car paint. It reflects the light that
+strikes it, more at grazing angles, and the surface underneath gets the rest.
+
+- **Coat**: how much of the layer there is. 0 is none.
+- **Roughness**: the coat's own roughness. 0 gives a glossy reflection over a rough surface.
+- **IOR**: how strongly the coat reflects. 1.5 is lacquer or glass; higher reflects more.
+- **Color**: tints the surface seen through the coat, as coloured lacquer does. White is clear.
+`
+    },
     'mat.rim': {
         id: 'mat.rim',
         category: 'Rendering',

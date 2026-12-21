@@ -206,6 +206,10 @@ export const getLightingPBRFull = (stochasticShadows: boolean) => `
 // raymarched reflection's hit calls again), so the albedo table is read once per surface.
 vec3 g_ggxSpecAlbedo = vec3(0.0);
 vec3 g_ggxMsComp = vec3(1.0);
+// The Coat at that surface, set with them: the share of the light it reflects and what it passes to
+// the surface under it (shading.ts weights the environment's light with them).
+float g_coatAlb = 0.0;
+vec3 g_coatPass = vec3(1.0);
 ${getLoopOpen(stochasticShadows, `
     // Exact Smith masking on the view side; the light on the matte base, summed apart.
     float ggxG1Vx = ggxSmithG1(NdotV, roughnessSq);
@@ -236,14 +240,70 @@ ${getLoopOpen(stochasticShadows, `
         Lo     += specular * (lit * specW);
     }
 
+    // THE COAT's highlights (materials.coat): a white GGX lobe at its own roughness, Fresnel from its
+    // IOR (pathtracer.ts, grep coatPass; its floor is the path tracer's 0.04), in a light loop of
+    // its own that runs only with a Coat. In the loop above, any coat term, even a bare D, cost
+    // 11% of the frame with the Coat at 0 (a third sum carried across the shadow march), and so did
+    // keeping each light's shadow for here; this loop costs 0.7% (boot scene, RTX 5070 Ti, GPU
+    // timer, 2026-12-21). The highlights take the shadowing the lights put on the base, as one
+    // factor: the shadowed sum over the open one. Exact for one light; over several, their average.
+    // @see docs/adr/0150-the-coat-a-clear-layer-over-the-material.md
+    vec3 LoCoat = vec3(0.0);
+    float coatR   = max(uCoatRoughness, 0.04);
+    float coatRsq = coatR * coatR;
+    float coatF0  = (uCoatIor - 1.0) / (uCoatIor + 1.0);
+    coatF0 *= coatF0;
+    if (uCoat > 0.0) {
+        float coatA2  = coatRsq * coatRsq;
+        float coatG1V = ggxSmithG1(NdotV, coatRsq);
+        float litOpen = 0.0;
+        for (int i = 0; i < MAX_LIGHTS; i++) {
+            if (i >= lightCount) break;
+            float intensity = uLightIntensity[i];
+            if (intensity < 0.01) continue;
+            float type = uLightType[i];
+            bool isDirectional = type > 0.5 && type < 1.5;
+            vec3 lVec = isDirectional ? uLightDir[i] : (uLightPos[i] - p);
+            if (dot(n, lVec) <= 0.0) continue;
+            float lenL = length(lVec);
+            if (!isDirectional && lenL < 0.0001) continue;
+            vec3 l = lVec / lenL;
+            float NdotL = max(0.0, dot(n, l));
+            float att = 1.0;
+            if (!isDirectional && (uLightFalloff[i] + uLightFalloffType[i]) > 0.001) {
+                att = 1.0 / (1.0 + uLightFalloff[i] * lenL * lenL + uLightFalloffType[i] * lenL);
+            }
+            float open = intensity * att * NdotL;
+            litOpen += dot(uLightColor[i], vec3(0.2126, 0.7152, 0.0722)) * open;
+            vec3 h = normalize(l + v);
+            float NdotH = max(0.0, dot(n, h));
+            float coatDen = NdotH * NdotH * (coatA2 - 1.0) + 1.0;
+            float coatD = coatA2 / (PI * coatDen * coatDen + GGX_EPSILON);
+            float coatF = fresnelSchlick(max(0.0, dot(h, v)), vec3(coatF0)).x;
+            float specW = abs(type - 1.25) < 0.1 ? 0.0 : 1.0;   // as the loop above
+            LoCoat += uLightColor[i] * (open * specW * coatD * coatF * coatG1V * ggxSmithG1(NdotL, coatRsq)
+                                        / (4.0 * NdotV * NdotL + GGX_EPSILON));
+        }
+        LoCoat *= clamp(dot(LoBase, vec3(0.2126, 0.7152, 0.0722)) / max(litOpen, 1.0e-12), 0.0, 1.0);
+    }
+
     // The GGX lobe's energy (shared.ts ggxLobeEnergy): the light the single-scattering lobe loses
     // put back (msComp: rough metals were darker than path traced, ADR-0139 update), and the matte
-    // base under the coat, every light alike (pathtracer.ts diffuseLayer).
+    // base under the base's reflection, every light alike (pathtracer.ts diffuseLayer).
     vec3 ggxMsComp, ggxSpecAlbedo;
     ggxLobeEnergy(F0, NdotV, roughness, ggxMsComp, ggxSpecAlbedo);
     g_ggxSpecAlbedo = ggxSpecAlbedo;
     g_ggxMsComp = ggxMsComp;
-    return Lo * ggxMsComp + LoBase * ((vec3(1.0) - ggxSpecAlbedo) * (1.0 - metallic) * albedo * (uDiffuse / PI));
+    // The Coat's energy: its albedo (the share it reflects) and what it passes to the surface
+    // under it, tinted by its Color. Coat 0: coatPass 1 and no coat light, as before it existed.
+    vec3 coatMs, coatAlbV;
+    ggxLobeEnergy(vec3(coatF0), NdotV, coatR, coatMs, coatAlbV);
+    float coatAlb = uCoat * coatAlbV.x;
+    vec3 coatPass = (1.0 - coatAlb) * mix(vec3(1.0), uCoatColor, uCoat);
+    g_coatAlb = coatAlb;
+    g_coatPass = coatPass;
+    return (Lo * ggxMsComp + LoBase * ((vec3(1.0) - ggxSpecAlbedo) * (1.0 - metallic) * albedo * (uDiffuse / PI))) * coatPass
+         + LoCoat * (uCoat * coatMs.x);
 }
 `;
 

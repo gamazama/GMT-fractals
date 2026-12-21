@@ -120,6 +120,8 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     // The coat's energy at this surface, from the call above (pbr.ts): read now, as a raymarched
     // reflection's hit calls calculatePBRContribution again in step 5.
     vec3 ggxSpecAlbedo = g_ggxSpecAlbedo, ggxMsComp = g_ggxMsComp;
+    float coatAlb = g_coatAlb;
+    vec3 coatPass = g_coatPass;
 #endif
 
     // 3. Ambient Occlusion (Primary): how much of the environment this point sees. It shades the
@@ -203,6 +205,20 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     // traced reflection, the rim and emission are left as they are; path tracing has no AO at all.
     // AO Tint: black = classic darkening. Custom color = tinted occlusion. @see docs/adr/0148
     vec3 aoTerm = mix(uAOColor, vec3(1.0), ao);
+#ifdef SPECULAR_COOK_TORRANCE
+    // The Coat (pbr.ts, grep coatPass): the environment's light on the surface under it is what the
+    // coat passes (directLighting has it already), and the coat's own reflection of the environment,
+    // at its roughness, joins the part the AO shades. Read without the base filter (the bicubic near
+    // mip 0) and unfogged: as GetEnvMap it cost 0.29 s of Direct's cold compile, and fogging it would
+    // inline a second fogRadiance chain (~0.26 s, sampleMissEnvPre's note). Sharing GetEnvMap's call
+    // in a loop with the base's lookup cost +1.8 s (paired benches, 2026-12-21).
+    vec3 coatEnv = vec3(0.0);
+    if (coatAlb > 0.0) coatEnv = envSampleCore(reflDir, envSpecRoughness(max(uCoatRoughness, 0.04)), false) * (uEnvStrength * coatAlb);
+    reflectionLighting *= coatPass;
+    ambient = ambient * coatPass;
+    envReflection = envReflection * coatPass + coatEnv;
+    sunsHighlight *= coatPass;
+#endif
     return directLighting + reflectionLighting + rimColor + emission + (ambient + envReflection + sunsHighlight) * aoTerm;
 }
 `;

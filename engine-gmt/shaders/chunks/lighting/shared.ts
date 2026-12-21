@@ -38,12 +38,19 @@ float ggxSmithG1(float NdotX, float alpha) {
 //                F = (1 − V·H)^5). The matte base under the coat gets what it leaves, 1 − specAlbedo
 //                (Kulla & Conty 2017) — both modes use it (Direct's Cook-Torrance per light and for the
 //                environment, ADR-0148; the Legacy and Fast models keep their per-light kD).
-void ggxLobeEnergy(vec3 F0, float NdotV, float roughness, out vec3 msComp, out vec3 specAlbedo) {
+// ggxAlbedoAt reads the table's (E, B); ggxLobeEnergyFrom turns them into the two outputs. Apart so
+// the path tracer can read its two lobes' (the base's reflection and the Coat's) through one read.
+vec2 ggxAlbedoAt(float NdotV, float roughness) {
     // The table's grid includes both ends: map onto texel centres (32 x 32).
-    vec2 EB = textureLod(uGGXAlbedo, vec2(NdotV, roughness) * (31.0 / 32.0) + 0.5 / 32.0, 0.0).rg;
+    return textureLod(uGGXAlbedo, vec2(NdotV, roughness) * (31.0 / 32.0) + 0.5 / 32.0, 0.0).rg;
+}
+void ggxLobeEnergyFrom(vec2 EB, vec3 F0, out vec3 msComp, out vec3 specAlbedo) {
     msComp = vec3(1.0) + F0 * (1.0 / max(EB.x, 0.1) - 1.0);
     float f90 = clamp(dot(F0, vec3(50.0 * 0.33)), 0.0, 1.0);   // as fresnelSchlick
     specAlbedo = (F0 * (EB.x - EB.y) + f90 * EB.y) * msComp;
+}
+void ggxLobeEnergy(vec3 F0, float NdotV, float roughness, out vec3 msComp, out vec3 specAlbedo) {
+    ggxLobeEnergyFrom(ggxAlbedoAt(NdotV, roughness), F0, msComp, specAlbedo);
 }
 `;
 

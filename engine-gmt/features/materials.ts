@@ -9,6 +9,12 @@ export interface MaterialState {
     reflection: number;
     specular: number;
     roughness: number;
+    /** The Coat: a clear layer over the surface (lacquer, car paint), 0 none. Its own Roughness,
+     *  IOR and Color (the tint of the light that passes through it to the base). */
+    coat: number;
+    coatRoughness: number;
+    coatIor: number;
+    coatColor: THREE.Color;
     rim: number;
     rimExponent: number;
     rimColor: THREE.Color;
@@ -138,6 +144,62 @@ export const MaterialFeature: FeatureDefinition = {
             group: 'surface',
             description: 'Spreads highlights wider as roughness increases.',
             helpId: 'mat.roughness',
+        },
+
+        // --- COAT ---
+        // A clear dielectric layer over the whole surface, as OpenPBR's and Redshift's coat: it
+        // reflects its share of the light (Fresnel from its IOR, GGX at its own roughness) and the
+        // surface under it gets the rest, tinted by its Color (pathtracer.ts and pbr.ts, grep coatPass).
+        // At 0 the shading is the same as before it existed, so old scenes need no migration.
+        // @see docs/adr/0150-the-coat-a-clear-layer-over-the-material.md
+        coat: {
+            type: 'float',
+            default: 0.0,
+            label: 'Coat',
+            shortId: 'ct',
+            uniform: 'uCoat',
+            min: 0.0, max: 1.0, step: 0.01,
+            group: 'surface',
+            description: 'A clear layer over the surface, like lacquer or car paint. 0 is none.',
+            helpId: 'mat.coat',
+        },
+        coatRoughness: {
+            type: 'float',
+            default: 0.0,
+            label: 'Roughness',
+            shortId: 'ctr',
+            uniform: 'uCoatRoughness',
+            min: 0.0, max: 1.0, step: 0.001,
+            group: 'surface',
+            parentId: 'coat',
+            condition: { gt: 0.0 },
+            description: 'How blurred the coat\'s reflection is. 0 is glossy.',
+            helpId: 'mat.coat',
+        },
+        coatIor: {
+            type: 'float',
+            default: 1.5,
+            label: 'IOR',
+            shortId: 'cti',
+            uniform: 'uCoatIor',
+            min: 1.0, max: 3.0, step: 0.01,
+            group: 'surface',
+            parentId: 'coat',
+            condition: { gt: 0.0 },
+            description: 'How strongly the coat reflects. 1.5 is lacquer or glass.',
+            helpId: 'mat.coat',
+        },
+        coatColor: {
+            type: 'color',
+            default: new THREE.Color(1, 1, 1),
+            label: 'Color',
+            shortId: 'ctc',
+            uniform: 'uCoatColor',
+            group: 'surface',
+            parentId: 'coat',
+            condition: { gt: 0.0 },
+            description: 'Tints the surface seen through the coat. White is clear.',
+            helpId: 'mat.coat',
         },
 
         // --- RIM ---

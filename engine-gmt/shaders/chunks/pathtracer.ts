@@ -158,10 +158,7 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochast
                 float shadow = 1.0;
                 if (lightShadowed) shadow = mix(1.0, lightVisible ? 1.0 : 0.0, uShadowIntensity);
                 if (shadow > 0.01) {
-                    vec3 h = normalize(lDir + viewDir);
                     float ndotl = max(0.0, dot(n, lDir));
-                    float hdotv = max(0.0, dot(h, viewDir));
-                    float ndoth = max(0.0, dot(n, h));
 
                     // Branchless attenuation (see pbr.ts LOOP_OPEN). A sphere falls
                     // off from its CENTRE, as it does in Direct mode, not from
@@ -176,17 +173,10 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochast
                         att = 1.0 / (1.0 + uLightFalloff[lightIdx] * d2_att + uLightFalloffType[lightIdx] * attDist);
                     }
 
-                    vec3 F_nee = fresnelSchlick(hdotv, F0);
-
-                    // GGX Cook-Torrance specular (Schlick-GGX geometry, matches pbr.ts)
+                    // The glossy lobes, the base's and the Coat's (layeredSpec), and the matte base;
+                    // msComp and diffuseLayer already carry what the coat passes.
                     float ndotl_s = max(0.001, ndotl);
-                    float a2_nee = a_ggx * a_ggx;
-                    float denom_nee = ndoth * ndoth * (a2_nee - 1.0) + 1.0;
-                    float D_nee = a2_nee / (PI * denom_nee * denom_nee + GGX_EPSILON);
-                    float G1V_nee = sampleGGXVNDFG1(NdotV, a_ggx);
-                    float G1L_nee = sampleGGXVNDFG1(ndotl_s, a_ggx);
-                    float G_nee = G1V_nee * G1L_nee;
-                    vec3 spec = (D_nee * F_nee * G_nee) / max(0.001, 4.0 * NdotV * ndotl_s) * msComp;
+                    vec3 spec = layeredSpec(n, viewDir, lDir, NdotV, ndotl_s, a_ggx, F0, msComp, a_coat, coatF0, coatLobe);
 
                     vec3 kD_nee = diffuseLayer;
 
@@ -211,13 +201,79 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, stochast
                     float w_nee = 1.0;
                     #ifdef PT_AREA_LIGHTS
                     if (isSphere) {
-                        float pdf_bsdf_nee = pdfBSDF(n, viewDir, lDir, roughness, probSpec);
+                        float pdf_bsdf_nee = pdfBSDF(n, viewDir, lDir, roughness, probSpec, coatRough, coatShare);
                         w_nee = misPower2(pdfSphereDir, pdf_bsdf_nee);
                     }
                     #endif
 
                     radiance += clampByLuminance(w_nee * directContrib * throughput);
                 }`;
+
+
+    // THE SURFACE'S BSDF STATE for NEE and the bounce: F0, the lobes' energies (the base's reflection
+    // and the Coat's), their weights and the lobe probabilities. Set AFTER NEE's visibility march
+    // (the NEE block, grep neeVisibility), not before it, so none of it is carried across the march:
+    // with the Coat's state added before the march, a path-traced frame ran 35-60% slower with the
+    // Coat at 0, on bonetower or metallonian depending on how the coat's pass was folded in (the
+    // march's live set crossing a register limit; GPU timer, RTX 5070 Ti, 2026-12-21). Set after it,
+    // both were level with the program before the Coat. Under PT_NEE_ALL_LIGHTS each light is marched
+    // in the loop that uses this, so there it is set before NEE. Text emitted at one place per build.
+    // @see docs/adr/0150-the-coat-a-clear-layer-over-the-material.md
+    const bsdfState = `
+            F0 = mix(vec3(0.04) * uSpecular, albedo, uReflection);  // 0.04 = standard dielectric F0 (4% reflectance at normal incidence)
+
+            // GGX alpha. The BRDF's masking is exact Smith G2 = G1(V)·G1(L)
+            // (sampleGGXVNDFG1): the same BRDF the bounce sampler's weight assumes.
+            a_ggx = roughness * roughness;
+
+            // THE COAT (materials.coat): a clear layer over all of the base. It reflects coatAlb
+            // of the light (a white GGX lobe, Fresnel from its IOR, its own roughness, regularised
+            // per bounce as the base's is); the surface under it gets the rest, tinted by its Color
+            // (coatPass), which scales the base's two lobes wherever they are weighted: light
+            // sampling, env NEE, the bounce. Coat 0: coatPass 1, no coat lobe, the BSDF as before.
+            coatRough = max(max(uCoatRoughness, 0.04), 0.1 * float(bounce));
+            a_coat = coatRough * coatRough;
+            coatF0 = (uCoatIor - 1.0) / (uCoatIor + 1.0);
+            coatF0 *= coatF0;
+
+            // The two lobes' energies (shared.ts ggxLobeEnergy), the base's reflection's and the
+            // Coat's, through ONE read of the albedo table in a loop fxc cannot unroll: as a second
+            // read, the coat's made a path-traced frame 68% slower with the Coat at 0 (boot scene,
+            // RTX 5070 Ti, GPU timer, 2026-12-21). @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
+            vec2 ebBase = vec2(1.0, 0.0), ebCoat = vec2(1.0, 0.0);
+            for (int k = 0; k < 2 + uOpaqueZero; k++) {
+                vec2 eb = ggxAlbedoAt(NdotV, k == 0 ? roughness : coatRough);
+                if (k == 0) ebBase = eb; else ebCoat = eb;
+            }
+            vec3 specAlbedo, coatMs, coatAlbV;
+            ggxLobeEnergyFrom(ebBase, F0, msComp, specAlbedo);
+            ggxLobeEnergyFrom(ebCoat, vec3(coatF0), coatMs, coatAlbV);
+            diffuseLayer = (vec3(1.0) - specAlbedo) * (1.0 - uReflection);   // what the base's reflection leaves the matte base
+
+            float coatAlb = uCoat * coatAlbV.x;    // the share of the light the coat reflects
+            coatLobe = uCoat * coatMs.x;     // its GGX lobe's scale
+            vec3 coatPass = (1.0 - coatAlb) * mix(vec3(1.0), uCoatColor, uCoat);
+            // Folded into the base's two lobe weights here, once: msComp and diffuseLayer carry
+            // what the coat passes from now on (see bsdfState's note on where this runs).
+            vec3 specAlbedoPass = specAlbedo * coatPass;
+            msComp *= coatPass;
+            diffuseLayer *= coatPass;
+
+            // probSpec: MIS reads the same mixture density that the bounce-direction
+            // sampler uses below: the lobes' albedos (the base's
+            // reflection, specAlbedo, the matte base's share of what it leaves, and the
+            // coat's). probSpec is the glossy picks, coat and base reflection together;
+            // coatShare is the coat's part of them.
+            vec3 weightSpec = specAlbedoPass;
+            weightDiff = diffuseLayer * albedo * uDiffuse;
+            float lumSpec = luminance(weightSpec);
+            float lumDiff = luminance(weightDiff);
+            probSpec = (lumSpec + coatAlb) / max(0.0001, lumSpec + lumDiff + coatAlb);
+            float smoothness = 1.0 - (coatAlb > 0.0 ? min(roughness, coatRough) : roughness);
+            probSpec = mix(probSpec, 1.0, smoothness * 0.4);
+            probSpec = clamp(probSpec, 0.05, 0.95);
+            coatShare = coatAlb / max(0.0001, coatAlb + lumSpec);
+`;
 
     return `
 // ------------------------------------------------------------------
@@ -655,11 +711,35 @@ float pdfVNDF(vec3 nrm, vec3 v, vec3 l, float roughness) {
 // MUST match the bounce-direction sampler's mixture (search "BOUNCE DIRECTION
 // SELECTION" below). If probSpec calculation changes there, update here in
 // lockstep or MIS goes biased on rough surfaces.
-float pdfBSDF(vec3 nrm, vec3 v, vec3 l, float roughness, float probSpec) {
+// With a Coat, the glossy picks (probSpec) split between the base's lobe and the coat's
+// (coatShare of them, at coatRough). Written out, not looped: for a body this small the opaque
+// loop of ADR-0149 cost more cold compile than the second inline (paired bench, 2026-12-21).
+float pdfBSDF(vec3 nrm, vec3 v, vec3 l, float roughness, float probSpec, float coatRough, float coatShare) {
     float NdotL = max(0.0, dot(nrm, l));
     float pSpec = pdfVNDF(nrm, v, l, roughness);
+    if (coatShare > 0.0) pSpec = mix(pSpec, pdfVNDF(nrm, v, l, coatRough), coatShare);
     float pDiff = NdotL / PI;
     return probSpec * pSpec + (1.0 - probSpec) * pDiff;
+}
+
+// The layered BSDF's glossy part at l: the base's GGX lobe (F0, alpha a_base, weighted baseW: its
+// multiple-scattering compensation under what the coat passes) and the Coat's (white, Fresnel from
+// coatF0, alpha a_coat, weighted coatLobe), written out as pdfBSDF's are. Light sampling and env NEE
+// both call it. Masking is exact Smith, G1(V)·G1(L).
+float ggxDG(float ndoth, float NdotV, float ndotl, float a) {
+    float a2 = a * a;
+    float den = ndoth * ndoth * (a2 - 1.0) + 1.0;
+    float D = a2 / (PI * den * den + GGX_EPSILON);
+    return D * sampleGGXVNDFG1(NdotV, a) * sampleGGXVNDFG1(ndotl, a) / max(0.001, 4.0 * NdotV * ndotl);
+}
+vec3 layeredSpec(vec3 n, vec3 v, vec3 l, float NdotV, float ndotl, float a_base, vec3 F0, vec3 baseW,
+                 float a_coat, float coatF0, float coatLobe) {
+    vec3 h = normalize(l + v);
+    float ndoth = max(0.0, dot(n, h));
+    float hdotv = max(0.0, dot(h, v));
+    vec3 spec = ggxDG(ndoth, NdotV, ndotl, a_base) * fresnelSchlick(hdotv, F0) * baseW;
+    if (coatLobe > 0.0) spec += ggxDG(ndoth, NdotV, ndotl, a_coat) * fresnelSchlick(hdotv, vec3(coatF0)).x * coatLobe;
+    return spec;
 }
 
 // Bounce-ray trace that also tests sphere area lights. Reuses traceSceneLean
@@ -739,6 +819,8 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
     vec3  viewDir_prev = vec3(0.0, 0.0, 1.0);
     float roughness_prev = 1.0;
     float probSpec_prev = 0.0;
+    float coatRough_prev = 1.0;
+    float coatShare_prev = 0.0;
 
     // How many lights the path tracer samples (loop-invariant, uniforms only); the
     // next-iter !hit branch's MIS reuses it. Every light, up to MAX_LIGHTS, as Direct
@@ -829,7 +911,7 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
                 }
                 vec3 emission = uLightColor[lightHit] * uLightIntensity[lightHit] * (attHit / solidAngle);
                 float pdf_bsdf  = pdfBSDF(n_prev, viewDir_prev, currentRd,
-                                          roughness_prev, probSpec_prev);
+                                          roughness_prev, probSpec_prev, coatRough_prev, coatShare_prev);
                 float w_bsdf = misPower2(pdf_bsdf, pdf_light);
                 radiance += clampByLuminance(w_bsdf * emission * throughput);
                 break;
@@ -880,26 +962,13 @@ vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, 
             // --- Shared state for NEE and bounce selection ---
             vec3 viewDir = -currentRd;
             float NdotV = max(0.001, dot(n, viewDir));
-            vec3 F0 = mix(vec3(0.04) * uSpecular, albedo, uReflection);  // 0.04 = standard dielectric F0 (4% reflectance at normal incidence)
-            vec3 msComp, specAlbedo;
-            ggxLobeEnergy(F0, NdotV, roughness, msComp, specAlbedo);
-            vec3 diffuseLayer = (vec3(1.0) - specAlbedo) * (1.0 - uReflection);   // what the coat leaves the base
-
-            // GGX alpha. The BRDF's masking is exact Smith G2 = G1(V)·G1(L)
-            // (sampleGGXVNDFG1): the same BRDF the bounce sampler's weight assumes.
-            float a_ggx = roughness * roughness;
-
-            // probSpec hoisted above NEE so MIS reads the same mixture density that
-            // the bounce-direction sampler uses below: the two lobes' albedos (the
-            // coat's specAlbedo, and the base's share of what it leaves).
-            vec3 weightSpec = specAlbedo;
-            vec3 weightDiff = diffuseLayer * albedo * uDiffuse;
-            float lumSpec = luminance(weightSpec);
-            float lumDiff = luminance(weightDiff);
-            float probSpec = lumSpec / max(0.0001, lumSpec + lumDiff);
-            float smoothness = 1.0 - roughness;
-            probSpec = mix(probSpec, 1.0, smoothness * 0.4);
-            probSpec = clamp(probSpec, 0.05, 0.95);
+            // The surface's BSDF state (bsdfState, above): declared here, set where NEE's march
+            // has run, or here when every light is marched in a loop.
+            vec3 F0; float a_ggx; float coatRough; float a_coat; float coatF0; vec3 msComp;
+            vec3 diffuseLayer; float coatLobe; vec3 weightDiff; float probSpec; float coatShare;
+            #ifdef PT_NEE_ALL_LIGHTS
+${bsdfState}
+            #endif
 
             // --- NEXT EVENT ESTIMATION ---
             // activeCount + activeIndices hoisted to function scope (above this
@@ -998,6 +1067,7 @@ ${neeLightSetup}
                 }
                 bool lightVisible;
                 neeVisibility(lightRay, envRay, biasEps, lightVisible, envVisible);
+${bsdfState}
                 if (activeCount > 0) {
 ${neeLightContrib}
                 }
@@ -1019,24 +1089,14 @@ ${neeLightContrib}
                 if (!envBlocked) {
                     // Full BSDF eval at envDir (matches the bounce-direction
                     // sampler's mixture: VNDF specular + Lambert diffuse).
-                    vec3 hEnv = normalize(envDir + viewDir);
-                    float ndoth_e = max(0.0, dot(n, hEnv));
-                    float hdotv_e = max(0.0, dot(hEnv, viewDir));
-                    vec3  F_env = fresnelSchlick(hdotv_e, F0);
-
-                    float a2_e = a_ggx * a_ggx;
-                    float denom_e = ndoth_e * ndoth_e * (a2_e - 1.0) + 1.0;
-                    float D_env = a2_e / (PI * denom_e * denom_e + GGX_EPSILON);
-                    float G1V_e = sampleGGXVNDFG1(NdotV, a_ggx);
-                    float G1L_e = sampleGGXVNDFG1(envNdotL, a_ggx);
-                    vec3  spec_env = (D_env * F_env * G1V_e * G1L_e) / max(0.001, 4.0 * NdotV * envNdotL) * msComp;
+                    vec3 spec_env = layeredSpec(n, viewDir, envDir, NdotV, envNdotL, a_ggx, F0, msComp, a_coat, coatF0, coatLobe);
 
                     vec3 kD_env = diffuseLayer;
 
                     vec3 brdf_eval = kD_env * albedo * uDiffuse / PI + spec_env;
 
                     // MIS power-heuristic: pdf_env vs pdf_bsdf at envDir.
-                    float pdf_bsdf_nee = pdfBSDF(n, viewDir, envDir, roughness, probSpec);
+                    float pdf_bsdf_nee = pdfBSDF(n, viewDir, envDir, roughness, probSpec, coatRough, coatShare);
                     float w_nee = misPower2(pdf_env_nee, pdf_bsdf_nee);
 
                     // The light: the same sharp sky the BSDF-side !hit branch reads, as
@@ -1069,16 +1129,22 @@ ${neeLightContrib}
                 vec2 dirSeed = dirSample;
 
                 if (randType < probSpec) {
+                    // Which glossy lobe: the Coat's for coatShare of the glossy picks (randType
+                    // is uniform in [0, probSpec) here), else the base's reflection.
+                    bool coatPick = randType < probSpec * coatShare;
+                    float rPick = coatPick ? coatRough : roughness;
                     // Bounded VNDF sampling (chunks/vndf.ts). The sample's weight f·cosθl/pdf,
                     // Fresnel aside, is sampleGGXVNDFWeight: F·G1(L) is the UNBOUNDED cap's
                     // weight and overstated rough specular by up to ~90% (until 2026-12-17).
-                    vec3 H = sampleGGXVNDF(n, viewDir, roughness, dirSeed);
+                    vec3 H = sampleGGXVNDF(n, viewDir, rPick, dirSeed);
                     vec3 newDir = reflect(currentRd, H);
                     currentRd = newDir;
                     // Fresnel at the SAMPLED half-vector, as light sampling and the lobe's albedo
-                    // (specAlbedo) take it: then coat + base return exactly what arrives.
-                    throughput *= fresnelSchlick(max(0.0, dot(viewDir, H)), F0) * msComp
-                                * sampleGGXVNDFWeight(n, viewDir, newDir, roughness) / probSpec;
+                    // (specAlbedo) take it: then the layers return exactly what arrives.
+                    float vdh = max(0.0, dot(viewDir, H));
+                    vec3 lobeW = coatPick ? fresnelSchlick(vdh, vec3(coatF0)) * (coatLobe / coatShare)
+                                          : fresnelSchlick(vdh, F0) * msComp / (1.0 - coatShare);
+                    throughput *= lobeW * sampleGGXVNDFWeight(n, viewDir, newDir, rPick) / probSpec;
                     // Below-horizon fallback: rare, but VNDF can still produce L below
                     // the surface for very rough surfaces + grazing views.
                     if (dot(currentRd, n) < 0.0) currentRd = cosineSampleHemisphere(n, dirSeed);
@@ -1096,6 +1162,8 @@ ${neeLightContrib}
                 viewDir_prev = viewDir;
                 roughness_prev = roughness;
                 probSpec_prev = probSpec;
+                coatRough_prev = coatRough;
+                coatShare_prev = coatShare;
             }
         }
 
@@ -1126,7 +1194,7 @@ ${neeLightContrib}
                 radiance += env * throughput;
             } else {
                 #ifdef PT_ENV_MIS
-                    float pdf_bsdf = pdfBSDF(n_prev, viewDir_prev, currentRd, roughness_prev, probSpec_prev);
+                    float pdf_bsdf = pdfBSDF(n_prev, viewDir_prev, currentRd, roughness_prev, probSpec_prev, coatRough_prev, coatShare_prev);
                     float pdf_env  = pdfEnvSample(currentRd);
                     float w_bsdf   = misPower2(pdf_bsdf, pdf_env);
                     radiance += clampByLuminance(w_bsdf * env * throughput);

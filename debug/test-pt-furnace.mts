@@ -19,8 +19,10 @@
  *               (ggxLobeEnergy, ggxAlbedoTable.ts) return all the light. Before 2026-12-17
  *               they read 0.970 / 0.829 / 0.506.
  *   dielectric — white plastic (Specular 1). MUST read 1.000: the matte base gets exactly what
- *               the glossy coat leaves (ggxLobeEnergy's specAlbedo). Before 2026-12-17 it
+ *               the glossy reflection leaves (ggxLobeEnergy's specAlbedo). Before 2026-12-17 it
  *               read 1.038 at roughness 0.2 and 0.986 at 0.6.
+ *   coat      — the Coat (materials.coat) over a white base, at several weights, roughnesses and
+ *               IORs. MUST read 1.000: the surface under it gets exactly what the coat leaves.
  *
  * Seen red 2026-12-17: the sampler before the QMC rewrite read 0.986 on lambert (its
  * lobe choice and Russian roulette drew non-uniform numbers); the QMC sampler reads 0.999.
@@ -43,6 +45,12 @@ const CASES: Array<{ name: string; mat: Record<string, number>; gate?: boolean }
     { name: 'metal rough 0.2',       mat: { specular: 1, reflection: 1, roughness: 0.2 }, gate: true },
     { name: 'metal rough 0.6',       mat: { specular: 1, reflection: 1, roughness: 0.6 }, gate: true },
     { name: 'metal rough 1.0',       mat: { specular: 1, reflection: 1, roughness: 1.0 }, gate: true },
+    // The Coat over each base (materials.coat): the coat reflects its albedo and passes the rest.
+    // Last, so the cases above run with Coat 0.
+    { name: 'coat 1 r0 / lambert',   mat: { specular: 0, reflection: 0, roughness: 0.5, coat: 1, coatRoughness: 0, coatIor: 1.5 }, gate: true },
+    { name: 'coat .5 r.1 / lambert', mat: { specular: 0, reflection: 0, roughness: 0.5, coat: 0.5, coatRoughness: 0.1, coatIor: 1.5 }, gate: true },
+    { name: 'coat 1 r.3 ior2 / plas', mat: { specular: 1, reflection: 0, roughness: 0.2, coat: 1, coatRoughness: 0.3, coatIor: 2.0 }, gate: true },
+    { name: 'coat 1 r.5 / metal .6', mat: { specular: 1, reflection: 1, roughness: 0.6, coat: 1, coatRoughness: 0.5, coatIor: 1.5 }, gate: true },
 ];
 
 const browser = await chromium.launch({
