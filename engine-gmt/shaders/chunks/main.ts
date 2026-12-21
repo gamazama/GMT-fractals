@@ -1,8 +1,10 @@
 
 
 /** pathMedium: the path tracer carries the fog's medium (ShaderBuilder.enablePathMedium, ADR-0151).
- *  A camera ray that misses still crosses the fog, so then the path tracer takes misses too, with
- *  the backdrop (col) to return where the ray gets through. Off, the text is as before it existed. */
+ *  A camera ray that misses still crosses the fog: main() draws a miss's first free flight
+ *  (cameraFlight, pathtracer.ts) and hands the path tracer every ray, with whether it scatters and the
+ *  backdrop (col), which it returns before its bounce loop for a miss that gets through. One call
+ *  site, as before. Off, the text is as before it existed. */
 export const getFragmentMainGLSL = (enablePathTracing: boolean, maxLights: number, compositeCode: string = '', pathMedium: boolean = false) => {
 
     const shadingCall = enablePathTracing
@@ -10,9 +12,10 @@ export const getFragmentMainGLSL = (enablePathTracing: boolean, maxLights: numbe
         : 'col = calculateShading(ro, rd, d, result, stochasticSeed);';
 
     const integrator = pathMedium ? `
-        // The path tracer's medium: misses go through it too (ADR-0151).
+        // The path tracer's medium (ADR-0151): a miss that scatters in the fog is path traced too.
         if (!hit && d < 0.001) d = MISS_DIST;
-        col = calculatePathTracedColor(ro, rd, d, result, stochasticSeed, hit, col);
+        float camFlight = hit ? -1.0 : cameraFlight(ro, rd, 1.0e30);   // a hit's is drawn in the path tracer
+        col = calculatePathTracedColor(ro, rd, camFlight >= 0.0 ? camFlight : d, result, stochasticSeed, camFlight >= 0.0, hit, col);
 
         // --- FEATURE INJECTION: POST-INTEGRATOR COMPOSITING ---
         ${compositeCode}

@@ -240,7 +240,7 @@ const REFINE_MARKERS = ['uRefineSteps', 'dPrev', 'REFINE_HARD_CAP', 'damped-bise
 // adjacent source it sits between; ON emits the pieces.
 {
   const MEDIUM_MARKERS = ['mediumFlight', 'mediumTransmittance', 'mediumSpan', 'hgPhase', 'sampleHG', 'inMedium',
-    'flightSample', 'hitInit', 'missCol', 'uVolReach', 'uVolScatterTint', 'uVolAnisotropy'];
+    'flightSample', 'camScatters', 'cameraFlight', 'uVolReach', 'uVolScatterTint', 'uVolAnisotropy'];
   const off = getPathTracerGLSL(false, 8, true, false);
   const on = getPathTracerGLSL(false, 8, true, true);
   ck('medium: off === default-arg off', off === getPathTracerGLSL(false, 8, true));
@@ -263,13 +263,13 @@ const REFINE_MARKERS = ['uRefineSteps', 'dPrev', 'REFINE_HARD_CAP', 'damped-bise
     off.includes('* ndotl * shadow * att * ao * pdf;\n\n                    // For delta lights'));
   ck('medium off: snapshot collapsed', off.includes('                coatShare_prev = coatShare;\n            }\n'));
   ck('medium on: QMC dims 7', on.includes('const int QMC_PT_PER_BOUNCE = 7;'));
-  ck('medium on: camera misses come in', on.includes('float seed, bool hitInit, vec3 missCol) {') && on.includes('bool hit = hitInit;'));
+  ck('medium on: the camera ray\'s flight comes in, hit still starts true', on.includes('float seed, bool camScatters, bool hitInit, vec3 missCol) {') && on.includes('    bool hit = true;\n'));
 
   const mainOff = getFragmentMainGLSL(true, 8, '/*composite*/');
   ck('main: medium off === default-arg', mainOff === getFragmentMainGLSL(true, 8, '/*composite*/', false));
-  ck('main: medium off keeps the hit-only call', mainOff.includes('calculatePathTracedColor(ro, rd, d, result, stochasticSeed);') && !mainOff.includes('hitInit'));
+  ck('main: medium off keeps the hit-only call', mainOff.includes('calculatePathTracedColor(ro, rd, d, result, stochasticSeed);') && !mainOff.includes('camFlight'));
   ck('main: medium on hands misses to the path tracer',
-    getFragmentMainGLSL(true, 8, '/*composite*/', true).includes('col = calculatePathTracedColor(ro, rd, d, result, stochasticSeed, hit, col);'));
+    getFragmentMainGLSL(true, 8, '/*composite*/', true).includes('col = calculatePathTracedColor(ro, rd, camFlight >= 0.0 ? camFlight : d, result, stochasticSeed, camFlight >= 0.0, hit, col);'));
 }
 
 // ── Report ───────────────────────────────────────────────────────────────────

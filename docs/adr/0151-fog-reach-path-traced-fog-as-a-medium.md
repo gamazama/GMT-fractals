@@ -104,3 +104,26 @@ Tried and rejected:
   profile integrates in closed form: exact, one number, no loop. For uniform fog the two are the same.
 - **Keeping the god rays on the camera ray in path tracing** beside the medium: double counts.
 - **A fog sphere around the fractal** (the owner's rejection, above).
+
+## Update 2026-12-21 (same day): camera misses and the preview
+
+**Camera misses.** The first form handed every camera miss to the path tracer, which started its
+bounce loop with `hit` false for them and returned the backdrop from inside the loop when the ray got
+through. With Volume Scatter compiled and switched off, that made a path-traced frame of the gallery's
+kleinsideoutside 83 → 110 ms (+32%, GPU timer; the boot scene, by chance, ran 9% faster). Not the
+return in the loop (without it: 111 ms) but `hit` starting unknown: starting true, with misses
+returned before the loop, read 83 ms. Now main() draws a missing camera ray's free flight
+(`cameraFlight`, with bounce 0's QMC number) and hands in whether it scatters; the path tracer, `hit`
+starting true as before, returns the backdrop before its loop for a miss that gets through, and takes a
+scattering miss's collision through `lightHit` (-2), spent before the loop. A hit's first flight is
+drawn in the loop, as every segment's: drawing it in main() as well cost the fog-on frame 10.6 → 12.0
+ms (boot scene).
+
+Now: kleinsideoutside 34.2 and 34.5 ms/spp against 33.9 and 35.0 before the medium (PT Lab, wall
+clock, two runs each); the boot scene with Volume Scatter compiled, fog on 9.22 → 10.85 ms per frame
+(+18%), fog off 7.27 → 6.62 ms (GPU timer). The fog scenes against Mitsuba: ball +0.08 to +0.10%, sky
+-0.10 to +0.38%; the furnace's fog rows as above.
+
+**The preview.** The two-stage compile's lighting-off preview stubs the path tracer with its old
+signature; main()'s medium form did not link against it. The path tracer's generator now claims the
+medium (`ShaderBuilder.claimPathMedium`) and main() takes the medium form only then.

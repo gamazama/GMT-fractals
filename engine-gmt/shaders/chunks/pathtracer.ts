@@ -914,22 +914,32 @@ int ptActiveLight(int n) {
 
 // @invariant a white non-absorbing diffuse surface in a uniform sky renders exactly as
 //   bright as the sky (no bias in lobe choice, roulette or env MIS) — proven by: npm run test:pt-furnace
-${M(`// With the fog's medium a camera ray that missed comes here too (hitInit false): missCol is the
-// backdrop it shows where it gets through the fog (main.ts).
-`)}vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, float seed${M(', bool hitInit, vec3 missCol')}) {
+${M(`// A camera ray that misses still crosses the fog: main() draws its free flight (cameraFlight, bounce
+// 0's number) and hands in whether it scatters (camScatters, d_init then the collision); one that gets
+// through returns its backdrop (missCol) before the bounce loop. A hit's flight is drawn in the loop as
+// every segment's. hit starts true as without the fog, and camScatters is spent before the loop
+// (lightHit -2): misses entering the loop with hit false made a path-traced frame 32% slower with the
+// fog compiled in and off (kleinsideoutside, GPU timer, 2026-12-21).
+float cameraFlight(vec3 ro, vec3 rd, float tEnd) {
+    if (uVolEnabled < 0.5 || uVolDensity <= 0.001) return -1.0;
+    return mediumFlight(ro, rd, tEnd, qmc2(QMC_PT_FIRST + QMC_PT_PER_BOUNCE - 1).x);   // bounce 0's flight dimension
+}
+
+`)}vec3 calculatePathTracedColor(vec3 ro, vec3 rd, float d_init, vec4 result_init, float seed${M(', bool camScatters, bool hitInit, vec3 missCol')}) {
     vec3 radiance = vec3(0.0);
     vec3 throughput = vec3(1.0);
     vec3 currentRo = ro;
     vec3 currentRd = rd;
     float d = d_init;
     vec4 result = result_init;
-    bool hit = ${medium ? 'hitInit' : 'true'};
+    bool hit = true;${M(`
+    if (!hitInit && !camScatters) return missCol;   // through the fog: the backdrop`)}
     int maxBounces = uPTBounces;
 
     // Carried across bounce iterations so the next iter's !hit branch can
     // inspect what the previous iter's trace saw. Unconditional declaration
     // keeps the loop shape stable; compiler DCEs writes when the gate is off.
-    int   lightHit = -1;
+    int   lightHit = ${medium ? 'camScatters ? -2 : -1;   // -2: the camera ray scatters in the fog at d_init' : '-1;'}
     // Surface state from the bounce that EMITTED the ray now potentially hitting
     // a light — needed by BSDF-side MIS, which weights against the BSDF PDF
     // evaluated at the previous bounce's surface, not the light's surface.
@@ -986,22 +996,23 @@ ${M(`// With the fog's medium a camera ray that missed comes here too (hitInit f
         }
 ${M(`
         // THE FOG (ADR-0151): the segment arriving here, from currentRo along currentRd to its surface
-        // or sphere light at d (or out of the scene), may scatter in the fog first (mediumFlight).
-        // Then this vertex is in the fog: the albedo weights the path, and the code below runs it as
-        // a hit with no surface (inMedium), its NEE and next direction by the phase function.
-        bool inMedium = false;
-        if (uVolEnabled > 0.5 && uVolDensity > 0.001) {
+        // or sphere light at d (or out of the scene), may scatter in the fog first (mediumFlight; a
+        // missing camera ray's was drawn by main(), which marks a scatter with lightHit -2 at d). Then this
+        // vertex is in the fog: the albedo weights the path, and the code below runs it as a hit with
+        // no surface (inMedium), its NEE and next direction by the phase function.
+        bool inMedium = lightHit == -2;
+        if (!inMedium && uVolEnabled > 0.5 && uVolDensity > 0.001) {
             float tc = mediumFlight(currentRo, currentRd, (hit || lightHit >= 0) ? d : 1.0e30, flightSample.x);
             if (tc >= 0.0) {
                 inMedium = true;
                 d = tc;
-                hit = true;
-                lightHit = -1;
-                throughput *= clamp(uVolScatterTint, 0.0, 1.0);
             }
         }
-        // A camera ray that leaves the scene through the fog shows the backdrop, as without it.
-        if (bounce == 0 && !hit) return missCol;
+        if (inMedium) {
+            hit = true;
+            lightHit = -1;
+            throughput *= clamp(uVolScatterTint, 0.0, 1.0);
+        }
 `)}
         // ONE environment-light read per bounce: envLight inlines the sky image's bicubic and
         // the Sky and Sun overlays, and the miss ray and the env-NEE sample both read it. They
