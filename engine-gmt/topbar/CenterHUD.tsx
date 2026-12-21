@@ -38,7 +38,6 @@
  */
 
 import React, { useState, useRef, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { useEngineStore } from '../../store/engineStore';
 import { LightOrb, LightSettingsPopup, LightSettingsContent, startDragPastSlop } from '../features/lighting/components/LightControls';
 import ShadowSettingsPopup from '../features/lighting/components/ShadowControls';
@@ -55,6 +54,9 @@ import { replaceWithSunAndSky } from '../features/sunsky/skyTurnOn';
 import type { LightType } from '../types';
 import { MAX_LIGHTS } from '../../data/constants';
 import { useTutorAnchor } from '../../engine/plugins/Tutorial';
+
+/** A light's menu, about: the area the popup's hover is held over once the menu has closed. */
+const MENU_BRIDGE = { w: 240, h: 480 };
 
 export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number | number[]) => void }> = ({ isMobileMode, vibrate }) => {
     const state = useEngineStore() as any;
@@ -94,8 +96,8 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
         const wasOpen = prevContextMenuOpenRef.current;
         prevContextMenuOpenRef.current = isContextMenuOpen;
         if (wasOpen && !isContextMenuOpen && hoveredLight !== null && !mouseInsideLightOrbRef.current) {
-            // Drop a transparent bridge at the menu's last screen position so the
-            // mouse is still "covered" and the popup doesn't hide immediately.
+            // Bridge the menu's last screen area, so the popup doesn't hide while the
+            // mouse is still where the menu was (the effect below).
             const { x, y } = (useEngineStore.getState() as any).contextMenu;
             setMenuBridge({ x, y });
             // Auto-expire the bridge after 700ms in case the mouse never moves
@@ -108,6 +110,31 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
             }, 700);
         }
     }, [isContextMenuOpen, hoveredLight]);
+
+    // The bridge itself: the popup stays while the mouse is over the area the menu covered. It
+    // watches the mouse and puts nothing on the page: an invisible element there took the clicks
+    // meant for whatever lay under it.
+    useEffect(() => {
+        if (!menuBridge) return;
+        const onMove = (e: MouseEvent) => {
+            const inside = e.clientX >= menuBridge.x && e.clientX < menuBridge.x + MENU_BRIDGE.w
+                && e.clientY >= menuBridge.y && e.clientY < menuBridge.y + MENU_BRIDGE.h;
+            if (inside) {
+                mouseOverMenuBridgeRef.current = true;
+                if (lightHoverTimeoutRef.current) clearTimeout(lightHoverTimeoutRef.current);
+                if (menuBridgeTimeoutRef.current) clearTimeout(menuBridgeTimeoutRef.current);
+                return;
+            }
+            mouseOverMenuBridgeRef.current = false;
+            setMenuBridge(null);
+            if (!mouseInsideLightOrbRef.current) {
+                if (lightHoverTimeoutRef.current) clearTimeout(lightHoverTimeoutRef.current);
+                lightHoverTimeoutRef.current = window.setTimeout(() => setHoveredLight(null), 200);
+            }
+        };
+        window.addEventListener('mousemove', onMove);
+        return () => window.removeEventListener('mousemove', onMove);
+    }, [menuBridge]);
 
     // Sync active light popup ref for gizmo range circle + store for tutorial trigger.
     //
@@ -454,30 +481,8 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
         }
     };
 
-    const bridgePortal = menuBridge && createPortal(
-        <div
-            className="fixed pointer-events-auto"
-            style={{ left: menuBridge.x, top: menuBridge.y, width: 240, height: 480, zIndex: 9990 }}
-            onMouseEnter={() => {
-                mouseOverMenuBridgeRef.current = true;
-                if (lightHoverTimeoutRef.current) clearTimeout(lightHoverTimeoutRef.current);
-                if (menuBridgeTimeoutRef.current) clearTimeout(menuBridgeTimeoutRef.current);
-            }}
-            onMouseLeave={() => {
-                mouseOverMenuBridgeRef.current = false;
-                setMenuBridge(null);
-                if (!mouseInsideLightOrbRef.current) {
-                    if (lightHoverTimeoutRef.current) clearTimeout(lightHoverTimeoutRef.current);
-                    lightHoverTimeoutRef.current = window.setTimeout(() => setHoveredLight(null), 200);
-                }
-            }}
-        />,
-        document.body
-    );
-
     return (
         <>
-        {bridgePortal}
         <div ref={hudRef} className="flex items-center bg-line/5 pr-2 pl-6 py-1.5 rounded-full border border-line/5 shadow-inner z-[65]">
 
             {/* Environment square: OUTSIDE the orbs container, so the expanded grid's
