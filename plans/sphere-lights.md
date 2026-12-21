@@ -1,6 +1,10 @@
 # Sphere lights always on, a Point is a Sphere of radius 0
 
-Status: decided 2026-12-21, not built. It waits for Fog Reach (the same path-tracer files).
+Status: built 2026-12-21, 9df0567a (the feature, migration v13, ADR-0153) and 925aa5b2 (the PT Lab's
+sized-light scenes). Measurements are in ADR-0153; what differs from the plan below: the hit's
+emission is worked out at the exit, after the sky read (as P7s did it, bonetower ran about 5% slower);
+bounce rays no longer see a light's ball (with two sized lights it doubled one save's brightness); the
+saved-scene counts are larger than the study's, which read no PNG (57 Points with a ball, 54 Spheres).
 
 ## The owner's calls (2026-12-21, "Yes, all four" to my recommendations)
 
