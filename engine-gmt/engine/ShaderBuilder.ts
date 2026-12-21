@@ -18,7 +18,7 @@
 // 14. Trace              — (core, with addVolumeTracing() body/finalize injected inside trace loop)
 // 15. Integrators        — addIntegrator()             [after trace, can call everything above]
 //                          + requestShading()           [deferred: generates calculateShading() with addShadingLogic() code]
-//                          + addDeferredIntegrator()    [deferred: the path tracer, which claims enablePathMedium() / addBounceGlow()]
+//                          + addDeferredIntegrator()    [deferred: the path tracer, which claims enablePathMedium()]
 // 16. Post Processing    — addPostProcessLogic()  [inside applyPostProcessing(), fully feature-injected]
 // 17. Main Fragment      — addCompositeLogic()         [inside renderPixel(), after integrator]
 //
@@ -79,8 +79,6 @@ export class ShaderBuilder {
     private needsShading: boolean = false;        // Set by requestShading(); triggers getShadingGLSL() in buildFragment()
     private pathMedium: boolean = false;          // Set by enablePathMedium(); the path tracer and main() carry the medium
     private pathMediumClaimed: boolean = false;   // The path tracer's generator emitted it (claimPathMedium)
-    private bounceGlowBody: string[] = [];        // Position 14b: inside the path tracer's bounce march (addBounceGlow)
-    private bounceGlowClaimed: boolean = false;   // The path tracer's generator adds it (claimBounceGlow)
     private perIterInject: string[] = [];      // Position 9: top of each DE iteration, before the formula (burning mix, geom-trap accum)
 
     // 3. Distance Estimator Configuration
@@ -271,7 +269,7 @@ export class ShaderBuilder {
 
     /** Position 15, generated late: `make` runs in buildFragment(), after every feature's inject(),
      *  and its text takes this call's place among the integrators. For an integrator that reads a
-     *  seam a feature registered after its own arms (the path tracer claims the medium and glow). */
+     *  seam a feature registered after its own arms (the path tracer claims the medium). */
     addDeferredIntegrator(make: () => string) {
         this.integrators.push(make);
     }
@@ -289,21 +287,6 @@ export class ShaderBuilder {
     claimPathMedium(): boolean {
         this.pathMediumClaimed = this.pathMedium;
         return this.pathMedium;
-    }
-
-    /** Position 14b: per-step code in the path tracer's bounce-ray march (traceSceneLean), summing
-     *  the glow the ray passes through as a scalar in accColor.x (variables in scope: h, accColor).
-     *  The path tracer adds it, tinted, with the path's throughput, so glow lights what it surrounds.
-     *  Called by the atmosphere feature's inject() when glow is compiled; emitted only if the path
-     *  tracer's generator claims it (`claimBounceGlow`). @see docs/adr/0151-fog-reach-path-traced-fog-as-a-medium.md */
-    addBounceGlow(marchCode: string) {
-        if (marchCode && !this.bounceGlowBody.includes(marchCode)) this.bounceGlowBody.push(marchCode);
-    }
-
-    /** For the path tracer's generator (deferred): whether the bounce march sums glow, recorded for it. */
-    claimBounceGlow(): boolean {
-        this.bounceGlowClaimed = this.bounceGlowBody.length > 0;
-        return this.bounceGlowClaimed;
     }
 
     // --- Specific Logic Slots ---
@@ -746,8 +729,7 @@ void main() {
         // The lean PT trace deliberately takes NO kernel gates (no refine). It still
         // marches with the MB3D-faithful step — that's the unconditional marcher (ADR-0092).
         const traceLeanGLSL = isPathTracing
-            ? getTraceGLSL({ isMobile: this.isLite, precisionMode: this.precisionMode, functionName: 'traceSceneLean', footprintFromCamera: true,
-                volumeBodyCode: this.bounceGlowClaimed ? this.bounceGlowBody.join('\n') : '' })
+            ? getTraceGLSL({ isMobile: this.isLite, precisionMode: this.precisionMode, functionName: 'traceSceneLean', footprintFromCamera: true })
             : "";
         const mainGLSL = getFragmentMainGLSL(isPathTracing, this.maxLights, this.compositeLogic.join('\n'), isPathTracing && this.pathMediumClaimed);
         const rayGLSL = getRayGLSL(this.renderMode);

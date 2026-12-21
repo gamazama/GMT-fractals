@@ -489,9 +489,8 @@ export const LightingFeature: FeatureDefinition = {
             builder.setRenderMode('PathTracing');
             builder.addDefine('RENDER_MODE_PATHTRACING', '1');
             builder.addUniform(OPAQUE_ZERO, 'int');   // backingOnly; path-tracing code reads it (chunks/opaque_loop.ts)
-            // Deferred: features registered after this one arm the medium (volumetric) and the
-            // bounce rays' glow (atmosphere).
-            builder.addDeferredIntegrator(() => getPathTracerGLSL(isLite, MAX_LIGHTS, stochasticShadows, builder.claimPathMedium(), builder.claimBounceGlow()));
+            // Deferred: the volumetric feature (registered after this one) arms the medium.
+            builder.addDeferredIntegrator(() => getPathTracerGLSL(isLite, MAX_LIGHTS, stochasticShadows, builder.claimPathMedium()));
         } else {
             const useCookTorrance = state?.specularModel === 1.0;
             builder.addIntegrator(useCookTorrance ? LIGHTING_SHARED : LIGHTING_SHARED_CORE);

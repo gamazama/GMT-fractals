@@ -151,3 +151,11 @@ compiled, as by default) 7.19 → 7.42 s, +0.23 s, all of it the glow sum in the
 it: level; a one-exp form of the factor: the same +0.2 s); with Volume Scatter 9.21 → 9.21 s against
 the god rays' program. This is a compile cost the owner's rule does not allow by default; it is the
 price of the 2026-12-18 call and sits in its own commit, to be judged.
+
+## Update 2026-12-21 (later the same day): glow does not light surfaces
+
+The owner's call, after trying it: glow should not change a scene's brightness. The bounce glow
+(commit 65e25e23, the section above) is reverted: the bounce march sums nothing and the path tracer
+adds nothing for glow, so glow is again only what the camera ray gathers. The +0.22-0.23 s of
+path-tracing compile it cost comes back, and kleinsideoutside reads its old brightness (mean ~0.300).
+@see docs/adr/0152-physical-fog-color-haze-and-distance-fog.md
