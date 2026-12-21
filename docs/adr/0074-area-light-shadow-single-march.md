@@ -1,5 +1,9 @@
 # ADR-0074: Area-light PT shadows fold into a single shadow march
 
+> **Update 2026-12-21 (ADR-0154; decision unchanged):** Shadow Jitter's cone is gone from the path tracer
+> (the Hardness it came from is deleted); the cone sampler carries a sized Directional light's cone of
+> directions instead. Still one march toward `sampleDir`.
+
 > **Update 2026-12-21 (ADR-0153; decision unchanged):** `ptAreaLights` and `PT_AREA_LIGHTS` are deleted:
 > every Point has a Size, and a sized light is an area light with no compile switch. Its shadow is still
 > the one march, aimed by NEE's cone sampler (`shadowLogic` marches toward `sampleDir`), which also

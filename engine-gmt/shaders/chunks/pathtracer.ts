@@ -88,7 +88,10 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, shadowsC
                 float lightRadius = (uLightType[lightIdx] > 1.5 && uLightRadius[lightIdx] >= 0.001) ? uLightRadius[lightIdx] : 0.0;
                 isSphere = lightRadius > 0.0;
                 float lr = min(lightRadius, 0.5 * sphereCenterDist);   // sphereLightApparentRadius
-                float coneExtent = 0.0;
+                // Size 0: an extent of 0 the compilers cannot see is 0 (uOpaqueZero). Written as 0.0, the
+                // same picture took 40% longer on bonetower and metallonian (GPU timer, RTX 5070 Ti,
+                // 2026-12-21; ADR-0154): rerun the PT Lab heroes after any edit here.
+                float coneExtent = float(uOpaqueZero);
                 if (isSphere) coneExtent = sphereLightConeExtent(sphereCenterDist, lr);
                 else if (isDirectional) {
                     // uLightRadius = tan of its half angle (UniformManager; 0 for Size 0): the cone

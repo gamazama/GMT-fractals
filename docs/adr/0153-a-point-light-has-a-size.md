@@ -1,5 +1,12 @@
 # ADR-0153: A Point light has a Size
 
+> **Update 2026-12-21 (ADR-0154; decision unchanged):** the global Hardness (`lighting.shadowSoftness`,
+> `uShadowSoftness`) is gone: a light's Size is its shadow's softness in both modes. Size 0 is crisp in
+> Direct (k `CRISP_SHADOW_K`, 2000) where Decision 3 says "Size 0 keeps Hardness"; Shadow Jitter's cone
+> in path tracing (Decision 2, "Shadow Jitter on a light of Size 0") is deleted, and Jitter is Direct
+> mode's only; a Directional light has a Size (an angle) and the cone sampler carries it. QMC dimension
+> +1 is a sized light's point or a sized Directional light's direction. Saves convert by migration v14.
+
 **Status:** Accepted, 2026-12-21. The owner's question: "look into sphere lights, if we can optimize
 to enable them without extra compile time, and fold the normal lights into them". His four calls on
 the study's recommendations ("Yes, all four", plans/sphere-lights.md):

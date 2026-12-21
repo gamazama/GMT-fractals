@@ -10,6 +10,7 @@ import {
     VEC4_COMPONENTS, VEC3_COMPONENTS, VEC2_COMPONENTS,
     VecControlAccumulator,
 } from '../../../utils/uniformSlots';
+import { DEFAULT_HARDNESS, directionalSizeForHardness } from '../../lighting/lightSize';
 
 // The slot vocabulary, accessor mapping, and occupancy algebra live in the shared
 // `uniformSlots` module (consumed by both the Workshop and the MB3D importer); the
@@ -183,8 +184,9 @@ export function buildFractalParams(mappings: WorkshopParam[], formulaName: strin
         // specular model is taken for a Blinn-Phong-era one and pinned to it (migration v10).
         // Intensities are the earlier 1 / 0.4 rig times 1.11, the factor that held default
         // materials at the same exposure across the model change (ADR-0139).
+        // The key light's Size is a new Directional light's, soft as it always was (ADR-0154).
         lights: [
-            { type: 'Directional', position: { x: 0.5, y: 0.8, z: 1.5 }, rotation: { x: -0.3, y: 0.2, z: 0 }, color: '#ffffff', intensity: 1.11, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true },
+            { type: 'Directional', position: { x: 0.5, y: 0.8, z: 1.5 }, rotation: { x: -0.3, y: 0.2, z: 0 }, color: '#ffffff', intensity: 1.11, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true, size: directionalSizeForHardness(DEFAULT_HARDNESS) },
             { type: 'Directional', position: { x: -0.8, y: -0.3, z: 1.0 }, rotation: { x: 0.1, y: -0.5, z: 0 }, color: '#b0c4ff', intensity: 0.44, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: false },
         ],
         features: {

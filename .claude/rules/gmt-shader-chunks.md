@@ -34,7 +34,9 @@ medium, grep `mediumFlight`: emitted only with Physical Fog compiled), ADR-0152 
 path tracing only, Direct's god rays and `volumetric_scatter.ts` gone; its transmittance dims the
 camera march's volume bodies, grep `volumeStepWeight`), ADR-0153 (a Point has a Size: one cone
 sampler for every light in NEE, one sized light tested per ray, grep `SPHERE_LIGHT_COUNT`; no area-light
-compile switch), ADR-0077 (Edge Polish and
+compile switch), ADR-0154 (a light's Size is its shadow's softness: no global Hardness, Size 0 is
+crisp in Direct, grep `CRISP_SHADOW_K` in `lighting/pbr.ts`; a Directional light's Size is a cone of
+directions in NEE, grep `tanHalf` in `pathtracer.ts`; no Shadow Jitter in path tracing), ADR-0077 (Edge Polish and
 Step Relaxation removed from the march loop), ADR-0100 (navigation renders the same
 integrand as the final image — no cheaper motion path in `ray.ts`, `trace.ts` or
 `lighting/shared.ts`).

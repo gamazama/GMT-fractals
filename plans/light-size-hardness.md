@@ -1,9 +1,8 @@
 # A light's Size is its shadow's softness: the Hardness goes (ADR-0154)
 
-Status at handover (2026-12-21, the owner restarting on a new model): **built and committed, one speed
-problem open.** 6b6cb0cb (the feature, migration v14) and df12d7bd (48 presets' Hardness written into
-their lights' Sizes), on main, not pushed. Read this file first; the builder's scripts and logs are in
-`debug/scratch/hardness/` (git-ignored).
+Status: **built, 2026-12-21, not pushed.** 6b6cb0cb (the feature, migration v14), df12d7bd (48 presets'
+Hardness written into their lights' Sizes), and the commit that adds ADR-0154 (the slowdown's fix).
+Measurements and what was tried are in ADR-0154. The help pass at the end of this file is next.
 
 ## The owner's calls ("yes with all four", 2026-12-21)
 
@@ -41,62 +40,21 @@ His saves (1166 GMT scenes): 765 Direct scenes change (1190 Points, 288 Directio
 17 path-traced Jitter-on scenes change, 166 Jitter-off and 69 shadows-off are unchanged. No save keys
 the Hardness, so the notice never fires on his saves.
 
-## OPEN: two path-tracing heroes are about 40% slower
+## The slowdown, closed
 
-| Scene | Before (ms/spp) | After (ms/spp) | Change |
-|---|---|---|---|
-| bonetower | 15.9, 16.1 | 21.8, 22.1 | about +37% |
-| metallonian | 16.3, 16.3 | 22.9, 23.5 | about +42% |
-| kleinsideoutside | about 34 | about 34 | unchanged |
-
-Brightness is unchanged in all three. The shader-bench replay reproduces it: 26.9 → 38.3 ms a draw
-(bonetower's program and uniforms are saved in `debug/scratch/hardness/build/`; `runtime.mts`, variant
-frags `bt-*.pt.frag`).
-
-**The cause is ADR-0150's register cliff.** Deleting the jitter branch (`else if (uAreaLights > 0.5)`,
-never taken in these scenes) in `neeLightSetup` lets the compiler specialise the Size-0 Point path.
-
-| Variant | What it changed | ms a draw |
-|---|---|---|
-| A, B, C, D, G | restored the old `lDir`, `distToLight` or `sampleDist` forms, or removed the Directional branch | 37.9 to 38.3 (no help) |
-| E | put the jitter branch back, with the Directional branch | 27.2 (fixed) |
-| J | put the jitter branch back, without the Directional branch | 26.9 (fixed) |
-
-**Candidate fix, K, not measured.** Change `else if (isDirectional) {` to `else {`, so a light without
-a sphere takes a cone from `uLightRadius`. `UniformManager` must then pack radius 0 for a Point of no
-Size. K's replay run hung for more than 12 minutes and was killed, so time its cold compile as well as
-its draw.
-
-**To close it:**
-1. Pick the fix from one replay A/B against 6e6964b0.
-2. Run the heroes A/B (`npx tsx debug/pt-lab/run.mts --only=...`), cold compile n=6 (PT, PT + Physical
-   Fog, Direct), `test:pt-furnace` and `test:refine`.
-3. Commit the uncommitted docs below.
-4. This is a renderer fault: after one measurement of the fix, it goes to the owner.
-
-Compile as committed, n=6 paired against 6e6964b0: PT 7.49 → 7.40 s, PT + fog 9.36 → 9.25 s, Direct
-3.06 → 3.08 s. Any fix changes the program, so compile must be measured again.
-
-## Uncommitted, waiting on the fix
-
-- `docs/adr/0154-a-lights-size-is-its-shadows-softness.md` (new), with the OPEN paragraph to rewrite.
-- Update notes atop ADR-0153 and ADR-0074.
-- `.claude/rules/gmt-shader-chunks.md` (ADR-0154 and its grep targets).
-- The What's New line in `data/help/topics/changelog.ts`. It says path tracing costs "1% more time a
-  frame", which is true of the boot scene only; fix the claim once the heroes are back.
+The first build ran bonetower and metallonian about 40% slower in path tracing. `coneExtent` in
+`neeLightSetup` now starts at `float(uOpaqueZero)` instead of `0.0`, and the old speed is back (the
+candidate this file named, a cone for every light, did not help). ADR-0154 has the table.
 
 ## Not verified
 
-- Not run: `npm run build`, `smoke:boot`, `smoke:chrome`, `test:shader`.
 - Not tried by hand: dragging a new light in, tutorial lesson 4, the Hardness notice toast.
-- MB3D and Fragmentarium imports carry no Hardness, so their lights now import crisp (they were soft
-  at 16). This was not asked for; the owner may want them given the default Size.
-- The AO "(Direct only)" label (12b79362) has not been seen on screen in path tracing; check it isn't
-  cut off.
-- Look PNGs, HEAD left and this change right: `debug/scratch/hardness/look/*-sidebyside.png`. Not yet
-  sent to the owner.
+- MB3D imports come in crisp (they were soft at 16; MB3D's own flag is "hard shadow"): the owner's call.
+- The 9 Direct saves with a Hardness below 4 come out brighter in Direct: the radius stops at half the
+  light's distance (`lowH-sidebyside.png`: +4%).
+- Look PNGs, before left and after right: `debug/scratch/hardness/look/*-sidebyside.png` (git-ignored).
 
-## Next, once this closes: help pass and tutorials 3 & 4 (the owner asked, 2026-12-21)
+## Next: help pass and tutorials 3 & 4 (the owner asked, 2026-12-21)
 
 The owner's request: "lets do a runthrough pass of the path-tracing and direct render and
 lighting/shadows help files and update it to be more clear and concise and accurate. lets also use

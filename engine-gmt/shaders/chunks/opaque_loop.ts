@@ -37,6 +37,9 @@
  * (pathtracer.ts, envLRead); a miss ray's fog radiance (pathtracer.ts, read once for
  * ShaderBuilder.buildMissHandler's sampleMissOver); NEE's visibility marches (pathtracer.ts
  * neeVisibility).
+ *
+ * One use is not a loop: the cone extent of a light of Size 0 (pathtracer.ts neeLightSetup) starts at
+ * float(uOpaqueZero), for frame time and not compile time. @see docs/adr/0154
  * @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
  */
 import type { UniformDefinition } from '../../../engine/UniformSchema';
