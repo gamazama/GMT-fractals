@@ -18,6 +18,9 @@
  *   A7  an EXPORT_ERROR that arrives while nothing is waiting (a paused
  *       render) is kept: the next frame / finish request rejects with it at
  *       once and is not posted; startExport clears it
+ *   A8  a picked file that refuses a write fails the next frame or the finish, even
+ *       when the worker reports the export complete; a finish waits for the file to
+ *       close
  *
  * Part B renders one real export frame on the live worker (`window.__gmtProxy`,
  * headless SwiftShader): PNG sequence into an OPFS directory, 64×64, 8
@@ -183,6 +186,41 @@ const A = await page.evaluate(`(async function () {
         fp2.catch(() => {});
         out.A7_afterStart = await race(fp2, 200);
     }
+    // A8 — the picked file: its refusals and its close are heard on this side
+    {
+        const start = async (file) => {
+            const p = mkProxy();
+            const sp = p.startExport({}, file);
+            const stream = p._outbox.find(m => m.msg.type === 'EXPORT_START').msg.stream;
+            p._handleWorkerMessage({ type: 'EXPORT_READY' });
+            await sp;
+            return { p, w: stream.getWriter() };   // the worker's end
+        };
+        const full = { write: () => Promise.reject(new Error('disk full')), close: async () => {}, abort: async () => {} };
+        {
+            const { p, w } = await start(full);
+            const fin = p.finishExport(); fin.catch(() => {});
+            w.closed.catch(() => {}); w.write(new Uint8Array(1)).catch(() => {});
+            p._handleWorkerMessage({ type: 'EXPORT_COMPLETE', blob: null });
+            out.A8_finish = await race(fin, 300);
+            out.A8_outbox = outboxTypes(p);
+        }
+        {
+            const { p, w } = await start(full);
+            w.closed.catch(() => {}); w.write(new Uint8Array(1)).catch(() => {});
+            await sleep(20);
+            const fp = p.renderExportFrame(0, 0, CAM, OFF, {}, {}, { stallMs: 0 }); fp.catch(() => {});
+            out.A8_frame = await race(fp, 200);
+        }
+        {
+            const { p, w } = await start({ write: async () => {}, close: () => sleep(300), abort: async () => {} });
+            const fin = p.finishExport(); fin.catch(() => {});
+            w.close().catch(() => {});
+            p._handleWorkerMessage({ type: 'EXPORT_COMPLETE', blob: null });
+            out.A8_closing = await race(fin, 100);
+            out.A8_closed = await race(fin, 1000);
+        }
+    }
     return out;
 })()`) as any;
 
@@ -222,6 +260,12 @@ if (A.fatal) {
     ok(A.A7_finish?.state === 'rejected' && A.A7_finish?.message === 'encoder died again',
         `A7 and the next finish: ${A.A7_finish?.state} "${A.A7_finish?.message ?? ''}"`);
     ok(A.A7_afterStart?.state === 'pending', `A7 startExport clears it (the frame after it: ${A.A7_afterStart?.state})`);
+
+    ok(A.A8_finish?.state === 'rejected' && /disk full/.test(A.A8_finish?.message ?? ''),
+        `A8 a file that refuses its writes fails the finish, whatever the worker says: ${A.A8_finish?.state} "${A.A8_finish?.message ?? ''}"`);
+    ok(Array.isArray(A.A8_outbox) && A.A8_outbox.includes('EXPORT_CANCEL'), `A8 and ends the worker's session (outbox: ${JSON.stringify(A.A8_outbox)})`);
+    ok(A.A8_frame?.state === 'rejected' && /disk full/.test(A.A8_frame?.message ?? ''), `A8 or the next frame: ${A.A8_frame?.state} "${A.A8_frame?.message ?? ''}"`);
+    ok(A.A8_closing?.state === 'pending' && A.A8_closed?.state === 'resolved', `A8 a finish waits for the file to close: ${A.A8_closing?.state}, then ${A.A8_closed?.state}`);
 }
 
 // ─── Part B: one real export frame on the live worker ────────────────────

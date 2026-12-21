@@ -21,6 +21,7 @@ import { injectMetadata } from '../../../utils/pngMetadata';
 import { showToast } from '../../../engine/store/toastStore';
 import { FractalEvents, FRACTAL_EVENTS } from '../FractalEvents';
 import type { AccumulationController } from '../../../engine/AccumulationController';
+import type { SaveFileStream } from '../../../engine/export/pickedFile';
 import { useCompileProgress } from '../../../store/CompileProgressStore';
 
 /** Low-latency present: create the worker's offscreen WebGL context with
@@ -54,6 +55,42 @@ const LOW_LATENCY_PRESENT: boolean = (() => {
  * `renderExportFrame(..., { stallMs })`; `0` disables the watchdog.
  */
 export const EXPORT_FRAME_STALL_MS = 60_000;
+
+/** The file a disk-mode export writes to, as the main thread sees it. */
+interface ExportFile {
+    /** What the worker is handed: every call goes on to the file. */
+    stream: WritableStream;
+    /** The file has taken everything and closed. Never settles if it did not. */
+    closed: Promise<void>;
+}
+
+/**
+ * The picked file's stream (a FileSystemWritableFileStream, which postMessage cannot transfer) behind
+ * one that can cross to the worker.
+ *
+ * The outcome of a write is only known on THIS side: the worker's end of a transferred stream settles a
+ * write or a close once the chunk is posted. Until 2026-12-21 nothing here listened, so an export into a
+ * file that refused its writes ended in "saved to disk" and an empty file. So a failure is reported
+ * through `onFail`, and `finishExport` waits for `closed`.
+ *
+ * @invariant A write or a close the file refuses fails the export - proven by: npm run
+ *   smoke:export-watchdog ("A8 ...").
+ */
+function trackExportFile(file: SaveFileStream, onFail: (e: unknown) => void): ExportFile {
+    let done: () => void = () => undefined;
+    const closed = new Promise<void>((resolve) => { done = resolve; });
+    const heard = async (settled: Promise<void>) => {
+        try { await settled; } catch (e) { onFail(e); throw e; }
+    };
+    return {
+        closed,
+        stream: new WritableStream({
+            write: (chunk) => heard(file.write(chunk)),
+            close: () => heard(file.close()).then(done),
+            abort: () => file.abort(),
+        }),
+    };
+}
 
 export class WorkerProxy implements AccumulationController {
     // ─── Stub properties ─────────────────────────────────────────────
@@ -162,6 +199,8 @@ export class WorkerProxy implements AccumulationController {
      *   frame was posted and stayed PENDING.
      */
     private _exportFailure: string | null = null;
+    /** Disk mode: the picked file as this side sees it. See `trackExportFile`. */
+    private _exportFile: ExportFile | null = null;
     /**
      * Stall watchdog for the in-flight `renderExportFrame` — see
      * EXPORT_FRAME_STALL_MS. Armed when the frame is posted, re-armed on every
@@ -488,6 +527,7 @@ export class WorkerProxy implements AccumulationController {
                 break;
             case 'EXPORT_ERROR':
                 this._isExporting = false;
+                this._exportFile = null;   // the worker has aborted it
                 this.invalidateConvergedMirror();
                 if (this._exportStartTimer) { clearTimeout(this._exportStartTimer); this._exportStartTimer = null; }
                 if (this._exportFinishTimer) { clearTimeout(this._exportFinishTimer); this._exportFinishTimer = null; }
@@ -1123,29 +1163,13 @@ export class WorkerProxy implements AccumulationController {
             this._exportReady = () => { this._exportReady = null; this._exportError = null; resolve(); };
             this._exportError = (msg) => { this._exportError = null; reject(new Error(msg)); };
 
-            // FileSystemWritableFileStream (from File System Access API) is NOT
-            // transferable via postMessage, even though it extends WritableStream.
-            // Wrap it in a plain WritableStream that proxies writes.
-            //
-            // @bug PRODUCTION: a write to the file that fails HERE can go unseen, and the
-            // export then says it succeeded. The worker's end of a transferred stream
-            // settles a write or a close once the chunk is posted, not once this side has
-            // written it, so the worker finalizes and posts EXPORT_COMPLETE whatever
-            // became of the file. Measured 2026-10-11 in app-gmt (real Chrome, a six-frame
-            // H.264 export into a file whose writes were made to reject): the toast
-            // "Video export complete — saved to disk", a 0-byte file, the stream left
-            // open. The same before and after that day's `fail()` work in WorkerExporter.
-            // Not measured: a real full disk, or a failure part-way through a file of
-            // several chunks (there the worker may still learn of it before it finalizes).
             let transferStream: WritableStream | null = null;
+            this._exportFile = null;
             if (stream) {
-                // Keep the original FSWFS on the main thread; create a transferable proxy
-                const fsStream = stream;
-                transferStream = new WritableStream({
-                    write(chunk) { return (fsStream as any).write(chunk); },
-                    close() { return (fsStream as any).close(); },
-                    abort(reason) { return (fsStream as any).abort(reason); }
-                });
+                // The picked file's stream: the one shape `showSaveFilePicker` and `handOverPickedFile` give.
+                const file: ExportFile = trackExportFile(stream as unknown as SaveFileStream, (e) => this._failExportFile(file, e));
+                this._exportFile = file;
+                transferStream = file.stream;
             }
 
             const transfer: Transferable[] = [];
@@ -1264,8 +1288,15 @@ export class WorkerProxy implements AccumulationController {
             const msg = this._exportFailure; this._exportFailure = null;
             return Promise.reject(new Error(msg));
         }
+        const file = this._exportFile;
         return new Promise((resolve, reject) => {
-            this._exportComplete = (blob) => { this._exportComplete = null; resolve(blob); };
+            // The worker is done once its last chunk is POSTED here; the video is saved once the
+            // file has taken it and closed. A failure on the way rejects through `_failExportFile`.
+            this._exportComplete = (blob) => {
+                this._exportComplete = null;
+                if (!file) { this._exportError = null; resolve(blob); return; }
+                void file.closed.then(() => { this._exportError = null; resolve(blob); });
+            };
             this._exportError = (msg) => { this._exportError = null; reject(new Error(msg)); };
             this.post({ type: 'EXPORT_FINISH' });
 
@@ -1279,8 +1310,23 @@ export class WorkerProxy implements AccumulationController {
         });
     }
 
+    /** The picked file refused a write or its close (a full disk, a drive unplugged): there is no
+     *  video. End the worker's session and fail whatever the runner is waiting for. */
+    private _failExportFile(file: ExportFile, e: unknown) {
+        if (this._exportFile !== file) return;   // an earlier export's file
+        this._exportFile = null;
+        if (this._exportFinishTimer) { clearTimeout(this._exportFinishTimer); this._exportFinishTimer = null; }
+        this._exportComplete = null;
+        this.cancelExport();
+        const msg = `The file could not be written: ${e instanceof Error ? e.message : String(e)}`;
+        if (this._exportFrameFail) { const f = this._exportFrameFail; this._exportFrameFail = null; f(msg); }
+        else if (this._exportError) { const f = this._exportError; this._exportError = null; f(msg); }
+        else this._exportFailure = msg;
+    }
+
     /** Cancel an in-progress export */
     cancelExport() {
+        this._exportFile = null;   // the worker aborts it: a write it breaks off is not a failure
         this.post({ type: 'EXPORT_CANCEL' });
         this._isExporting = false;
     }
