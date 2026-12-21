@@ -259,10 +259,7 @@ export const uninstallSceneIO = () => {
 /**
  * @assumption Pure decoder only — returns a parsed Preset but does NOT
  *   apply it. Callers MUST follow with
- *   `useEngineStore.getState().loadScene({ preset })` — calling
- *   `loadPreset` directly skips the compile gate, post-boot config
- *   flush, worker `OFFSET_SET`, and `CONFIG_DONE` debounce-skip,
- *   causing post-boot scenes to render as fallback sphere.
+ *   `useEngineStore.getState().loadScene({ preset })`.
  */
 export const loadSceneFile = async (file: File): Promise<Preset | null> => {
     const parser: SceneParser = _parseScene ?? parseSceneJson;
@@ -486,13 +483,6 @@ const LoadSceneMenuItem: React.FC<{ close: () => void }> = ({ close }) => {
             console.warn('[SceneIO] Could not parse scene from', file.name);
             return;
         }
-        // loadScene (not loadPreset) — wraps loadPreset with the compile
-        // gate AND posts CONFIG_DONE to the worker, which fires compile
-        // immediately instead of waiting on the 200 ms scheduleCompile
-        // debounce. Critical for GMF loads with a custom formula: the
-        // app's parseScene has just registered the formula def + emitted
-        // REGISTER_FORMULA; loadScene's CONFIG_DONE flushes the compile
-        // so the worker picks up the new shader.
         loadScene({ preset: migrateUserScene(preset, { kind: 'file' }) });
     };
 

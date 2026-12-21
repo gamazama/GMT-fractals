@@ -40,7 +40,6 @@ import { StateCreator } from 'zustand';
 import { EngineStoreState, EngineActions, CameraState } from '../../types';
 import { FractalEvents } from '../../engine/FractalEvents';
 import { getProxy } from '../../engine/worker/WorkerProxy';
-const engine = getProxy();
 import { featureRegistry } from '../../engine/FeatureSystem';
 
 export type UndoScope = 'param' | 'camera';
@@ -234,7 +233,7 @@ const applyStateRestore = (data: Partial<EngineStoreState>, set: any, get: any) 
     for (const k of extKeys) {
         _historyProviders.get(k.slice(EXT_PREFIX.length))?.restore((data as any)[k]);
     }
-    engine.resetAccumulation();
+    getProxy().resetAccumulation();
 };
 
 const MAX_STACK = 50;

@@ -1,7 +1,6 @@
 
 import React, { useEffect, useRef } from 'react';
 import { getProxy } from '../engine/worker/WorkerProxy';
-const engine = getProxy();
 
 interface HistogramProbeProps {
     onUpdate: (data: Float32Array) => void;
@@ -29,7 +28,7 @@ const HistogramProbe: React.FC<HistogramProbeProps> = ({
 
             if (shouldRender) {
                 onLoadingChange?.(true);
-                engine.requestHistogramReadback(source).then(data => {
+                getProxy().requestHistogramReadback(source).then(data => {
                     if (data.length > 0) onUpdate(data);
                     onLoadingChange?.(false);
                 });

@@ -3,7 +3,6 @@ import React, { useRef, useState, useEffect } from 'react';
 import { useEngineStore, getCanvasPhysicalPixelSize } from '../store/engineStore';
 import { useAnimationStore } from '../store/animationStore';
 import { getProxy } from '../engine/worker/WorkerProxy';
-const engine = getProxy();
 import { AlertIcon, CloseIcon, CheckIcon, LayersIcon, CubeIcon } from './Icons';
 import { collectHelpIds } from '../utils/helpUtils';
 // Quality feature was fractal-specific. Apps re-install via their own feature.
@@ -53,6 +52,7 @@ export const tick = () => {
         // is hit. So a STALLED count on a still view means the engine has stopped
         // doing real render work — at which point the loop reports a meaningless
         // ~60fps that must NOT be read as "performance recovered".
+        const engine = getProxy();
         const accumCount = engine.accumulationCount;
         const accumStalled = accumCount === performanceState.lastAccumCount;
         performanceState.lastAccumCount = accumCount;
@@ -177,7 +177,7 @@ export const PerformanceMonitor = () => {
         
         // Initial setup
         performanceState.lastTime = performance.now();
-        performanceState.lastFrameCount = engine.frameCount;
+        performanceState.lastFrameCount = getProxy().frameCount;
         
         return () => {
             if (performanceState.setShowWarning === setShowWarning) {

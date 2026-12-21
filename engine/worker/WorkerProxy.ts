@@ -343,61 +343,21 @@ export class WorkerProxy implements AccumulationController {
 // this, the two singletons diverged: dev/ saw a perpetually-unbooted stub
 // while engine-gmt operated the real worker.
 //
-// The registry only fixes late CALLS. A `const engine = getProxy()` at
-// module scope still freezes whatever instance existed at module-eval
-// time — see the @bug on `setProxy` below.
+// The registry only fixes late CALLS: see `setProxy` below.
 //
 // Apps that don't install (fluid-toy, fractal-toy, test harnesses) get
 // the no-op fallback — same behavior as before the registry.
 let _proxy: WorkerProxy | null = null;
 
 /**
- * @assumption Must run before any caller has captured a reference from
- *   `getProxy()` — otherwise different consumers can capture different
- *   references (stub vs real). Install at host-app boot.
+ * Redirects every LATER `getProxy()` call. It cannot reach a reference taken earlier: app-gmt's modules
+ * are evaluated before `installGmtRenderer()` runs, so a module-scope `const engine = getProxy()` in
+ * engine-core code is the no-op stub for good (`gpuInfo === 'Stub (no worker)'`). Five modules did that
+ * until 2026-12-21: the low-FPS warning read a sample count that was always 0.
  *
- * @bug PRODUCTION: that invariant is VIOLATED in app-gmt today, and the
- *   violation is structural rather than an ordering accident.
- *   `engine-gmt/renderer/install.ts` imports `store/engineStore` at module
- *   level, so ESM evaluates `engineStore`'s body — including its module-scope
- *   `const engine = getProxy()` and, via its own import of
- *   `./slices/historySlice`, the same capture in `store/slices/historySlice.ts`
- *   (grep `const engine = getProxy()` in both) — BEFORE
- *   `installGmtRenderer()` can ever run `setProxy()`. Both consts are
- *   therefore permanently bound to the no-op stub. Verified at runtime on
- *   `app-gmt.html`: the captured instance reports `gpuInfo === 'Stub (no
- *   worker)'`, `isBooted === false`, while `getProxy()` and `window.__gmtProxy`
- *   both return the booted real proxy.
- *   Known consequences:
- *     · `store/engineStore.ts` `loadScene` — its
- *       `if (!engine.isBooted && !engine.bootSent)` is always true, so it
- *       always takes the "initial startup" branch. The post-boot branch
- *       (compileGate spinner, full-config flush, OFFSET_SET push, CONFIG_DONE)
- *       is unreachable in app-gmt.
- *     · `store/slices/historySlice.ts` — the `engine.resetAccumulation()` on
- *       undo/redo restore is a no-op against the stub.
- *
- *   SEVERITY, MEASURED 2026-07-28 — the second consequence is MASKED, so this
- *   is latent rather than user-visible today. Probed on the running app:
- *   bracketed a `setCoreMath({paramA})` in a param transaction, let
- *   accumulation build to 3, then called `undo()`. The value reverted (8 →
- *   0.42 → 8) AND `accumulationCount` dropped 3 → 1 — i.e. the reset happens
- *   regardless, via the ordinary param-change path (the setter's own reset /
- *   CompileScheduler), not via this dead call. So undo does NOT leave a stale
- *   accumulation buffer, which is what the raw finding implies.
- *   Do not read that as "harmless": the call site is dead code that LOOKS
- *   load-bearing, so anyone reasoning about undo's reset semantics from source
- *   will conclude the wrong mechanism is responsible — and if the redundant
- *   path is ever removed as an optimisation, the bug becomes live with no test
- *   to catch it. The first consequence (loadScene's post-boot branch being
- *   unreachable) was NOT re-measured and may still be user-visible.
- *
- *   The fix is to call `getProxy()` at use time rather than capture it at
- *   module scope; other module-scope captures under `components/` and
- *   `utils/` should be swept at the same time. Note the engine-gmt twin
- *   (`engine-gmt/engine/worker/WorkerProxy.ts`) has NO `setProxy` and its
- *   `getProxy()` is a lazy singleton, so module-scope capture against THAT
- *   module is safe — the ~20 sites across `engine-gmt/**` are not part of this.
+ * @assumption No engine-core module captures `getProxy()` at module scope. The engine-gmt twin
+ *   (`engine-gmt/engine/worker/WorkerProxy.ts`) has no `setProxy` and is a lazy singleton, so a
+ *   module-scope capture of THAT one is safe.
  */
 export function setProxy(proxy: WorkerProxy): void {
     _proxy = proxy;

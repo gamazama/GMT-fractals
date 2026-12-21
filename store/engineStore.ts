@@ -25,8 +25,6 @@ import { createInteractionSlice } from './slices/createInteractionSlice';
 import { createScalabilitySlice } from './slices/scalabilitySlice';
 import { createHistorySlice } from './slices/historySlice';
 import { createFeatureSlice } from './createFeatureSlice';
-import { getProxy } from '../engine/worker/WorkerProxy';
-const engine = getProxy();
 
 // ── Unsaved-work baseline (H4) ─────────────────────────────────────────────
 // Camera framing (cameraRot / sceneOffset / targetDistance) is "view", not
@@ -467,53 +465,10 @@ const storeFactory: StateCreator<
     },
 
     loadScene: ({ preset }: { def?: any; preset: Preset }) => {
-        // Initial startup: hydrate store immediately, no spinner needed.
-        // bootEngine() sends the full config in its INIT message.
-        if (!engine.isBooted && !engine.bootSent) {
-            get().loadPreset(preset);
-            return;
-        }
-
-        // Post-boot: show spinner immediately, defer compile-triggering work
-        // until after the browser paints so the spinner is visible before
-        // the GPU-blocking preview compile starts on the worker.
-        // Estimate is computed from the about-to-be-loaded preset, not the
-        // current state — apply preset to a temp clone or simply estimate
-        // post-load. Cheaper to just refresh after loadPreset runs inside
-        // the work closure; for now we approximate from current state.
-        refreshCompileEstimate(get());
-        compileGate.queue("Compiling Shader...", () => {
-            // 1. Hydrate store. loadPreset emits CONFIG({formula}) and
-            //    drives feature setters that may emit their own CONFIGs.
-            get().loadPreset(preset);
-
-            // 2. Full config flush — guarantees the worker recompiles with
-            //    the COMPLETE picture (every feature slice + engine fields),
-            //    not just the formula change. Without this, scenes loaded
-            //    on a custom formula compile against the previous scene's
-            //    feature state and render as a fallback sphere. Mirrors
-            //    gmt-0.8.5's loadScene exactly.
-            const fullConfig = getShaderConfigFromState(get());
-            FractalEvents.emit(FRACTAL_EVENTS.CONFIG, fullConfig);
-
-            // 3. Push offset to the worker so the first rendered frame
-            //    after recompile uses the loaded viewpoint, not a stale
-            //    pre-load offset that would persist until RENDER_TICK.
-            const loaded = get() as any;
-            const offset = loaded.sceneOffset;
-            if (offset) {
-                const precise = {
-                    x: offset.x, y: offset.y, z: offset.z,
-                    xL: offset.xL ?? 0, yL: offset.yL ?? 0, zL: offset.zL ?? 0,
-                };
-                engine.setShadowOffset(precise);
-                engine.post({ type: 'OFFSET_SET', offset: precise });
-            }
-
-            // 4. Signal worker to flush queued CONFIGs and compile now,
-            //    skipping the 200 ms scheduleCompile debounce.
-            engine.post({ type: 'CONFIG_DONE' });
-        });
+        // Every CONFIG the setters emit is debounced into one compile (CompileScheduler), so a scene
+        // loaded after another renders as one loaded at boot: five gallery scenes both ways, 2026-12-21,
+        // differed by no more than two loads of the same one.
+        get().loadPreset(preset);
     },
 
     getPreset: (options) => {

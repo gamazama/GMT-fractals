@@ -1,7 +1,6 @@
 
 import { useEngineStore } from '../store/engineStore';
 import { getProxy } from '../engine/worker/WorkerProxy';
-const engine = getProxy();
 import * as THREE from 'three';
 import { Keyframe, AnimationSequence, SoftSelectionType } from '../types';
 import { featureRegistry } from '../engine/FeatureSystem';
@@ -49,7 +48,7 @@ export const getLiveValue = (trackId: string, isPlaying: boolean, currentFrame: 
         // Camera is always at origin; world position lives in sceneOffset.
         // We read cam.position (Three.js local) only for the brief moment it's
         // non-zero during orbit drag — store never has this, engine camera does.
-        const cam0 = getViewportCamera() || engine.activeCamera;
+        const cam0 = getViewportCamera() || getProxy().activeCamera;
         const localPos = cam0 ? cam0.position : { x: 0, y: 0, z: 0 };
         const unified = UnifiedPos.getUnifiedPosition(localPos, (fs as any).sceneOffset);
 
@@ -59,7 +58,7 @@ export const getLiveValue = (trackId: string, isPlaying: boolean, currentFrame: 
     }
 
     if (trackId.startsWith('camera.rotation')) {
-        const cam = getViewportCamera() || engine.activeCamera;
+        const cam = getViewportCamera() || getProxy().activeCamera;
         if (cam) {
             const euler = new THREE.Euler().setFromQuaternion(cam.quaternion);
             if (trackId === 'camera.rotation.x') return euler.x;
