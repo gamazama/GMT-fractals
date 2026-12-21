@@ -35,8 +35,8 @@ export const ViewportQuality: React.FC = () => {
     const isPT = ptEnabled && renderMode === 1.0;
 
     // PT runtime params — editable inline when PT is active. The path tracer has
-    // no quality tier (ADR-0143): sky sampling is always compiled; Sample All
-    // Lights and True Area Lights are scene switches in the Shader Compiler panel.
+    // no quality tier (ADR-0143): sky sampling is always compiled, and so are sized
+    // lights (ADR-0153); Sample All Lights is a scene switch in the Shader Compiler panel.
     const ptBounces = useEngineStore(s => (s as any).lighting?.ptBounces ?? 3);
     const ptGIStrength = useEngineStore(s => (s as any).lighting?.ptGIStrength ?? 1.0);
     // Seeds the PT-family gate in the compile estimate (PT integrator compiles

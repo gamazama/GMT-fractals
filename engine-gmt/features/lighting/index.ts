@@ -1,6 +1,5 @@
 
-// Emits the PT compile-gated #defines (PT_ENV_MIS, PT_ENV_MIS_IS, PT_AREA_LIGHTS,
-// PT_NEE_ALL_LIGHTS). These gates' bodies are the measured
+// Emits the PT compile-gated #defines (PT_ENV_MIS, PT_ENV_MIS_IS, PT_NEE_ALL_LIGHTS). These gates' bodies are the measured
 // cold-compile hogs — their GLSL is the target of the compile-faster rewrites.
 // @see docs/policy/shader-compile-optimization.md §2.3 + §8 (L5/L4)
 import { FeatureDefinition } from '../../engine/FeatureSystem';
@@ -9,7 +8,7 @@ import { MAX_LIGHTS } from '../../../data/constants';
 import { getShadowsGLSL } from '../../shaders/chunks/lighting/shadows';
 import { getLightingPBRSimple, getLightingPBRFull, getLightingPBRFastFresnel } from '../../shaders/chunks/lighting/pbr';
 import { LIGHTING_SHARED, LIGHTING_SHARED_CORE } from '../../shaders/chunks/lighting/shared';
-import { getPathTracerGLSL } from '../../shaders/chunks/pathtracer';
+import { getPathTracerGLSL, SPHERE_LIGHT_COUNT, SPHERE_LIGHT_IDX } from '../../shaders/chunks/pathtracer';
 import { OPAQUE_ZERO, OPAQUE_ZERO_UNIFORM } from '../../shaders/chunks/opaque_loop';
 
 import { QualityState } from '../quality';
@@ -31,7 +30,6 @@ export interface LightingState {
     ptGIStrength: number;
     ptStochasticShadows: boolean;
     areaLights: boolean;
-    ptAreaLights: boolean;
     ptNEEAllLights: boolean;
     ptMaxLuminance: number;
     /** Path-traced shadow-ray threshold as a multiple of the surface's own hit
@@ -109,6 +107,9 @@ export const LightingFeature: FeatureDefinition = {
         condition: { param: '$advancedMode', bool: true }
     },
     viewportConfig: { componentId: 'overlay-lighting', renderOrder: 50, type: 'dom' },
+    // True Area Lights (ptAreaLights) went when every Point got a Size (ADR-0153): an old share
+    // link's 'pal2' still decodes, and nothing reads it.
+    retiredParams: { ptAreaLights: 'pal2' },
     engineConfig: {
         toggleParam: 'advancedLighting',
         mode: 'compile',
@@ -158,6 +159,10 @@ export const LightingFeature: FeatureDefinition = {
         // Always 0, and the shader compiler cannot see it: the path tracer's loop trip counts carry
         // it so fxc compiles a repeated call once. @see chunks/opaque_loop.ts
         OPAQUE_ZERO_UNIFORM,
+        // The path tracer's sized lights (Points with a Size), packed by UniformManager: how many,
+        // and their slots. Declared by path-tracing programs only (pathtracer.ts). @see docs/adr/0153
+        { name: SPHERE_LIGHT_COUNT, type: 'int', default: 0, backingOnly: true },
+        { name: SPHERE_LIGHT_IDX, type: 'int', arraySize: MAX_LIGHTS, default: new Array(MAX_LIGHTS).fill(0), backingOnly: true },
         // Direct's large Sun lights on an octahedral map (MaterialController, grep DIRECT_BAKED_SUN);
         // declared by Direct programs only (inject). @see docs/adr/0148
         { name: 'uEnvSunsOct', type: 'sampler2D', default: null, backingOnly: true },
@@ -178,7 +183,7 @@ export const LightingFeature: FeatureDefinition = {
             description: 'Compiles the Path Tracing module. Disable to reduce shader size.',
             onUpdate: 'compile',
             noAccumReset: true,
-            estCompileMs: 4200  // PT-integrator base 2500 + the always-on env MIS + IS 1700 (was the Env Sampling option's cost, measured +1683/+1873 cold, §2.5). MEASURED 2026-06-20: ptEnabled is ~FREE in Direct render (2028 vs 2021ms — only adds #defines); the PT integrator's ~6.5s compiles ONLY when renderMode=PathTracing. So the estimator GATES this (and the rest of the PT family) on render mode — it's counted only in PT (estimateShaderCompilerCompileTime / estimateCompileTime in profiles.ts). @see docs/policy/shader-compile-optimization.md §2.5
+            estCompileMs: 4400  // PT-integrator base 2500 + the always-on env MIS + IS 1700 (was the Env Sampling option's cost, measured +1683/+1873 cold, §2.5) + sized lights 200 (ADR-0153, measured +0.18 s cold, paired n=8, 2026-12-21). MEASURED 2026-06-20: ptEnabled is ~FREE in Direct render (2028 vs 2021ms — only adds #defines); the PT integrator's ~6.5s compiles ONLY when renderMode=PathTracing. So the estimator GATES this (and the rest of the PT family) on render mode — it's counted only in PT (estimateShaderCompilerCompileTime / estimateCompileTime in profiles.ts). @see docs/policy/shader-compile-optimization.md §2.5
         },
         renderMode: {
             type: 'float', default: 0.0, label: 'Active Mode', shortId: 'rm',
@@ -276,13 +281,6 @@ export const LightingFeature: FeatureDefinition = {
         },
 
         // --- PATH TRACING QUALITY (Engine Panel) ---
-        ptAreaLights: {
-            type: 'boolean', default: false, label: 'True Area Lights', shortId: 'pal2',
-            group: 'engine_settings', parentId: 'ptEnabled',
-            ui: 'checkbox', onUpdate: 'compile', noAccumReset: true,
-            estCompileMs: 400,  // L6: measured +389/221 cold over minimal PT (§2.5); was 1230 (session-3 estimate, on a slower baseline). @see docs/policy/shader-compile-optimization.md §2.5
-            description: 'Physically-correct sphere area light integration (sphere-surface sampling + MIS). Required for lights with type=Sphere. Enable + change a light type to Sphere via the per-light menu. Costs ~1s compile + one extra sphere intersection per bounce.'
-        },
         ptNEEAllLights: {
             type: 'boolean', default: false, label: 'Sample All Lights', shortId: 'pal',
             group: 'engine_settings', parentId: 'ptEnabled',
@@ -326,15 +324,15 @@ export const LightingFeature: FeatureDefinition = {
             helpId: 'shadows',
         },
         // NB: this is the "Jitter" toggle (stochastic soft-shadow jitter for
-        // Point/Directional lights) — NOT "True Area Lights" (that's ptAreaLights,
-        // physical sphere sampling). The param key stays `areaLights` for scene
-        // back-compat; the user-facing name is "Shadow Jitter".
+        // Point/Directional lights of no size) — NOT area lights (a light's Size, ADR-0153).
+        // The param key stays `areaLights` for scene back-compat; the user-facing name is
+        // "Shadow Jitter".
         areaLights: {
             type: 'boolean', default: false, label: 'Shadow Jitter', shortId: 'al', uniform: 'uAreaLights',
             group: 'shadows',
             hidden: true,
             condition: { param: 'shadowsCompile', bool: true },
-            description: 'Stochastic soft-shadow jitter for Point/Directional lights (penumbra via accumulation). Off = sharp analytic shadows.',
+            description: 'Stochastic soft-shadow jitter for lights of no size (penumbra via accumulation). Off = sharp analytic shadows. A Point with a Size takes its softness from its size.',
             helpId: 'shadows',
             // RUNTIME toggle (uAreaLights uniform) — no recompile. The jitter is a
             // cheap perturbation of the shadow-ray direction ahead of a SINGLE
@@ -355,7 +353,7 @@ export const LightingFeature: FeatureDefinition = {
             type: 'float', default: 16.0, label: 'Hardness', shortId: 'ss', uniform: 'uShadowSoftness',
             min: 2.0, max: 2000.0, step: 1.0, group: 'shadows', scale: 'log',
             condition: { bool: true },
-            description: 'Higher values give crisper shadows; lower values give wider penumbras. Affects Point and Directional lights only — Sphere area lights derive shadow softness from physical sphere sampling.',
+            description: 'Higher values give crisper shadows; lower values give wider penumbras. Affects lights of no size only: a Point with a Size, and a Sun, take their shadow softness from their size.',
             helpId: 'shadows',
         },
         shadowSteps: {
@@ -456,7 +454,6 @@ export const LightingFeature: FeatureDefinition = {
         if (state?.ptEnabled !== false) {
             builder.addDefine('PT_ENABLED', '1');
             if (state?.ptNEEAllLights) builder.addDefine('PT_NEE_ALL_LIGHTS', '1');
-            if (state?.ptAreaLights)   builder.addDefine('PT_AREA_LIGHTS', '1');
 
             // Sky sampling is always on: env MIS with importance sampling. It
             // changes only how fast the image clears, never what it converges

@@ -297,9 +297,10 @@ registerMigration({
 //
 // `unifiedFalloff` on the light is that mark. The version tag is not persisted
 // (a save/reload replays this chain), so without it the rewrite would compound
-// on every load; everything that makes a light a Sphere since sets it
+// on every load; everything that made a light a Sphere since set it
 // (lightMenuUtils.ts). Lights are stored whole even in share links, so old
-// links convert too.
+// links convert too. (v13, 2026-12-21, turns every Sphere into a Point after
+// this has run, and deletes the mark: nothing reads it on a Point.)
 // @see docs/adr/0138-sphere-lights-follow-the-lights-falloff.md
 
 /** Quadratic falloff is `1 / (1 + k·d²)` with `k = 99 / range²` — 1% at `range`;
@@ -342,10 +343,10 @@ const lightToSubjectDistance = (p: any, light: any): number | undefined => {
 /** Range given to a converted light, in radii: the curve's knee sits at about
  *  radius / 2, so it is inverse-square from the sphere's surface outward. */
 const CONVERTED_RANGE_PER_RADIUS = 5;
-/** The Sphere power slider's ceilings (grep `INTENSITY_SPHERE` in
- *  engine/features/modulation/paramMapping.ts, and the EV `max` in
- *  LightControls.tsx). A tiny light converts to a huge Power; rather than write a
- *  value the slider would clamp on first touch, the Range is widened to fit. */
+/** The Sphere power slider's ceilings when this was written. A tiny light converts to a
+ *  huge Power; rather than write a value that slider would clamp on first touch, the Range
+ *  is widened to fit. The slider went with the Sphere type (v13, 2026-12-21: a Point's
+ *  Power runs to 100, EV 10); these stay, so old scenes convert as they always have. */
 const SPHERE_POWER_MAX_RAW = 10000;
 const SPHERE_POWER_MAX_EV = 20;
 
@@ -550,6 +551,51 @@ registerMigration({
             }
         }
         for (const k of retired) delete v[k];
+        return p;
+    },
+});
+
+// v13 (2026-12-21) — a Point has a Size (the owner's calls, ADR-0153). The Sphere light type and True
+// Area Lights (lighting.ptAreaLights) went: an area light is a Point whose radius is above 0, in both
+// render modes (path tracing: a sphere light with MIS; Direct: its shadow's penumbra from its angular
+// size, as a Sun's). A light keeps its look, except where the owner chose otherwise:
+//  - A Sphere loads as a Point that keeps its radius (after v9 has converted an old one's falloff).
+//    Its hidden ball (`hideEmitter`) is the Point's (`hideSphere`): still an area light.
+//  - A Point whose ball was hidden (`hideEmitter` on a Point: a Sphere switched to Point kept it) lit
+//    as a point and showed nothing: it loads with Size 0, so it still does.
+//  - A Point that showed a ball (radius above 0.001, nothing hiding it) now lights as that ball (the
+//    owner's call): nothing to rewrite. A Sphere saved with True Area Lights off now lights as its
+//    size in path tracing too.
+//  - v9's mark (`unifiedFalloff`) goes from every light: v9 reads Spheres only, and none are left.
+//  - Idempotent by key, as v7, v9 and v12 are: `type: 'Sphere'`, `hideEmitter`, `unifiedFalloff` and
+//    `ptAreaLights` are deleted once converted, so a replay (the version tag is not persisted) finds
+//    nothing; a Point's `hideSphere` (the ball hidden since this change) is never touched. Old share
+//    links still decode `ptAreaLights` (the lighting feature's retiredParams).
+// @see docs/adr/0153-a-point-light-has-a-size.md
+/** A Point's radius at or below this is no Size (UniformManager reads `radius > 0.001`). */
+const SIZE_MIN = 0.001;
+registerMigration({
+    version: 13,
+    id: 'app-gmt.point-light-has-a-size',
+    apply: (p: any) => {
+        const lighting = p?.features?.lighting;
+        if (lighting && typeof lighting === 'object') delete lighting.ptAreaLights;
+        // `p.lights` is the legacy top-level home (gmtPresetFields.ts reads it after migrations).
+        for (const lights of [lighting?.lights, p?.lights]) {
+            if (!Array.isArray(lights)) continue;
+            for (const light of lights) {
+                if (!light || typeof light !== 'object') continue;
+                const hid = light.hideEmitter === true;
+                if (light.type === 'Sphere') {
+                    light.type = 'Point';
+                    if (hid) light.hideSphere = true;
+                } else if (hid && (light.type ?? 'Point') === 'Point' && typeof light.radius === 'number' && light.radius > SIZE_MIN) {
+                    light.radius = 0;
+                }
+                delete light.hideEmitter;
+                delete light.unifiedFalloff;
+            }
+        }
         return p;
     },
 });

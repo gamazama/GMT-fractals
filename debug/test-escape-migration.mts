@@ -25,8 +25,7 @@ import { dirname, resolve } from 'node:path';
 import '../engine-gmt/formulas/index';
 import { registerFeatures } from '../engine-gmt/features/index';
 import { featureRegistry } from '../engine/FeatureSystem';
-import { applyMigrations } from '../engine/migrations';
-import { virtualScaleFor } from '../engine/features/modulation/paramMapping';
+import { applyMigrations, listMigrations } from '../engine/migrations';
 import '../app-gmt/migrations'; // registers v1 escape migration as a side effect
 import { loadGMFScene } from '../engine-gmt/utils/FormulaFormat';
 import { registry } from '../engine-gmt/engine/FractalRegistry';
@@ -190,6 +189,9 @@ console.log('\n[8] old path-traced scenes load at the matched Shadow Tolerance (
 // @see docs/adr/0138-sphere-lights-follow-the-lights-falloff.md
 console.log('\n[9] v9 — old path-traced Sphere lights are rewritten into Falloff / Range / Power');
 {
+  // v9 alone: v13 turns every Sphere into a Point after it (block 13 runs the whole chain).
+  const v9 = listMigrations().find((m) => m.version === 9)!;
+  const applyV9 = (p: any) => v9.apply(p) ?? p;
   // The two laws the conversion translates between, written out independently of
   // the migration: what the old path tracer applied to a Sphere light (its own
   // falloff times a built-in power / (2·d²)), and the Quadratic curve as
@@ -209,13 +211,11 @@ console.log('\n[9] v9 — old path-traced Sphere lights are rewritten into Fallo
   // The constants the migration copies from elsewhere still say what it assumes.
   assert(readFileSync(resolve(__dirname, '../engine-gmt/engine/managers/UniformManager.ts'), 'utf8').includes('99.0 / (range * range)'),
     'UniformManager still packs Quadratic falloff as 99 / range² (the migration mirrors it)');
-  assert(virtualScaleFor('lighting.light0_intensity', 'Sphere')?.max === 10000,
-    'the Sphere power slider still tops out at 10000 (the migration keeps converted Power under it)');
 
   // A light with no falloff of its own: the old look is a pure inverse-square,
   // and the converted light reproduces it from two radii outward.
   const plain = sphere();
-  const plainOut = light0(applyMigrations(pt([JSON.parse(JSON.stringify(plain))])));
+  const plainOut = light0(applyV9(pt([JSON.parse(JSON.stringify(plain))])));
   assert(plainOut.unifiedFalloff === true && plainOut.falloffType === 'Quadratic' && Math.abs(plainOut.range - 0.1) < 1e-9,
     'a path-traced Sphere light is marked and given Quadratic falloff with Range = 5 radii');
   const drift = (d: number) => newLook(plainOut, d) / oldLook(plain, d);
@@ -231,7 +231,7 @@ console.log('\n[9] v9 — old path-traced Sphere lights are rewritten into Fallo
   assert(rawLights[0].type === 'Sphere' && rawLights[0].falloff > 0 && rawLights.every(l => l.unifiedFalloff === undefined),
     'fixture: a Sphere light with its own falloff, and no light carries the mark yet');
   const before = JSON.parse(JSON.stringify(rawLights[0]));
-  const p9 = applyMigrations(JSON.parse(JSON.stringify(ptPreset)));
+  const p9 = applyV9(JSON.parse(JSON.stringify(ptPreset)));
   const after = light0(p9);
   // The surface under the screen centre, derived here from the preset the long way round.
   const q = (ptPreset as any).cameraRot, so = (ptPreset as any).sceneOffset, t = (ptPreset as any).targetDistance;
@@ -248,51 +248,51 @@ console.log('\n[9] v9 — old path-traced Sphere lights are rewritten into Fallo
   // Replay: the version tag is not persisted. A second pass must not rescale again.
   delete (p9 as any)._migrationVersion;
   const frozen = JSON.stringify(after);
-  assert(JSON.stringify(light0(applyMigrations(p9))) === frozen, 'a second pass leaves a converted light exactly as it is');
+  assert(JSON.stringify(light0(applyV9(p9))) === frozen, 'a second pass leaves a converted light exactly as it is');
 
   // A scene saved in Direct never showed the extra term: marked, not rewritten.
   const directIn = sphere({ range: 3 });
-  const directOut = light0(applyMigrations({ formula: 'Mandelbulb', features: { lighting: { renderMode: 0, lights: [JSON.parse(JSON.stringify(directIn))] } } }));
+  const directOut = light0(applyV9({ formula: 'Mandelbulb', features: { lighting: { renderMode: 0, lights: [JSON.parse(JSON.stringify(directIn))] } } }));
   assert(directOut.unifiedFalloff === true && directOut.intensity === directIn.intensity && directOut.range === 3,
     'a Sphere light in a Direct scene is marked but keeps its Power and Range');
 
   // Made since the change: the light menu sets the mark, and the light is left alone.
-  const freshOut = light0(applyMigrations(pt([sphere({ unifiedFalloff: true })])));
+  const freshOut = light0(applyV9(pt([sphere({ unifiedFalloff: true })])));
   assert(freshOut.intensity === 1 && freshOut.range === undefined, 'a Sphere light that already carries the mark is not rewritten');
 
   // Exposure-value power: the same gain, added in stops. (Radius 0.2 keeps both
   // well under their slider ceilings, which differ: 10000 raw, 2^20 in EV.)
-  const evOut = light0(applyMigrations(pt([sphere({ radius: 0.2, intensityUnit: 'ev', intensity: 3 })])));
-  const rawOut = light0(applyMigrations(pt([sphere({ radius: 0.2, intensity: 8 })])));
+  const evOut = light0(applyV9(pt([sphere({ radius: 0.2, intensityUnit: 'ev', intensity: 3 })])));
+  const rawOut = light0(applyV9(pt([sphere({ radius: 0.2, intensity: 8 })])));
   assert(Math.abs(Math.pow(2, evOut.intensity) - rawOut.intensity) < 1e-6 * rawOut.intensity && evOut.range === rawOut.range,
     'an EV light converts to the same linear power as its raw twin');
 
   // A tiny light would convert past the slider: the Range widens instead, and the far field still matches.
   const tiny = sphere({ radius: 0.002 });
-  const tinyOut = light0(applyMigrations(pt([JSON.parse(JSON.stringify(tiny))])));
+  const tinyOut = light0(applyV9(pt([JSON.parse(JSON.stringify(tiny))])));
   assert(tinyOut.intensity <= 10000 * (1 + 1e-9) && tinyOut.range > 5 * 0.002,
     `a tiny light's Power stops at the slider ceiling (${tinyOut.intensity.toFixed(1)}) with a wider Range (${tinyOut.range.toFixed(4)})`);
   assert(Math.abs(newLook(tinyOut, 1) / oldLook(tiny, 1) - 1) < 0.01, 'and still matches the old law in the far field');
 
   // Animated power: its tracks are in the old units, so the light is marked and left.
-  const keyed = applyMigrations(pt([sphere(), sphere()], { sequence: { tracks: { 'lighting.light0_intensity': { id: 'lighting.light0_intensity', keyframes: [] } } } }));
+  const keyed = applyV9(pt([sphere(), sphere()], { sequence: { tracks: { 'lighting.light0_intensity': { id: 'lighting.light0_intensity', keyframes: [] } } } }));
   const kl = (keyed.features as any).lighting.lights;
   assert(kl[0].intensity === 1 && kl[0].range === undefined && kl[0].unifiedFalloff === true, 'a light with a keyframed Power is marked, not rewritten');
   assert(kl[1].range !== undefined, 'its un-animated neighbour is still converted');
-  const lfo = light0(applyMigrations(pt([sphere()], { animations: [{ target: 'lighting.light0_falloff' }] })));
+  const lfo = light0(applyV9(pt([sphere()], { animations: [{ target: 'lighting.light0_falloff' }] })));
   assert(lfo.range === undefined && lfo.unifiedFalloff === true, 'the same for an LFO on its falloff');
 
   // Legacy top-level home for lights, with the legacy top-level render mode.
-  const legacyTop = applyMigrations({ formula: 'Mandelbulb', features: {}, renderMode: 'PathTracing', lights: [sphere()] });
+  const legacyTop = applyV9({ formula: 'Mandelbulb', features: {}, renderMode: 'PathTracing', lights: [sphere()] });
   assert((legacyTop as any).lights[0].unifiedFalloff === true && (legacyTop as any).lights[0].range !== undefined,
     'a Sphere light in the legacy top-level `lights` array converts too');
 
   // Not a working sphere light, and junk in the array.
-  const dead = light0(applyMigrations(pt([sphere({ radius: 0 })])));
+  const dead = light0(applyV9(pt([sphere({ radius: 0 })])));
   assert(dead.unifiedFalloff === true && dead.range === undefined, 'a Sphere light with no radius is marked and otherwise left');
-  const junk = applyMigrations(pt([null, 7, sphere()] as any[]));
+  const junk = applyV9(pt([null, 7, sphere()] as any[]));
   assert((junk.features as any).lighting.lights[2].unifiedFalloff === true, 'non-object entries in the array do not stop the pass');
-  const point = light0(applyMigrations(pt([{ type: 'Point', intensity: 1 }])));
+  const point = light0(applyV9(pt([{ type: 'Point', intensity: 1 }])));
   assert(point.unifiedFalloff === undefined && point.range === undefined, 'a Point light gains nothing');
 }
 
@@ -497,6 +497,55 @@ console.log('\n[12] v12 — Surface Color Scatter becomes Color Haze, its Streng
     'keyframes on the old key move to Strength, times max(Density, 0.001) / 0.001');
   const vd = (featureRegistry.getDictionary() as any).features.children.volumetric.children;
   assert(vd.volEmissive === 'ves' && vd.volStepJitter === 'vsj' && vd.volMaxLights === 'vml', 'old share links still decode the old keys (retiredParams)');
+}
+
+// --- Test 13: v13 a Point has a Size (the Sphere type and True Area Lights go) ------
+// @see docs/adr/0153-a-point-light-has-a-size.md
+console.log('\n[13] v13 — a Sphere loads as a Point with its radius; a hidden-ball Point keeps its look');
+{
+  const base = { position: { x: 1, y: 2, z: 3 }, rotation: { x: 0, y: 0, z: 0 }, color: '#ffffff', intensity: 2, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true };
+  const scene = (lights: any[], lighting: any = {}) => ({ formula: 'Mandelbulb', features: { lighting: { renderMode: 1, specularModel: 1, ...lighting, lights } } });
+  const m13 = (lights: any[], lighting: any = {}) => applyMigrations(JSON.parse(JSON.stringify(scene(lights, lighting)))) as any;
+  const out = m13([
+    { ...base, type: 'Sphere', radius: 0.3, unifiedFalloff: true },                       // a Sphere, ball shown
+    { ...base, type: 'Sphere', radius: 0.2, hideEmitter: true, unifiedFalloff: true },    // a Sphere, ball hidden
+    { ...base, type: 'Point', radius: 0.1 },                                              // a Point showing a ball
+    { ...base, type: 'Point', radius: 0.1, hideEmitter: true, unifiedFalloff: true },    // a Point whose ball was hidden
+    { ...base, type: 'Point', radius: 0 },                                                // a plain Point
+    { ...base, type: 'Directional', radius: 0 },
+  ], { ptAreaLights: true });
+  const L = out.features.lighting.lights;
+  assert(L[0].type === 'Point' && L[0].radius === 0.3 && !L[0].hideSphere && !('unifiedFalloff' in L[0]) && L[0].intensity === 2,
+    'a Sphere becomes a Point that keeps its radius and Power; v9\'s mark goes');
+  assert(L[1].type === 'Point' && L[1].radius === 0.2 && L[1].hideSphere === true && !('hideEmitter' in L[1]),
+    'a Sphere\'s hidden ball is the Point\'s (still an area light)');
+  assert(L[2].type === 'Point' && L[2].radius === 0.1 && !L[2].hideSphere, 'a Point that showed a ball keeps it (it now lights as it)');
+  assert(L[3].type === 'Point' && L[3].radius === 0 && !('hideEmitter' in L[3]) && !('unifiedFalloff' in L[3]),
+    'a Point whose ball was hidden lit as a point: it loads with Size 0');
+  assert(L[4].radius === 0 && L[5].type === 'Directional', 'plain Points and other types are left');
+  assert(!('ptAreaLights' in out.features.lighting), 'True Area Lights is deleted');
+  // Replay: the version tag is not persisted; and a Point whose ball is hidden SINCE (hideSphere) is never touched.
+  const again = applyMigrations(JSON.parse(JSON.stringify({ ...out, _migrationVersion: undefined }))) as any;
+  assert(JSON.stringify(again.features.lighting) === JSON.stringify(out.features.lighting), 'a second pass changes nothing (idempotent by key)');
+  const fresh = m13([{ ...base, type: 'Point', radius: 0.4, hideSphere: true }]);
+  assert(fresh.features.lighting.lights[0].radius === 0.4 && fresh.features.lighting.lights[0].hideSphere === true,
+    'a sized Point with its ball hidden since keeps its Size');
+  // An OLD path-traced Sphere (no v9 mark) through the whole chain: v9 converts its falloff, then v13 makes it a Point.
+  const old = m13([{ ...base, type: 'Sphere', radius: 0.02, intensity: 1 }]).features.lighting.lights[0];
+  assert(old.type === 'Point' && old.radius === 0.02 && old.falloffType === 'Quadratic' && Math.abs(old.range - 0.1) < 1e-9 && !('unifiedFalloff' in old),
+    'an old Sphere: v9 converts its falloff first, then it loads as a Point with its radius');
+  const oldAgain = applyMigrations(JSON.parse(JSON.stringify(scene([old])))) as any;
+  assert(JSON.stringify(oldAgain.features.lighting.lights[0]) === JSON.stringify(old), 'and a reload leaves it as it is (v9 reads Spheres only)');
+  // The legacy top-level lights array.
+  const top = applyMigrations({ formula: 'Mandelbulb', features: {}, lights: [{ ...base, type: 'Sphere', radius: 0.5 }] }) as any;
+  assert(top.lights[0].type === 'Point' && top.lights[0].radius === 0.5, 'a Sphere in the legacy top-level `lights` array converts too');
+  // The repo's own scene with a Sphere light, saved with True Area Lights on.
+  const { preset: repo } = loadGMFScene(readFileSync(resolve(__dirname, '../public/scenes/metallic area light mandelbulb.gmf'), 'utf8'));
+  const repoOut = applyMigrations(JSON.parse(JSON.stringify(repo))) as any;
+  assert(repoOut.features.lighting.lights.every((l: any) => l.type !== 'Sphere') && repoOut.features.lighting.lights[0].radius > 0.001
+    && !('ptAreaLights' in repoOut.features.lighting), 'fixture: the bundled area-light scene loads with a sized Point and no True Area Lights');
+  const ld = (featureRegistry.getDictionary() as any).features.children.lighting.children;
+  assert(ld.ptAreaLights === 'pal2', 'old share links still decode True Area Lights (retiredParams)');
 }
 
 console.log(`\n${failures === 0 ? '✓ all assertions passed' : `✗ ${failures} assertion(s) failed`}`);

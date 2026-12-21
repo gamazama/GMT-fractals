@@ -32,7 +32,9 @@ in the path tracer, grep `getSurfaceMaterial`), ADR-0068 (the VNDF sampler in
 `chunks/vndf.ts`, shared by reflections and the path tracer), ADR-0151 (the path tracer's fog
 medium, grep `mediumFlight`: emitted only with Physical Fog compiled), ADR-0152 (Physical Fog is
 path tracing only, Direct's god rays and `volumetric_scatter.ts` gone; its transmittance dims the
-camera march's volume bodies, grep `volumeStepWeight`), ADR-0077 (Edge Polish and
+camera march's volume bodies, grep `volumeStepWeight`), ADR-0153 (a Point has a Size: one cone
+sampler for every light in NEE, one sized light tested per ray, grep `SPHERE_LIGHT_COUNT`; no area-light
+compile switch), ADR-0077 (Edge Polish and
 Step Relaxation removed from the march loop), ADR-0100 (navigation renders the same
 integrand as the final image — no cheaper motion path in `ray.ts`, `trace.ts` or
 `lighting/shared.ts`).

@@ -69,9 +69,9 @@ ${extraInvariants}
         if (intensity < 0.01) continue;
 
         float type = uLightType[i];
-        // type 1 = Directional, type 2 = Sphere area (Direct mode treats Sphere
-        // as a Point at the sphere center — physical area integration requires
-        // the path tracer; see ptAreaLights compile gate).
+        // type 1 = Directional, type 2 = a Point with a Size (UniformManager): lit as a Point at
+        // its centre, its shadow's penumbra from its size (below). The path tracer integrates it
+        // as the area light it is. @see docs/adr/0153-a-point-light-has-a-size.md
         bool isDirectional = type > 0.5 && type < 1.5;
 
         vec3 lVec = isDirectional ? uLightDir[i] : (uLightPos[i] - p);
@@ -99,10 +99,12 @@ ${extraInvariants}
         if (calcShadows && uShadows > 0.5 && uLightShadows[i] > 0.5) {
             vec3 shadowL = l;
             float shadowDist = distToLight;
-            // A Sun light is a directional light with a size: its penumbra comes from its angular
-            // half-width, whose tangent UniformManager packs in uLightRadius (grep SUN LIGHTS; 0 for
-            // a plain Directional light, which keeps the global Hardness).
-            float shK = (isDirectional && uLightRadius[i] > 0.0) ? 2.0 / uLightRadius[i] : uShadowSoftness;
+            // A light's angular size sets its penumbra. A Sun: the tangent of its angular half-width,
+            // which UniformManager packs in uLightRadius (grep SUN LIGHTS; 0 for a plain Directional
+            // light). A Point with a Size (type 2): its radius over its distance, capped at the path
+            // tracer's apparent radius (half the distance). Size 0 keeps the global Hardness.
+            float tanHalf = isDirectional ? uLightRadius[i] : (type > 1.5 ? min(uLightRadius[i] / distToLight, 0.5) : 0.0);
+            float shK = tanHalf > 0.0 ? 2.0 / tanHalf : uShadowSoftness;
 ${stochasticShadows ? `
             // Stochastic jitter (runtime toggle uAreaLights — no recompile).
             // Perturb the shadow ray within the light's disc and march
@@ -153,7 +155,7 @@ ${stochasticShadows ? `
         // sunShapes.ts DIRECT_BAKED_SUN_TYPE: on a smooth surface, while the bake is live) draws none of
         // its own (shading.ts sunsHighlight). Its type, already read, carries it: a per-light uniform
         // test here cost ~0.05 s of cold compile, a per-pixel weight 0.04 (Stage H2). A window round
-        // 1.25 keeps a Sphere light (type 2) out; isDirectional && type > 1.2 cost +0.02 s, this
+        // 1.25 keeps a sized Point (type 2) out; isDirectional && type > 1.2 cost +0.02 s, this
         // +0.01 (paired, n=7, 2026-12-19). @see docs/adr/0148
         float specW = abs(type - 1.25) < 0.1 ? 0.0 : 1.0;
 `;

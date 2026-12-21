@@ -29,6 +29,11 @@
  *               MUST read the sky without fog (1.000 both). Then a black fog, which only absorbs:
  *               the camera is at the centre of its ball, so the sky MUST read exp(-Density·Reach)
  *               of the clear sky (the proof the white rows had fog to pass through).
+ *   sized light — a Point with a Size (a sphere light, ADR-0153) in a black sky, lighting the white
+ *               lambert object: MUST read as its Size-0 self (1.000). Light sampling and the bounce
+ *               ray that hits the sphere share its light (MIS); counting either half twice, or
+ *               losing one, reads far off. (A cone of half-angle a dims a flat face by (1 + cos a)/2:
+ *               0.1% here.) Seen red 2026-12-21 with the bounce hit given full weight: 1.68.
  *
  * Seen red 2026-12-17: the sampler before the QMC rewrite read 0.986 on lambert (its
  * lobe choice and Russian roulette drew non-uniform numbers); the QMC sampler reads 0.999.
@@ -167,6 +172,33 @@ if (objPx < 2000) throw new Error(`furnace: object covers only ${objPx} pixels �
 
 let failed = false;
 console.log(`[furnace] ${W}x${H}, ${SAMPLES} samples, object ${objPx} px, sky ${skyRef.toFixed(3)}`);
+
+// A sized light against its Size-0 self (see the header): black sky (Strength 0), one headlamp
+// light behind the camera (out of frame, its ball hidden), the white lambert object.
+const LIGHT = { type: 'Point', position: { x: 1, y: 1, z: 0.5 }, fixed: true, intensity: 2, falloff: 0, falloffType: 'Quadratic',
+    range: 0, visible: true, castShadow: true, hideSphere: true };
+const objectMean = async (radius: number) => {
+    await page.evaluate(`(() => { const st = window.__store.getState();
+      st.setMaterials({ diffuse: 1, specular: 0, reflection: 0, roughness: 0.5, envIntensity: 0 });
+      st.setLighting({ lights: st.lighting.lights.map((l, i) => i === 0 ? { ...l, ...${JSON.stringify(LIGHT)}, radius: ${radius} } : { ...l, intensity: 0 }) });
+      st.setSampleCap(${SAMPLES}); window.__gmtProxy.resetAccumulation(); })()`);
+    await new Promise(r => setTimeout(r, 600));
+    await page.evaluate('window.__gmtProxy.resetAccumulation()');
+    if (!(await waitFor(SAMPLES))) throw new Error(`furnace: sized light ${radius} timed out`);
+    const r = await page.evaluate('window.__lum()') as { px: number[] };
+    let s = 0; r.px.forEach((v, i) => { if (mask[i]) s += v; });
+    return s / objPx;
+};
+{
+    const point = await objectMean(0), sized = await objectMean(0.15);
+    const ratio = sized / point;
+    const bad = !(point > 0.01) || Math.abs(ratio - 1) > GATE;
+    if (bad) failed = true;
+    console.log(`[furnace] ${'sized light r.15 / r0'.padEnd(22)} ${ratio.toFixed(3)}  (object ${point.toFixed(3)} lit by the point)${bad ? '   FAIL (gate ±' + GATE + ')' : '   ok'}`);
+    await page.evaluate(`(() => { const st = window.__store.getState();
+      st.setMaterials({ envIntensity: ${SKY} });
+      st.setLighting({ lights: st.lighting.lights.map(l => ({ ...l, intensity: 0, radius: 0 })) }); })()`);
+}
 let skyClear = 0;   // the sky's mean with no fog (the first case's), the fog rows' reference
 for (const cs of CASES) {
     if (cs.vol) {

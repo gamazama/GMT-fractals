@@ -51,7 +51,7 @@ const ShadowSettingsPopup = () => {
                                     handleInteractionEnd();
                                 }}
                                 className={`text-[9px] font-bold px-2 py-0.5 rounded border transition-colors ${areaLights ? 'bg-secondary/20 text-secondary border-secondary/50' : 'bg-surface-header text-fg-dim border-line/20'}`}
-                                title="Stochastic shadow jitter — softens Point-light shadows via accumulation. For physical area lights, use a Sphere light type instead."
+                                title="Stochastic shadow jitter — softens the shadows of lights of no size via accumulation. For a physical area light, give a Point a Size instead."
                             >
                                 Jitter
                             </button>

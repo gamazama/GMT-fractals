@@ -26,9 +26,8 @@ import { isDirectionalType } from '../../../types/graphics';
 // Light curves resolve from engine/features/modulation/paramMapping.ts. They
 // used to be duplicated verbatim in BOTH light widgets (this file and the
 // other), agreeing by luck; now they are one definition the modulation compose
-// path reads too. Sphere lights run 0..10000, every other type 0..100.
-const POWER_SPHERE_MAPPING = mappingForVirtual('lighting.light0_intensity', 'Sphere');
-const POWER_MAPPING = mappingForVirtual('lighting.light0_intensity', 'Point');
+// path reads too.
+const POWER_MAPPING = mappingForVirtual('lighting.light0_intensity');
 const RANGE_MAPPING = mappingForVirtual('lighting.light0_falloff');
 
 /**
@@ -320,32 +319,15 @@ const LightPanel = ({ state, actions }: { state: FractalState, actions: FractalA
                </div>
            )}
            
-           {/* --- Power slider (all modes) — Sphere lights get extended range.
-                It dates from when the path tracer faded them with distance² on top
-                of their own falloff; migration v9 (app-gmt/migrations.ts) now writes
-                that fade into Range + Power, and a converted light can sit anywhere
-                up to this ceiling. */}
+           {/* --- Power slider (all modes), one range for every light type (see LightControls.tsx). */}
            {currentLight.intensityUnit === 'ev' ? (
                <Slider
                  label="Power (EV)"
                  value={currentLight.intensity}
-                 min={-4} max={currentLight.type === 'Sphere' ? 20 : 10} step={0.1}
+                 min={-4} max={10} step={0.1}
                  onChange={(v) => actions.updateLight({ index: activeLight, params: { intensity: v } })}
                  mapTextInput={false}
                  overrideInputText={`${formatValue(currentLight.intensity)} EV`}
-                 dataHelpId="light.intensity"
-                 trackId={`${prefix}_intensity`}
-                 liveValue={liveModulations[`${prefix}_intensity`]}
-               />
-           ) : currentLight.type === 'Sphere' ? (
-               <Slider
-                 label="Power"
-                 value={currentLight.intensity}
-                 min={0} max={10000} step={0.01}
-                 onChange={(v) => actions.updateLight({ index: activeLight, params: { intensity: v } })}
-                 mapping={POWER_SPHERE_MAPPING}
-                 mapTextInput={false}
-                 overrideInputText={formatValue(currentLight.intensity)}
                  dataHelpId="light.intensity"
                  trackId={`${prefix}_intensity`}
                  liveValue={liveModulations[`${prefix}_intensity`]}
@@ -365,7 +347,7 @@ const LightPanel = ({ state, actions }: { state: FractalState, actions: FractalA
                />
            )}
 
-           {/* --- Range slider + Falloff type (positional lights: Point + Sphere) --- */}
+           {/* --- Range slider + Falloff type (positional lights) --- */}
            {!isDirectionalType(currentLight.type) && (
                <>
                    <Slider

@@ -531,6 +531,10 @@ feeds the Engine panel's predicted-compile-time readout.
 | `ptNEEAllLights` | *(unannotated)* | ~832ms | **832ms** |
 | `ptSobolBounce` | 50ms | ~23ms | **25ms** |
 
+> **Update 2026-12-21:** `ptAreaLights` (True Area Lights) is gone (ADR-0153): every Point has a Size,
+> and the sized-light code is always compiled in path tracing, +0.18 s cold on the boot scene (paired,
+> n = 8), counted in `ptEnabled`'s estimate. `ptReflMode` and `ptSobolBounce` went earlier (ADR-0143).
+
 The session-1 default change was annotated ~+700ms; the real cold toll was
 +2–4s. The *direction* was PT-specific: `BENCH_SHADER_HANDOFF` shows the
 Direct-scene base compiling *faster* than its estimate, so this was not a blanket

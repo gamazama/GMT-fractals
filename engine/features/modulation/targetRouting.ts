@@ -231,12 +231,8 @@ export function classifyModulationTarget(
         const idx = match ? parseInt(match[1], 10) : -1;
         const applied = !!match && idx >= 0 && idx < MAX_LIGHTS && LIGHT_PROP_SET.has(match[2]);
         if (applied) {
-            // Light "Power" curves differ by TYPE (Sphere 0..10000 log1p vs
-            // 0..100 sqrt for the rest), so the type has to come off the store.
-            const lights = (storeState.lighting as { lights?: Array<{ type?: string }> } | undefined)?.lights;
-            const lightType = lights?.[idx]?.type;
-            const v = virtualScaleFor(targetKey, lightType);
-            if (v) curve = { mapping: mappingForVirtual(targetKey, lightType), min: v.min, max: v.max };
+            const v = virtualScaleFor(targetKey);
+            if (v) curve = { mapping: mappingForVirtual(targetKey), min: v.min, max: v.max };
         }
         return { branch: 'lighting', sink: applied ? 'engine-mods' : 'none', ddfsResolved, base, noAccumReset, curve };
     }

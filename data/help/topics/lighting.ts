@@ -10,9 +10,9 @@ export const LIGHTING_TOPICS: Record<string, HelpSection> = {
 The engine utilizes a sophisticated **Physically Based Rendering (PBR)** approximation to simulate how light interacts with the infinite surfaces of the fractal.
 
 ## Light Types
-- **Point**: Standard light source. Has position and falloff.
+- **Point**: A light at a position, with falloff. Give it a **Size** and it becomes an area light: soft shadows from its size, and a real highlight on glossy surfaces. See *Light Size*.
 - **Directional**: Parallel rays from infinity. Has rotation only. No falloff.
-- **Sphere (Area)**: Physical area light with finite extent. Produces geometrically-correct soft shadows and visible specular highlights on glossy/mirror surfaces. Requires Path Tracing mode + the **True Area Lights** engine setting. See *Sphere Area Lights* topic for the full setup.
+- **Sun**: A light at infinity with a shape you can see, aimed like a Directional light.
 
 ## Top Bar Interaction
 - **Environment**: The square at the left of the light orbs opens the Ground and the Sky around the fractal (see *Environment*).
@@ -22,7 +22,7 @@ The engine utilizes a sophisticated **Physically Based Rendering (PBR)** approxi
 - **☰ Menu**: Opens options for Light Type, Intensity Unit, Falloff Curve, Duplicate, and Delete.
 - **Right-click**: Opens the quick context menu (same options as ☰, plus a help section).
 - **Drag & Drop**: Drag a light orb onto the 3D viewport to place it near the visible surface. Automatically enables shadows and gizmos on drop.
-- **Add (+)**: An empty slot's **+** asks what to add: Point, Sphere, Directional or Sun. Drag it onto the viewport instead to place a Point light where you let go.
+- **Add (+)**: An empty slot's **+** asks what to add: Point, Directional or Sun. Drag it onto the viewport instead to place a Point light where you let go.
 - **Expand (↓)**: The small chevron at the right of the light orbs expands the studio to show all 8 light slots.
 
 ## Lights
@@ -40,7 +40,7 @@ When **Show 3D helpers** is enabled (in the Advanced Light panel), Point lights 
     'light.type': {
         id: 'light.type',
         category: 'Lighting',
-        title: 'Light Type (Point / Directional / Sun / Sphere)',
+        title: 'Light Type (Point / Directional / Sun)',
         parentId: 'panel.light',
         content: `
 ### Point Light
@@ -48,7 +48,8 @@ Emits light from a specific point in space radiating outwards.
 - **Position**: X, Y, Z coordinates define the origin.
 - **Falloff**: Light gets dimmer with distance (Inverse Square Law).
 - **Shadows**: Perspective shadows that grow larger/softer with distance from the object.
-- **Visible Sphere**: Optionally adds a glowing sphere at the light's position in the scene. You can control its radius and edge softness for a sharp or hazy look.
+- **Size**: 0 (the slider's far left) is a point. Above 0 the light is a glowing ball of that radius and lights as one: an area light, with shadows that soften with its size and a highlight you can see in glossy surfaces. See *Light Size*.
+- **Visible Sphere**: With a Size, shows or hides the ball. It lights the same either way. **Edge Softness** gives the ball a sharp or hazy edge.
 
 ### Directional Light
 Emits parallel light rays from infinity.
@@ -63,62 +64,41 @@ A light at infinity with a shape you can see behind the fractal, aimed like a Di
 - **In the background** every shape is drawn crisp at any render size, in both render modes: the Sun with its darker rim, a Softbox, Strip or Ring as soft as its Edge Softness. With the Sky on, a Sun near the horizon looks flattened, as the air bends its light: about four fifths of its height on the horizon, round again about 10° up.
 - **Moon**: shows its face, from NASA's map of the Moon (north up; **Roll** turns it), lit by its phase, with a faint glow of earthshine on its dark part. With **Auto Phase** on, your first Sun light lights it, as the real Moon is lit (full when there is no Sun). Turn it off to set the **Phase** yourself: 0 is new, 0.25 first quarter (lit on the right), 0.5 full, 0.75 last quarter (lit on the left). Its light follows its phase: a crescent Moon lights the scene and the sky less than a full one.
 
-### Sphere (Area)
-Physical area light with finite extent — the most realistic option.
-- **Light Radius**: Defines the *physical size* of the light source. Larger = softer shadows, more diffused highlights.
-- **Shadows**: Geometrically correct — sharp close to the light's occluder, gradually softening with distance. Determined by physics (radius + distance), not the global Hardness slider.
-- **Specular Highlights**: Glossy and mirror surfaces show a real reflection of the light surface — the bright highlight you'd expect from a physical lamp reflecting off polished material.
-- **Visible Sphere**: Toggles only the rendered emitter ball. The light continues to integrate as an area light either way.
-- **Requires**: Path Tracing mode + the **True Area Lights** engine setting (Engine panel → Path Tracing → True Area Lights). See *Sphere Area Lights* topic for the full setup.
-- **In Direct mode**: Behaves as a Point light at the sphere's center. The per-light popover shows an amber warning when the prerequisites aren't met.
 `
     },
     'light.sphere': {
         id: 'light.sphere',
         category: 'Lighting',
-        title: 'Sphere Area Lights',
+        title: 'Light Size (Area Lights)',
         parentId: 'panel.light',
         content: `
-**Physically-correct area lights for the path tracer.** A real lamp has a finite size — its shadows are geometrically softer when far from the surface and sharper when close, and it produces visible specular reflections on polished materials. Sphere area lights deliver this; Point lights cannot.
+**A Point light with a Size is an area light**, in both render modes. A real lamp has a size: its shadows are sharp where the shadow-caster is close and soften with distance, and polished surfaces show a highlight the shape of the lamp. A point light can do neither.
 
-## How to enable
+## How to use it
+Open a Point light's popup and drag **Size** up from 0. That is all: no setting to enable, no recompile.
+- **Size** is the light's radius in scene units. 0 is a point light.
+- **Visible Sphere** shows or hides the glowing ball. The light lights the same either way, so you can hide the ball for invisible studio lighting.
+- **Edge Softness** shapes the visible ball's edge only, not the shadows.
 
-1. **Engine panel → Path Tracing → Path Tracing Core**: ON.
-2. **Engine panel → Active Mode**: Path Tracing (GI).
-3. **Engine panel → True Area Lights**: ON. This is a one-time recompile (~600 ms).
-4. **Per light**: right-click any light orb (or use the ☰ menu) and pick **Sphere (Area)**. The light gets a default radius of 0.5 — tune it to taste.
-
-If any of these are missing, the light's popover shows an amber warning explaining what's needed.
-
-## What changes vs Point lights
-
-- **Soft shadows are physical**, not faked. Width depends on the sphere's radius and the distance between occluder and surface — exactly how a lamp behaves in real life. The global *Hardness* slider does not apply.
-- **Glossy and mirror surfaces show specular highlights from the light** — a bright reflection of the sphere itself on polished material. Point lights never produced this in the path tracer.
-- **Convergence is roughly twice as fast** for scenes with sphere lights — clean shadows in ~64-128 accumulation frames instead of 256+. The PT combines two estimators (next-event sampling + BSDF sampling) using Multiple Importance Sampling.
+## What it does
+- **Path Tracing**: the light is a sphere. Shadows soften with its size and with the distance from what casts them; glossy and mirror surfaces show its reflection. The path tracer finds it two ways, from the surface and from the bounce rays that hit it, and weights the two (Multiple Importance Sampling), so the highlight cleans up quickly.
+- **Direct**: the shadow's softness comes from the light's size as seen from the surface, as a Sun's does. The light is a point at the ball's centre for everything else.
 
 ## Brightness
+A sized light fades with distance exactly as its **Falloff Curve** and **Range** say, from its centre, the same as a light of Size 0. Size changes how soft the shadows are, not how bright the light is. Very close up (nearer than two radii) the light counts as no wider than a 60° disc, so a large light next to a surface still lights it.
 
-A Sphere light fades with distance exactly as its **Falloff Curve** and **Range** say — the same controls, with the same result, as a Point light, in both Direct and Path Tracing. Pick **Quadratic** with a Range for a physically accurate inverse-square lamp, or leave Range at 0 for a light that does not fade. The radius changes how soft the shadows are, not how bright the light is. Very close up — nearer than two radii — the light is treated as no wider than a 60° disc, so a large light next to a surface still lights it.
+## Older scenes
+- A **Sphere** light (the light type before Size) opens as a Point with that Size. It looks as it did in Path Tracing; in Direct its shadows now soften with its size. With **True Area Lights** off it used to path trace as a point; now it lights as its size.
+- A Point that showed a ball now lights as that ball: its shadows are softer, by the ball's size.
+- A Point whose ball was hidden opens at Size 0, as it lit before.
+- Older path-traced Sphere lights had an extra inverse-square fade built in. When one is opened, it is rewritten with a Quadratic falloff, a Range and a Power that keep the look, so its numbers will have changed.
 
-Older path-traced scenes had an extra inverse-square fade built into their Sphere lights. When one is opened, those lights are rewritten with a Quadratic falloff, a Range and a Power that keep the look, so their numbers will have changed.
-
-## The Visible Sphere toggle
-
-For Sphere lights, the **Visible Sphere** toggle controls *only* whether the glowing emitter ball is rendered in the viewport. The light continues to integrate as an area light when off — handy for getting a clean "invisible studio lighting" look while still benefitting from the physical shadows and reflections.
-
-For Point lights the toggle keeps its old behaviour: off = invisible analytical light at zero radius.
-
-## Sliders that don't apply
-
-- **Hardness** (in the Shadow panel): Affects only Point and Directional lights.
-- **Soft Shadow Jitter** (engine panel): A separate trick for faking soft shadows on Point lights via stochastic sampling. Not used by Sphere lights — they have real area sampling instead.
-- **Edge Softness** (per-light): Controls the *visible emitter sphere's* halo shape, not the area-light shadow softness.
+## Settings that don't apply to a sized light
+- **Hardness** (Shadows): sets the softness of lights of no size only.
+- **Shadow Jitter**: softens the shadows of lights of no size. A sized light's softness comes from its size.
 
 ## Performance
-
-- One-time compile cost: ~600 ms when you enable True Area Lights.
-- Per-frame GPU cost scales with the number of Sphere lights (each bounce ray tests against every sphere light). Default 3-light scenes are fine. With 8+ Sphere lights enabled, the cost may show up — bench-verify if needed.
-- Default scenes that don't enable True Area Lights pay no cost — the new code paths are stripped at GPU compile.
+No compile switch and no cost per frame. With several sized lights, each bounce ray tests one of them, picked at random.
 `
     },
     'light.rot': {
@@ -235,11 +215,11 @@ Each light has its own **Cast Shadow** checkbox, so you can choose exactly which
 We do not use Shadow Maps (rasterization) or BVH Raytracing. We march a ray from the surface *towards* the light.
 
 ## Parameters
-- **Hardness**: Controls penumbra width for **Point and Directional lights only**. Uses a logarithmic scale.
+- **Hardness**: Controls penumbra width for **lights of no size** (a Point of Size 0, a Directional light). Uses a logarithmic scale.
   - **Low (2–10)**: Pin-point light source. Sharp, hard shadows.
   - **Medium (50–200)**: Moderate-sized light. Visible penumbra.
   - **High (500–2000)**: Very large light. Extremely soft, diffuse shadows.
-  - *Sphere area lights ignore this — their softness comes from physical sphere sampling.*
+  - *A Point with a Size, and a Sun, ignore this: their softness comes from their size.*
 - **Intensity**: The opacity of the shadow. Lower this to simulate ambient light filling in the dark spots.
 - **Bias**: **Critical Setting**.
   - Pushes the shadow start point away from the surface.
@@ -249,7 +229,7 @@ We do not use Shadow Maps (rasterization) or BVH Raytracing. We march a ray from
 ## Soft Shadow Jitter (formerly "Area Lights")
 A **compile-time feature** — enable it in the shadow settings to recompile the shader with stochastic shadow code. Once on, the engine perturbs the shadow ray within a cone to *fake* soft shadows on Point and Directional lights via accumulation. This is a fast approximation, not physically correct.
 
-For *true* area lights with geometrically-correct soft shadows + visible specular highlights, use the **Sphere** light type instead — see *Sphere Area Lights* topic. The two systems are independent: jitter still works for Point lights, sphere sampling drives Sphere lights.
+For *true* area lights with geometrically-correct soft shadows and visible highlights, give a Point a **Size** instead (see *Light Size*). Jitter softens lights of no size; a sized light's softness comes from its size.
 
 ### Shadow Quality Levels
 - **Hard Only**: Traditional sharp shadows with no stochastic sampling. Fastest.

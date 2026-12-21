@@ -47,7 +47,7 @@ export interface GradientConfig {
  *  exactly as a Directional light and always world-anchored (`fixed` is ignored). The path
  *  tracer bakes it into the environment; Direct mode lights it as a directional light.
  *  MUST stay identical in engine-gmt/types/graphics.ts and types/graphics.ts. */
-export type LightType = 'Point' | 'Directional' | 'Sphere' | 'Sun';
+export type LightType = 'Point' | 'Directional' | 'Sun';
 
 /** The look of a Sun light: a disc (Sun, with limb darkening; Moon, lit from the first Sun), a
  *  rectangle (Softbox, Strip) or a Ring, for daylight and studio setups. */
@@ -83,23 +83,17 @@ export interface LightParams {
     range?: number;
     // Intensity unit: 'raw' = linear multiplier, 'ev' = exposure value (stops, 2^ev).
     intensityUnit?: IntensityUnit;
-    // Visible radius in world-space units. 0 = invisible analytical light.
+    // A Point's Size: the radius, in world units, of the sphere it lights as (an area light) and of
+    // its visible ball. 0 = a point light. (A 'Sphere' light type had this until 2026-12-21; saves
+    // load it as a Point that keeps its radius, migration v13.) @see docs/adr/0153-a-point-light-has-a-size.md
     radius?: number;
     // Soft edge width as a fraction of radius. 0 = hard edge, 1 = fade extends one full radius beyond sphere.
     // A Sun light: the edge's fade as a fraction of the shape's half-size (a ring's: its half-thickness).
     softness?: number;
-    // Hide the visible emitter sphere from the viewport. For Sphere area lights
-    // this lets the user keep the physical light radius active for area sampling
-    // while suppressing the rendered glowing ball. Defaults to false.
-    hideEmitter?: boolean;
-    // Bookkeeping for migration v9 (app-gmt/migrations.ts), read by nothing else.
-    // Until 2026-10-13 the path tracer gave a Sphere light a built-in
-    // inverse-square on top of its own falloff; v9 rewrites such a light's
-    // Falloff / Range / Power so it keeps its look under the one falloff model.
-    // Saves do not record which migrations ran, so this key is what stops the
-    // rewrite repeating: a Sphere light WITHOUT it is an unconverted old one.
-    // Anything that makes a light a Sphere must therefore set it.
-    unifiedFalloff?: boolean;
+    // Hide a Point's visible ball; it still lights as its Size. (A Sphere light's `hideEmitter` until
+    // 2026-12-21: migration v13 moves it here, or, on a Point, where it hid a ball that never lit,
+    // drops the light's Size so it keeps its look.)
+    hideSphere?: boolean;
     // Sun lights only (type 'Sun'; defaults per shape: engine-gmt/features/sunsky/sunShapes.ts).
     shape?: SunShape;
     /** Main angular size, degrees: a disc's diameter, a rectangle's height, a ring's outer diameter. */

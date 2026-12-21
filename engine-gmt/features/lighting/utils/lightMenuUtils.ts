@@ -14,8 +14,7 @@ import { MAX_LIGHTS } from '../../../../data/constants';
 
 /**
  * The patch that makes a light a Sun (ADR-0144): world-anchored (a camera-attached light keeps
- * its direction on screen as it becomes so), shaped like the real sun unless it was a Sun before,
- * and at Power 1 if it was a Sphere (whose Power runs to 10000).
+ * its direction on screen as it becomes so), shaped like the real sun unless it was a Sun before.
  */
 export function sunTypePatch(light: LightParams): Partial<LightParams> {
     const s = sunShapeOf(light);
@@ -24,7 +23,6 @@ export function sunTypePatch(light: LightParams): Partial<LightParams> {
         type: 'Sun', fixed: false, shape: s.shape, size: s.size, aspect: s.aspect, roll: s.roll,
         softness: fresh ? SUN_SHAPES[s.shape].softness : s.softness,
     };
-    if (light.type === 'Sphere') patch.intensity = light.intensityUnit === 'ev' ? 0 : 1;
     const cam = light.fixed ? getViewportCamera() : null;
     if (cam) {
         const r = light.rotation;
@@ -58,17 +56,7 @@ export function sunShapePatch(light: LightParams, shape: SunShape): Partial<Ligh
  */
 export function lightTypePatch(light: LightParams, type: LightType): Partial<LightParams> {
     switch (type) {
-        case 'Sphere':
-            // Sphere area lights need finite extent (shader rejects radius<0.001).
-            // The light keeps its Falloff and Range, so it is as bright as it
-            // was. `unifiedFalloff` is migration bookkeeping: a Sphere saved
-            // without it reads as a pre-2026-10-13 light and v9 would rewrite
-            // its falloff on the next load (see LightParams.unifiedFalloff).
-            return {
-                type: 'Sphere',
-                radius: (light.radius && light.radius > 0.001) ? light.radius : 0.5,
-                unifiedFalloff: true,
-            };
+        // (An area light is a Point with a Size, ADR-0153: the Sphere type and its case here went.)
         case 'Sun':
             return light.type === 'Sun' ? {} : sunTypePatch(light);
         default:
@@ -170,11 +158,6 @@ export function buildCoreLightMenuItems(
             label: 'Directional',
             checked: light.type === 'Directional',
             action: () => onUpdate(lightTypePatch(light, 'Directional'))
-        },
-        {
-            label: 'Sphere (Area)',
-            checked: light.type === 'Sphere',
-            action: () => onUpdate(lightTypePatch(light, 'Sphere'))
         },
         {
             // A light at infinity with a size and a Shape (sun, moon, softbox, strip, ring), part

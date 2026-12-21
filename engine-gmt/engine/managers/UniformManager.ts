@@ -10,6 +10,7 @@ import { EngineRenderState } from '../FractalEngine';
 import { sunIrradiance } from '../../features/sunsky/sunSky';
 import { sunShapeOf, sunHalfAngle, sunUpAxis, skySuns, moonLightOf, MOON_PHASE_DEFAULT, DIRECT_BAKED_SUN_MIN, DIRECT_BAKED_SUN_TYPE, DIRECT_BAKED_SUN_ROUGH, type EnvSun } from '../../features/sunsky/sunShapes';
 import { envBackdropScale } from '../../features/envLevels';
+import { SPHERE_LIGHT_COUNT, SPHERE_LIGHT_IDX } from '../../shaders/chunks/pathtracer';
 import type { GeometryState } from '../../features/geometry';
 import type { DerivedRotationSpec } from '../../types/fractal';
 import { mb3dEulerToMat3, mb3dSixPlaneToMat4, sinCosDeg, DEG_TO_RAD } from '../../utils/rotationMath';
@@ -469,8 +470,10 @@ export class UniformManager {
 
                 const isSun         = l.type === 'Sun';
                 const isDirectional = l.type === 'Directional' || isSun;   // a Sun is aimed exactly as a Directional light
-                const isSphere      = l.type === 'Sphere';
-                typeArr[i] = isDirectional ? 1.0 : (isSphere ? 2.0 : 0.0);
+                // A Point with a Size is an area light of that radius (ADR-0153): type 2 to the
+                // shaders (the path tracer's sized lights, Direct's penumbra from its size).
+                const sized         = !isDirectional && (l.radius ?? 0) > 0.001;
+                typeArr[i] = isDirectional ? 1.0 : (sized ? 2.0 : 0.0);
                 // EV→linear conversion: 2^ev. Raw mode passes through unchanged.
                 const baseIntensity = (l.intensityUnit === 'ev') ? Math.pow(2, l.intensity + dIntensity) : (l.intensity + dIntensity);
                 intArr[i] = l.visible ? Math.max(0, baseIntensity) : 0.0;
@@ -504,7 +507,7 @@ export class UniformManager {
                     }
                     radArr[i] = l.radius ?? 0.0;
                     sofArr[i] = l.softness ?? 0.0;
-                    hideArr[i] = l.hideEmitter ? 1.0 : 0.0;
+                    hideArr[i] = l.hideSphere ? 1.0 : 0.0;
 
                     // Position / rotation may be omitted on legacy presets
                     // (e.g. older formulas with lights-array entries that
@@ -601,6 +604,17 @@ export class UniformManager {
             // Slots past the list would keep their last values, and the path tracer picks
             // lights by intensity: a deleted light went on lighting PT renders (2026-12-17).
             for (let i = count; i < MAX_LIGHTS; i++) intArr[i] = 0;
+            // SPHERE_LIGHT_COUNT: the path tracer's list of its sized lights, the ones it samples
+            // (intensity above 0.01, as ptActiveLight counts them). A bounce ray tests one of them,
+            // picked from this list (pathtracer.ts, grep bounceLightT). @see docs/adr/0153
+            const sphereIdx = this.uniforms[SPHERE_LIGHT_IDX]?.value as number[] | undefined;
+            const sphereCount = this.uniforms[SPHERE_LIGHT_COUNT];
+            if (sphereIdx && sphereCount) {
+                let n = 0;
+                for (let i = 0; i < count; i++) if (typeArr[i] > 1.5 && intArr[i] > 0.01) sphereIdx[n++] = i;
+                for (let k = n; k < MAX_LIGHTS; k++) sphereIdx[k] = 0;
+                sphereCount.value = n;
+            }
         }
 
         // --- 3-STAGE ROTATION MATRIX UPDATE (Branchless via mix) ---

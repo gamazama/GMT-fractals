@@ -113,10 +113,11 @@ export interface VirtualScale {
  * `ParamConfig` to carry a `scale`. The light array is the whole population:
  * `lighting.light<i>_<prop>` addresses an element of `lighting.lights[]`.
  *
- * Keyed by the LIGHT_PROPS name. `intensity` is resolved dynamically (it
- * depends on the light's type) — see `virtualScaleFor`.
+ * Keyed by the LIGHT_PROPS name.
  */
 const LIGHT_SCALES: Record<string, VirtualScale> = {
+    // "Power" 0..100 with a sqrt feel, every light type.
+    intensity: { scale: 'square', min: 0, max: 100 },
     // "Range"/falloff 0..100, reaches 0.
     falloff: { scale: 'log1p', min: 0, max: 100 },
     // Position + rotation tracks are linear; listed as linear rather than
@@ -129,36 +130,25 @@ const LIGHT_SCALES: Record<string, VirtualScale> = {
     rotZ: { scale: 'linear', min: -Math.PI, max: Math.PI },
 };
 
-/** Sphere lights' "Power" runs 0..10000; every other type 0..100 with a sqrt feel. */
-const INTENSITY_SPHERE: VirtualScale = { scale: 'log1p', min: 0, max: 10000 };
-const INTENSITY_OTHER: VirtualScale = { scale: 'square', min: 0, max: 100 };
-
-/** Light "Radius" — floors at 0.0001, no hard 0. */
+/** Light "Radius", a Point's Size — an exact 0 (a point light) at the far left, then log from
+ *  0.0001. (No hard 0 until 2026-12-21, when a Visible Sphere toggle set 0.) */
 export const LIGHT_RADIUS_SCALE: VirtualScale =
-    { scale: 'log', min: 0.0001, max: 5, reserveZero: false };
+    { scale: 'log', min: 0.0001, max: 5, reserveZero: true };
 
 /**
  * Curve for a virtual (non-DDFS) modulation target, or `undefined` when the
- * target isn't one.
- *
- * @param lightType the `type` of the addressed light, when known. Intensity's
- *   curve differs by type, and reading it from the store snapshot is what lets
- *   a Sphere light's 0..10000 track compensate differently from a Point's
- *   0..100 — the same asymmetry the two light widgets already encode.
+ * target isn't one. (Until 2026-12-21 a light's Power curve depended on its
+ * type: a Sphere light ran 0..10000. Every light type now has one.)
  */
-export function virtualScaleFor(target: string, lightType?: string): VirtualScale | undefined {
+export function virtualScaleFor(target: string): VirtualScale | undefined {
     const m = target.match(/^lighting\.light(\d+)_(\w+)$/);
     if (!m) return undefined;
-    const prop = m[2];
-    if (prop === 'intensity') {
-        return lightType === 'Sphere' ? INTENSITY_SPHERE : INTENSITY_OTHER;
-    }
-    return LIGHT_SCALES[prop];
+    return LIGHT_SCALES[m[2]];
 }
 
 /** Build the mapping for a virtual target in one call. */
-export function mappingForVirtual(target: string, lightType?: string): ValueMapping | undefined {
-    const v = virtualScaleFor(target, lightType);
+export function mappingForVirtual(target: string): ValueMapping | undefined {
+    const v = virtualScaleFor(target);
     if (!v) return undefined;
     return mappingForScale(v.scale, v.min, v.max, { reserveZero: v.reserveZero });
 }

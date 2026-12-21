@@ -10,7 +10,7 @@
  *     with a placeholder solid fallback when the render isn't present yet)
  *   • a one-node camera carrying GMT's camera animation
  *   • a scene-centre null at the look-at (origin for parented 3D layers)
- *   • a null per positional (Point / Sphere) light
+ *   • a null per positional (Point) light
  *   • a hidden "controls" solid exposing the chosen animated scalar
  *     params as keyframed Slider Controls
  *

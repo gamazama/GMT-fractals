@@ -83,7 +83,7 @@ export const sampleScene = (opts: SceneSamplerOptions): SceneSample => {
     const lightIdx: number[] = [];
     const lightMeta: Array<{ name: string }> = [];
     allLights0.forEach((l, i) => {
-        if (l.type === 'Point' || l.type === 'Sphere') {
+        if (l.type === 'Point') {
             lightIdx.push(i);
             lightMeta.push({ name: `GMT ${l.type} Light ${lightIdx.length}` });
         }

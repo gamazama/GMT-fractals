@@ -62,20 +62,20 @@ console.log('\n[1] lifted widget curves match their original definitions');
   // FormulaParamsWidget: const ITERATIONS_MAPPING = createPowMapping(1, 500, 3)
   sameCurve(createPowMapping(1, 500, 3), mappingForScale('cube', 1, 500), 1, 500, 'iterations pow-3');
 
-  // Both light widgets: createLog1pMapping(10000) / createPowMapping(0,100,2) / createLog1pMapping(100)
-  sameCurve(createLog1pMapping(10000), mappingForVirtual('lighting.light0_intensity', 'Sphere'),
-    0, 10000, 'sphere-light Power log1p');
-  sameCurve(createPowMapping(0, 100, 2), mappingForVirtual('lighting.light0_intensity', 'Point'),
-    0, 100, 'other-light Power pow-2');
+  // Both light widgets: createPowMapping(0,100,2) / createLog1pMapping(100). (A Sphere light's
+  // Power ran log1p to 10000 until the type went, 2026-12-21: one Power curve for every light.)
+  sameCurve(createPowMapping(0, 100, 2), mappingForVirtual('lighting.light0_intensity'),
+    0, 100, 'light Power pow-2');
   sameCurve(createLog1pMapping(100), mappingForVirtual('lighting.light0_falloff'),
     0, 100, 'light Range log1p');
 
-  // LightControls: createLogMapping(0.0001, 5, { reserveZero: false })
+  // LightControls: a Point's Size, createLogMapping(0.0001, 5, { reserveZero: true }) — an exact 0
+  // (a point light) at the far left since 2026-12-21 (no reserved zero before).
   sameCurve(
-    createLogMapping(0.0001, 5, { reserveZero: false }),
+    createLogMapping(0.0001, 5, { reserveZero: true }),
     mappingForScale(LIGHT_RADIUS_SCALE.scale, LIGHT_RADIUS_SCALE.min, LIGHT_RADIUS_SCALE.max,
       { reserveZero: LIGHT_RADIUS_SCALE.reserveZero }),
-    0.0001, 5, 'light Radius log (no reserved zero)');
+    0.0001, 5, 'light Size log (reserved zero)');
 }
 
 console.log('\n[2] AutoFeaturePanel curves are unchanged for every scale-declared param');

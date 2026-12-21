@@ -30,7 +30,7 @@ const isPathTracing = (state: any): boolean =>
     state?.renderMode === 'PathTracing' || state?.renderMode === 1.0 || state?.lighting?.renderMode === 1.0;
 
 /** The PT-family compile switches (ptEnabled + everything parented under it:
- *  ptAreaLights, ptNEEAllLights, …). MEASURED
+ *  ptNEEAllLights, …). MEASURED
  *  2026-06-20: these cost ~nothing in Direct render — the path-tracer GLSL only
  *  compiles when renderMode=PathTracing. So they're counted ONLY in PT, else
  *  Direct estimates were inflated by ~3.7s (ptEnabled 2.5s + env sampling 1.7s; both are ptEnabled's since ADR-0143) for

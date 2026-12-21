@@ -1,5 +1,10 @@
 # ADR-0074: Area-light PT shadows fold into a single shadow march
 
+> **Update 2026-12-21 (ADR-0153; decision unchanged):** `ptAreaLights` and `PT_AREA_LIGHTS` are deleted:
+> every Point has a Size, and a sized light is an area light with no compile switch. Its shadow is still
+> the one march, aimed by NEE's cone sampler (`shadowLogic` marches toward `sampleDir`), which also
+> carries Shadow Jitter's cone; the jitter block quoted below is gone.
+
 **Date:** 2026-06-19
 **Status:** Accepted
 **Scope:** `engine-gmt/shaders/chunks/pathtracer.ts` (`shadowLogic`), compile-time

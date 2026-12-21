@@ -1,5 +1,9 @@
 # ADR-0143: The path tracer has one quality
 
+> **Update 2026-12-21 (ADR-0153; decision unchanged):** True Area Lights (`ptAreaLights`) is deleted: a
+> Point with a Size is an area light in every path-traced render. Sample All Lights is the one scene
+> switch left of the two named below.
+
 **Status:** Accepted, 2026-12-18. The owner's call: "remove the path tracer's quality tiers".
 
 ## Context

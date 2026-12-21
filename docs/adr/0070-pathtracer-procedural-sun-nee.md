@@ -1,5 +1,9 @@
 # ADR-0070: Path tracer importance-samples the procedural sky's sun (mixture NEE)
 
+> **Update 2026-12-21 (ADR-0153; decision unchanged):** `PT_AREA_LIGHTS` and `intersectAreaLight` are
+> deleted. The env-NEE ray's area-light test is now one sphere test against the sized light the bounce
+> picked (pathtracer.ts, grep `envNEERo`), in every path-traced render.
+
 > **Update 2026-12-18 (ADR-0143; decision unchanged):** `ptReflMode` is deleted and `PT_ENV_MIS` is
 > always compiled in path tracing, so this env NEE runs in every path-traced render; the
 > Consequences' "Engages only when Env MIS is on" no longer limits it.

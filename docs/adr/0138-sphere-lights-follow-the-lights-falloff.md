@@ -1,5 +1,10 @@
 # ADR-0138: A Sphere light's distance law is the light's own Falloff, in both render modes
 
+> **Update 2026-12-21 (ADR-0153; decision unchanged):** the Sphere light type is gone: a Point with a
+> Size is the sphere light, in both render modes, and keeps this distance law. `unifiedFalloff` left
+> `graphics.ts` and `lightMenuUtils.ts`: migration v13 turns every Sphere into a Point after v9 has run
+> and deletes the mark, so v9 (which reads Spheres only) still converts an old scene exactly once.
+
 - **Status:** Accepted
 - **Date:** 2026-10-13
 - **Relates to:** ADR-0074 (area-light shadows fold into one march), ADR-0093 (its 2026-10-13 update:

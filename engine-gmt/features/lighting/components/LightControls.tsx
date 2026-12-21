@@ -29,15 +29,15 @@ import { useTutorAnchor, mergeRefs } from '../../../../engine/plugins/Tutorial';
 
 // Canonical slider mappings for the per-light controls — module-scope so they
 // aren't reallocated per render. See components/inputs/primitives/FormatUtils.
+// A Point's Size: an exact 0 (a point light) at the far left, then log.
 const RADIUS_MAPPING = mappingForScale(
     LIGHT_RADIUS_SCALE.scale, LIGHT_RADIUS_SCALE.min, LIGHT_RADIUS_SCALE.max,
     { reserveZero: LIGHT_RADIUS_SCALE.reserveZero });
 // Light curves resolve from engine/features/modulation/paramMapping.ts. They
 // used to be duplicated verbatim in BOTH light widgets (this file and the
 // other), agreeing by luck; now they are one definition the modulation compose
-// path reads too. Sphere lights run 0..10000, every other type 0..100.
-const POWER_SPHERE_MAPPING = mappingForVirtual('lighting.light0_intensity', 'Sphere');
-const POWER_MAPPING = mappingForVirtual('lighting.light0_intensity', 'Point');
+// path reads too.
+const POWER_MAPPING = mappingForVirtual('lighting.light0_intensity');
 const RANGE_MAPPING = mappingForVirtual('lighting.light0_falloff');
 /** A Sun's angular size, degrees: from a tenth of the real sun to a wall of light. */
 const SUN_SIZE_MAPPING = mappingForScale('log', 0.05, 120);
@@ -183,9 +183,6 @@ export const LightOrb = ({ index, color, active, type, rotation, onClick, onDrag
 
 export const LightSettingsContent = ({ index, onClose, detached = false, onHandlePointerDown }: { index: number; onClose?: () => void; detached?: boolean; onHandlePointerDown?: (e: React.PointerEvent) => void }) => {
     const light = useEngineStore(s => getLightFromSlice(s.lighting, index));
-    const renderMode = useEngineStore(s => s.lighting?.renderMode);
-    const ptAreaLights = useEngineStore(s => s.lighting?.ptAreaLights);
-    const setLighting = useEngineStore(s => s.setLighting);
     const updateLight = useEngineStore(s => s.updateLight);
     const openContextMenu = useEngineStore(s => s.openContextMenu);
     const { handleInteractionStart, handleInteractionEnd } = useEngineStore();
@@ -432,61 +429,53 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
         );
     };
 
-    // For Sphere lights the "Visible Sphere" toggle controls only the rendered
-    // emitter via hideEmitter — radius stays > 0 so area sampling is unaffected.
-    // Point lights keep the legacy radius==0 means "invisible analytical light".
-    const renderEmitterSection = () => {
+    // A Point's Size (ADR-0153): the radius of the sphere it lights as, and of its visible ball.
+    // 0 (the slider's far left) is a point light; above it, an area light whose shadows soften with
+    // its size in both render modes. Visible Sphere shows or hides the ball: it lights the same.
+    const renderSizeSection = () => {
         if (isDirectionalType(light.type)) return null;
-        const isSphereLight = light.type === 'Sphere';
-        const emitterShown = isSphereLight ? !light.hideEmitter : (light.radius ?? 0) > 0.001;
-        const showSliders = isSphereLight || emitterShown;
-        const onToggle = () => {
-            handleInteractionStart('param');
-            if (isSphereLight) {
-                updateLight({ index, params: { hideEmitter: emitterShown } });
-            } else {
-                updateLight({ index, params: { radius: emitterShown ? 0 : 0.1 } });
-            }
-            handleInteractionEnd();
-        };
+        const radius = light.radius ?? 0;
+        const sized = radius > 0.001;   // as UniformManager reads it
         return (
             <div className="space-y-1">
-                <div className="flex items-center justify-between px-2">
-                    <label className="text-xs text-fg-muted font-medium">Visible Sphere</label>
-                    <button
-                        onClick={onToggle}
-                        className={`text-[9px] font-bold px-2 py-0.5 rounded border transition-colors ${
-                            emitterShown
-                                ? 'bg-accent-500/20 text-accent-300 border-accent-500/50'
-                                : 'bg-line/5 text-fg-muted border-line/20 hover:border-line/40'
-                        }`}
-                        title={isSphereLight
-                            ? 'Show or hide the visible emitter ball. Light continues to integrate as an area light either way.'
-                            : 'Toggle visible emitter sphere. Off = invisible analytical point light.'}
-                    >
-                        {emitterShown ? 'ON' : 'OFF'}
-                    </button>
-                </div>
-                {showSliders && (
-                    <>
-                        <Slider
-                            label={isSphereLight ? 'Light Radius' : 'Sphere Radius'}
-                            value={light.radius ?? 0.1}
-                            min={0.0001} max={5.0} step={0.0001}
-                            mapping={RADIUS_MAPPING}
-                            mapTextInput={false}
-                            overrideInputText={formatValue(light.radius ?? 0.1)}
-                            onChange={(v) => updateLight({ index, params: { radius: v } })}
-                            trackId={`${prefix}_radius`}
-                        />
-                        <Slider
-                            label="Edge Softness"
-                            value={light.softness ?? 0.0}
-                            min={0} max={2.0} step={0.01}
-                            onChange={(v) => updateLight({ index, params: { softness: v } })}
-                            trackId={`${prefix}_softness`}
-                        />
-                    </>
+                <Slider
+                    label="Size"
+                    value={radius}
+                    min={0} max={5.0} step={0.0001}
+                    mapping={RADIUS_MAPPING}
+                    mapTextInput={false}
+                    overrideInputText={formatValue(radius)}
+                    onChange={(v) => updateLight({ index, params: { radius: v } })}
+                    trackId={`${prefix}_radius`}
+                />
+                {sized && (
+                    <div className="flex items-center justify-between px-2">
+                        <label className="text-xs text-fg-muted font-medium">Visible Sphere</label>
+                        <button
+                            onClick={() => {
+                                handleInteractionStart('param');
+                                updateLight({ index, params: { hideSphere: !light.hideSphere } });
+                                handleInteractionEnd();
+                            }}
+                            className={`text-[9px] font-bold px-2 py-0.5 rounded border transition-colors ${
+                                !light.hideSphere
+                                    ? 'bg-accent-500/20 text-accent-300 border-accent-500/50'
+                                    : 'bg-line/5 text-fg-muted border-line/20 hover:border-line/40'
+                            }`}
+                            title="Show or hide the light's ball. It lights the same either way, as an area light of its Size."
+                        >
+                            {!light.hideSphere ? 'ON' : 'OFF'}
+                        </button>
+                    </div>
+                )}
+                {sized && !light.hideSphere && (
+                    <Slider
+                        label="Edge Softness"
+                        value={light.softness ?? 0.0}
+                        min={0} max={2.0} step={0.01}
+                        onChange={(v) => updateLight({ index, params: { softness: v } })}
+                        trackId={`${prefix}_softness`}
+                    />
                 )}
             </div>
         );
@@ -526,29 +515,6 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                     </>}
                 />
 
-                {light.type === 'Sphere' && (renderMode !== 1.0 || !ptAreaLights) && (
-                    <div className="mx-2 text-[10px] text-warn bg-warn/15 border border-warn/30 rounded px-2 py-1 leading-tight space-y-1">
-                        <div>
-                            Sphere area lights need Path Tracing mode + True Area Lights. Currently rendering as a Point at the sphere center.
-                        </div>
-                        <button
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                const updates: Record<string, any> = {};
-                                if (renderMode !== 1.0) updates.renderMode = 1.0;
-                                if (!ptAreaLights) updates.ptAreaLights = true;
-                                if (Object.keys(updates).length === 0) return;
-                                // CompileScheduler emits is_compiling on rebuild boundary.
-                                setLighting(updates);
-                            }}
-                            className="px-2 py-0.5 bg-warn/30 hover:bg-warn/50 text-warn text-[9px] font-bold rounded transition-colors w-full"
-                            title="Switches to Path Tracing and compiles in True Area Lights support."
-                        >
-                            Enable & Compile
-                        </button>
-                    </div>
-                )}
-
                 <div className="space-y-1">
                     {/* Add Direction Control for Sun Lights */}
                     {isDirectionalType(light.type) && (
@@ -564,31 +530,17 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                         </div>
                     )}
 
-                    {/* Sphere lights get EV ceiling 20 (≈1M×) and raw ceiling 10000 with
-                        log mapping. That dates from when the path tracer faded them with
-                        distance² on top of their own falloff; migration v9
-                        (app-gmt/migrations.ts) now writes that fade into Range + Power, and
-                        a converted light can sit anywhere up to these ceilings — which the
-                        migration reads. Point/Directional lights keep the original ranges. */}
+                    {/* One Power range for every light type. (A Sphere light, until 2026-12-21,
+                        ran to EV 20 / raw 10000: an old one loads as a Point and keeps its Power,
+                        which the slider shows at its end until it is dragged.) */}
                     {light.intensityUnit === 'ev' ? (
                         <Slider
                             label="Power (EV)"
                             value={light.intensity}
-                            min={-4} max={light.type === 'Sphere' ? 20 : 10} step={0.1}
+                            min={-4} max={10} step={0.1}
                             onChange={(v) => updateLight({ index, params: { intensity: v } })}
                             mapTextInput={false}
                             overrideInputText={`${formatValue(light.intensity)} EV`}
-                            trackId={`${prefix}_intensity`}
-                        />
-                    ) : light.type === 'Sphere' ? (
-                        <Slider
-                            label="Power"
-                            value={light.intensity}
-                            min={0} max={10000} step={0.01}
-                            onChange={(v) => updateLight({ index, params: { intensity: v } })}
-                            mapping={POWER_SPHERE_MAPPING}
-                            mapTextInput={false}
-                            overrideInputText={formatValue(light.intensity)}
                             trackId={`${prefix}_intensity`}
                         />
                     ) : (
@@ -619,7 +571,7 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
                             trackId={`${prefix}_range`}
                         />
                     )}
-                    {renderEmitterSection()}
+                    {renderSizeSection()}
                     {isSun && renderSunShapeSection()}
                 </div>
 

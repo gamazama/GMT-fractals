@@ -17,10 +17,10 @@
  *   - 3-light collapsed view + 8-light expanded 3x3 grid (click to
  *     toggle enable, context-menu for per-light settings, drag to
  *     move a light into 3D space via the SingleLightGizmo overlay).
- *     Drag placement lives in useInteractionManager: Point/Sphere lights
+ *     Drag placement lives in useInteractionManager: Point lights
  *     land at the ray-hit surface; Directional lights are AIMED by mapping
  *     the drop point through the Heliotrope pad logic (padCoordToLightEuler).
- *   - Empty (+) slot: a click opens the "Add Light" menu (Point, Sphere,
+ *   - Empty (+) slot: a click opens the "Add Light" menu (Point,
  *     Directional, Sun; one undo entry each, newLightPatch aims a Directional
  *     or Sun from the camera; then Sun & Sky (replace), which swaps every light
  *     for one Sun under the Sky, sunsky/skyTurnOn.ts replaceWithSunAndSky);
@@ -319,7 +319,6 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
         openContextMenu(r.left, r.bottom + 4, [
             { label: 'Add Light', isHeader: true },
             { label: 'Point', action: () => addLightOfType('Point') },
-            { label: 'Sphere', action: () => addLightOfType('Sphere') },
             { label: 'Directional', action: () => addLightOfType('Directional') },
             { label: 'Sun', action: () => addLightOfType('Sun') },
             { label: 'Sun & Sky (replace)', action: () => {
