@@ -494,7 +494,8 @@ export class UniformManager {
                     // Pack falloff into branchless polynomial coefficients:
                     // falArr = d² coefficient, typArr = d coefficient
                     // Power+Range model: if range > 0, compute k from range; else use raw falloff
-                    const range = l.range ?? 0;
+                    // An LFO or link on Range (the `falloff` target) moves whichever of the two is in use.
+                    const range = (l.range ?? 0) > 0.001 ? Math.max(0.01, l.range! + dFalloff) : 0;
                     const ft = l.falloffType;
                     if (ft === 'Linear') {
                         // att = 1/(1 + k·d) → k = 99/range for 1% at range

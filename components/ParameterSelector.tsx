@@ -45,7 +45,7 @@ const PRIORITY_ORDER = ['coreMath', 'geometry', 'materials', 'coloring', 'atmosp
 // offered).
 const LIGHT_PROP_LABELS: Record<string, string> = {
     intensity: 'Intensity',
-    falloff: 'Falloff',
+    falloff: 'Range',
     posX: 'Pos X', posY: 'Pos Y', posZ: 'Pos Z',
     rotX: 'Rot X', rotY: 'Rot Y', rotZ: 'Rot Z',
 };

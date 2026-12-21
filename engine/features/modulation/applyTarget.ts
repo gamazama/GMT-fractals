@@ -197,9 +197,12 @@ export function planModulationTarget(
             const prop = match[2];
             // Must stay in step with LIGHT_PROPS in targetRouting.ts and with the
             // `modulations[...]` reads in UniformManager's light loop.
+            // `falloff` drives the light's Range when it has one, else (Range Infinite) its raw
+            // falloff coefficient: the one of the two that shapes the light.
+            const ranged = prop === 'falloff' && (l.range ?? 0) > 0.001;
             const natural =
                 prop === 'intensity' ? l.intensity
-                : prop === 'falloff' ? l.falloff
+                : prop === 'falloff' ? (ranged ? l.range : l.falloff)
                 : prop === 'posX' ? l.position?.x
                 : prop === 'posY' ? l.position?.y
                 : prop === 'posZ' ? l.position?.z
@@ -211,7 +214,7 @@ export function planModulationTarget(
 
             const b = recording ? cleanBase!(targetKey, natural) : natural;
             plan.live = mod(b);
-            if (recording) plan.records.push({ trackId: targetKey, value: mod(b) });
+            if (recording) plan.records.push({ trackId: ranged ? targetKey.replace('_falloff', '_range') : targetKey, value: mod(b) });
             plan.engineMods.push([targetKey, offset]);
             return plan;
         }
