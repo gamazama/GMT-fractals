@@ -416,7 +416,7 @@ page.on('console', (m) => {
     if (c) compileLog.push({ formula: c[1], gpuMs: +c[2] });
 });
 await page.goto(BASE_URL + '/', { waitUntil: 'domcontentloaded', timeout: 90_000 });
-await page.waitForFunction('window.__gmtProxy && window.__gmtProxy.hasCompiledShader && !window.__gmtProxy.isCompiling', { timeout: 120_000, polling: 100 });
+await page.waitForFunction('window.__gmtProxy && window.__gmtProxy.hasCompiledShader && !window.__gmtProxy.isCompiling', undefined, { timeout: 120_000, polling: 100 });
 await page.evaluate(IN_PAGE);
 const gpu = await page.evaluate('window.__gmtProxy.gpuInfo') as string;
 // COLD COMPILE: the boot scene's Direct shader (just compiled), then the same scene in path tracing.
@@ -430,7 +430,7 @@ compile.direct = await compileLine(Math.max(0, compileLog.length - 1));
 const nBefore = compileLog.length;
 await page.evaluate(`window.__store.getState().setLighting({ renderMode: 1, ptEnabled: true })`);
 compile.pt = await compileLine(nBefore, 300_000);   // the full path-traced shader's line
-await page.waitForFunction('!window.__gmtProxy.isCompiling', { timeout: 300_000, polling: 100 });
+await page.waitForFunction('!window.__gmtProxy.isCompiling', undefined, { timeout: 300_000, polling: 100 });
 const prevLine = (() => {
     try {
         const lines = fs.readFileSync(path.join(LAB, 'history.jsonl'), 'utf8').trim().split('\n');

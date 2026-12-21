@@ -83,7 +83,7 @@ const browser = await chromium.launch({
 const page = await (await browser.newContext({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 })).newPage();
 page.on('pageerror', (e) => console.error('[furnace] PAGEERROR:', e.message));
 await page.goto(BASE_URL + '/', { waitUntil: 'domcontentloaded', timeout: 90_000 });
-await page.waitForFunction('window.__gmtProxy && window.__gmtProxy.hasCompiledShader && !window.__gmtProxy.isCompiling', { timeout: 120_000, polling: 100 });
+await page.waitForFunction('window.__gmtProxy && window.__gmtProxy.hasCompiledShader && !window.__gmtProxy.isCompiling', undefined, { timeout: 120_000, polling: 100 });
 
 const settle = (quietMs = 4000) => page.evaluate(`(async () => {
   const p = window.__gmtProxy; const t0 = performance.now(); let q = -1;
