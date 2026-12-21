@@ -284,15 +284,13 @@ export const GmtPanels: PanelManifest = [
 
             // Shadows — compile gate (shadowsCompile compiles the shadow
             // raymarching loop), runtime toggle (shadows hides at runtime
-            // without recompile), compile-settings for algorithm and
-            // stochastic-jitter (both compile-flagged). Section renders its
-            // own divider, so no explicit separator needed after it.
+            // without recompile). Section renders its own divider, so no
+            // explicit separator needed after it.
             {
                 type: 'compilable',
                 id: 'lighting',
                 compileParam: 'shadowsCompile',
                 runtimeToggleParam: 'shadows',
-                compileSettingsParams: ['shadowAlgorithm', 'ptStochasticShadows'],
                 runtimeGroup: 'shadows',
                 label: 'Shadows',
                 helpId: 'shadows',

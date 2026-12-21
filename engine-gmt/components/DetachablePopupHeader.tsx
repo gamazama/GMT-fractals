@@ -6,7 +6,8 @@ import { DragHandleIcon, CloseIcon } from '../../components/Icons';
  * The heading of a popup that tears off into a floating card: a light's settings and the
  * Environment popup (CenterHUD's light bar). Anchored, a two-line handle at the left tears it off;
  * detached, the whole heading drags the card, minus its buttons so they still click, and a close
- * button ends the row. Store-free: the caller passes what the heading shows and does.
+ * button ends the row. Docked in a panel (the Light tab) it is the detached form with neither.
+ * Store-free: the caller passes what the heading shows and does.
  */
 export const DetachablePopupHeader: React.FC<{
     detached: boolean;
@@ -22,7 +23,7 @@ export const DetachablePopupHeader: React.FC<{
 }> = ({ detached, onHandlePointerDown, onClose, label, leading, trailing }) => (
     <div
         className={detached
-            ? 'flex items-center justify-between gap-2 px-2 py-1.5 bg-surface-header border-b border-line/10 rounded-t-xl select-none cursor-move touch-none'
+            ? `flex items-center justify-between gap-2 px-2 py-1.5 bg-surface-header border-b border-line/10 rounded-t-xl${onHandlePointerDown ? ' select-none cursor-move touch-none' : ''}`
             : 'flex items-center justify-between border-b border-line/10 px-2 pt-2 pb-1.5'}
         onPointerDown={detached && onHandlePointerDown
             ? (e) => { if (!(e.target as HTMLElement).closest('button')) onHandlePointerDown(e); }

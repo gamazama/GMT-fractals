@@ -290,7 +290,7 @@ console.log('[8] vector widgets that are keyframeable are also modulation-aware'
     // still green — measured 2026-07-29. A partial shrink is the realistic form of
     // this failure, so record a floor. Raise it when you add widgets; if you have
     // deliberately REMOVED one, lower it in the same commit that removes it.
-    const SCAN_FLOOR = 11; // 10 measured 2026-07-29 across five files; +1 ScheduleTool 2026-10-18
+    const SCAN_FLOOR = 10; // 10 measured 2026-07-29 across five files; +1 ScheduleTool 2026-10-18; -1 the Light tab's own copy 2026-12-22
     assert(scanned >= SCAN_FLOOR,
       `the Vector*Input scan did not shrink (expected >= ${SCAN_FLOOR})`,
       { scanned, floor: SCAN_FLOOR, discoveredFiles: found });
