@@ -51,5 +51,7 @@ How this file is kept:
    look at your saves side by side. (2026-12-22)
 8. **Still to try by hand** (your note, for the next round): Ambient Occlusion's Darken All Light on and off in Direct;
    Color Haze's Strength, which should rise gently from 0; the help pictures (right-click a light, shadow or fog
-   control); Tutorials 3 and 4; the speed of Full and path tracing. Put them in the next testing guide, with the
-   Gradient Maps. (2026-12-22)
+   control); Tutorials 3 and 4; the speed of Full and path tracing. Loaded on 2026-12-23 and not yet tried: how a
+   still picture clears up (several samples a frame, ADR-0161); sliders with My Gradients open; the FPS and SPS
+   readings; the Gradient panel's list; a Map's Copy, Paste and Delete; My Gradients on a Map, with Undo; Copy and
+   Paste Gradient; a Bump Map's strength in both modes. (2026-12-23)
