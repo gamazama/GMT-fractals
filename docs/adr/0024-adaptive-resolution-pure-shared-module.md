@@ -25,6 +25,11 @@
 > `debug/interaction-latency-harness.mts:114`, is a test harness. The main-thread
 > slice still does not need it, for the reason given below.
 
+> **Update 2026-12-23 (cost from still ticks; decision unchanged):** `drawnShare` replaced
+> `costSampleInteractingOnly`: a caller says how much of a picture the tick before drew, and the cost
+> estimate counts it for that, so GMT's bands keep it right between gestures (ADR-0161). The first window
+> after a seed no longer counts the tick that opens it, and a window more than 15% off corrects by 0.7.
+
 ## Context
 
 GMT's worker had a downsample feedback loop in

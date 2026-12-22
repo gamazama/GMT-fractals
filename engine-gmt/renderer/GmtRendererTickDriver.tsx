@@ -488,14 +488,9 @@ export const GmtRendererTickDriver: React.FC<GmtRendererTickDriverProps> = ({ on
             quality:  storeState.quality  ?? null,
             geometry: storeState.geometry ?? null,
             adaptiveSuppressed: !!storeState.adaptiveSuppressed,
-            // M5b band loop wants the ACTUAL render rate, not the main-thread RAF
-            // rate. Post-gate the main loop runs at 60 while the worker may render
-            // far slower, so feeding t.fps would make the band loop think there's
-            // headroom and shed bands when it should be adding them. renderFps is
-            // the rate the worker draws at. (The worker's adaptive
-            // RESOLUTION self-measures via its own call frequency — only this
-            // relayed-value consumer needed repointing.)
-            fps: t.renderFps,
+            // The page's rhythm, for BandPacer; how fast the worker draws it
+            // measures itself.
+            pageFps: t.fps,
             ...interactionBlock, // interacting + isSceneAnimating + sessionHoldActive (ADR-0061)
         };
 

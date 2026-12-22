@@ -78,6 +78,9 @@ export class UniformManager {
      *  once at full res (no double-kick flicker). */
     private static readonly INTERACTION_SETTLE_GRACE_MS = 100;
 
+    /** What the tick before this one drew (FractalEngine `lastDrawn`), set by the engine before syncFrame. */
+    public drawnShare = 0;
+
     /** Adaptive grace (ms) the FractalEngine hold reads to keep accumulation
      *  frozen until resolution has settled at full res. */
     public getAdaptiveGrace(): number {
@@ -85,10 +88,9 @@ export class UniformManager {
     }
 
     /** Scale-normalized EMA of one FULL-RES frame's trace cost in ms (0 until the
-     *  first interaction frame populates it). Drives M5b's adaptive band count:
-     *  more bands when a full frame is expensive, fewer when it's cheap. Sampled
-     *  on interaction frames only (costSampleInteractingOnly), so idle bands don't
-     *  poison it. See engine/AdaptiveResolution.ts. */
+     *  first drawn frame populates it). BandPacer starts from it: more bands when a
+     *  full frame is expensive, fewer when it's cheap. A band counts for its share of
+     *  the picture (`drawnShare`). See engine/AdaptiveResolution.ts. */
     public getFullResFrameMs(): number {
         return this._adaptive.fullResFrameMs;
     }
@@ -208,12 +210,11 @@ export class UniformManager {
             // stale cost EMA → the scale oscillated 1↔2-3 and dropped 40+ full-res stall
             // frames per drag (measured: 22 scaleFlips on a power drag).
             // Engaging on `interacting && accumulationCount <= 1` holds the engagement for the
-            // whole active gesture (no grace-gap flicker) and keeps `costSampleInteractingOnly`
-            // sampling the real full-frame cost so the downscale seed is accurate.
+            // whole active gesture (no grace-gap flicker).
             //
             // The moment the user PAUSES, accumulation climbs past 1 → this goes false →
             // adaptive stands down and tiling (`accumulationCount > 1`, FractalEngine.compute)
-            // takes over with cheap bands — and those bands no longer poison the cost EMA.
+            // takes over with cheap bands.
             // Display-only drags never pin accum (>1 throughout) → never downscale (correct).
             // Complementary with the tiling gate: active-move ⇒ adaptive, pause/static ⇒ bands.
             const sceneChangingMove = runtimeState.interacting && this.pipeline.accumulationCount <= 1;
@@ -228,10 +229,12 @@ export class UniformManager {
                 // (noAccumReset) params drop nothing, so they correctly stay non-adaptive.
                 // `selfResized` already excludes adaptive's own resize from this.
                 ignoreAccumDrop: false,
-                // Idle frames are cheap tiled bands, not full-screen renders — keep
-                // them out of the full-res cost EMA so the interaction seed stays
-                // accurate and adaptive doesn't rediscover the scale from full res.
-                costSampleInteractingOnly: true,
+                // Still, a tick draws a band or several samples: the estimate counts it
+                // for what it was, so the next gesture starts at the right scale.
+                drawnShare: this.drawnShare,
+                // A deep picture is not kept from a gesture that redraws it: compute()
+                // resets it this very tick, and the first frame came at full resolution.
+                accumThreshold: adaptiveInteracting ? Infinity : undefined,
                 // adaptiveTarget ("UI Responsiveness") is the single switch: 0 = off
                 // (no adaptive resolution, no banding — full-res frames). >0 targets that
                 // FPS. The Dynamic Scale toggle keeps adaptiveTarget in sync (off ⇒ 0), so

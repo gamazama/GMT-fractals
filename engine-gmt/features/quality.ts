@@ -261,7 +261,7 @@ export const QualityFeature: FeatureDefinition = {
             format: (v) => (v <= 0 ? 'Off' : `${v} fps`),
             noAccumReset: true,
             userScoped: true,
-            description: 'Target frame rate the adaptive resolver + progressive banding hold during interaction. Higher = smoother UI (more downscaling/banding, less GPU load). 0 = off: full-resolution, un-banded frames — chugs the GPU for the fastest accumulation.',
+            description: 'Target frame rate the adaptive resolver + progressive banding hold during interaction. Higher = smoother UI (more downscaling/banding, less GPU load). 0 = off: always one full-resolution picture per frame.',
             helpId: 'quality.scale',
         },
         physicsProbeMode: {

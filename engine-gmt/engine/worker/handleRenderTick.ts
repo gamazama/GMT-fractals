@@ -89,7 +89,7 @@ let _lastRenderWallMs = 0;
 // pause, a finished picture) and the wait before a `resumed` tick are in neither, so
 // frames / ms is how fast the fractal draws, also over a moment it only drew for part of.
 const _drawn = { frames: 0, ms: 0, samples: 0, busy: false };
-/** Whole-picture samples the last tick drew: 1, a band's share of one, or 0 for a tick that drew nothing. */
+/** Whole-picture samples the last tick drew (FractalEngine `lastDrawn`); 0 for a tick that drew nothing. */
 let _lastDraw = 0;
 export const drawnSoFar = (): NonNullable<WorkerShadowState['drawn']> => _drawn;
 
@@ -231,6 +231,7 @@ export const handleRenderTick = (
         _drawn.frames++; _drawn.ms += _nowMs - _lastRenderWallMs; _drawn.samples += _lastDraw;
     }
     _lastDraw = 0; _drawn.busy = false;
+    if (msg.resumed) engine.resumed();
     _lastRenderWallMs = _nowMs;
     engine.update(camera, realDelta, {}, false);
     if (_perfOn) framePerf.notePhase('update', performance.now() - _nowMs);
@@ -249,9 +250,8 @@ export const handleRenderTick = (
     if (_perfOn) framePerf.gpuBegin(renderer.getContext() as WebGL2RenderingContext);
     const _accumBefore = _perfOn ? engine.pipeline.accumulationCount : 0;
     const _ftC0 = _perfOn ? performance.now() : 0;
-    const _drawsBefore = engine.pipeline.frameCount;
     engine.compute(renderer);
-    _lastDraw = (engine.pipeline.frameCount - _drawsBefore) * (engine.isTilingActive ? engine.traceRegionArea : 1);
+    _lastDraw = engine.lastDrawn;
     _drawn.busy = _lastDraw > 0;
     const _ftComputeMs = _perfOn ? performance.now() - _ftC0 : 0;
     if (_perfOn) framePerf.gpuMark(renderer.getContext() as WebGL2RenderingContext);

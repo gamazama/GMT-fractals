@@ -26,9 +26,9 @@
       "index": 0,
       "firstReducedMs": 330,
       "qualityDropped": true,
-      "finalScale": 1.356,
-      "finalQf": 0.749,
-      "finalFpsSmoothed": 27.8,
+      "finalScale": 1.407,
+      "finalQf": 0.711,
+      "finalFpsSmoothed": 29.5,
       "fpsReachedTarget": true
     },
     {

@@ -6,7 +6,7 @@ import { Uniforms } from './UniformNames';
 import { VirtualSpace } from './PrecisionMath';
 import { FractalEvents, FRACTAL_EVENTS } from './FractalEvents';
 import { RenderPipeline } from './RenderPipeline';
-import { BandScheduler } from './BandScheduler';
+import { BandPacer, BandScheduler } from './BandScheduler';
 import { MaterialController } from './MaterialController';
 import { SceneController } from './SceneController';
 import { PickingController } from './controllers/PickingController';
@@ -119,11 +119,9 @@ export interface EngineRenderState {
      *  buffered-useFrame lag. The worker only gets this serialized boolean; the
      *  filtering happens main-thread (the worker can't call session.isInteracting). */
     sessionHoldActive: boolean;
-    /** Main-thread frame rate (GmtRendererTickDriver's 500ms sampler). The idle
-     *  band scheduler closes its adaptive band-count loop on this — it's the
-     *  compositor/responsiveness rate the band renderer exists to protect, and the
-     *  signal the analytic cost estimate can't see (per-tick overhead). */
-    fps?: number;
+    /** The page's own frame rate (GmtRendererTickDriver's 500ms sampler): the rhythm
+     *  BandPacer keeps when it draws several samples in one tick. */
+    pageFps?: number;
     /** Uniform names live modulation is currently driving (main-thread
      *  `modulationEngine.getOwnedUniforms()`).
      *
@@ -140,6 +138,9 @@ export interface EngineRenderState {
 // Precompute 2048 jitter values using Halton sequence for faster access.
 // @assumption Module-scope, shared across all FractalEngine instances —
 //   safe because it is READ-ONLY.
+/** Samples in the picture after which a tick adds only one more. */
+const SEVERAL_UNTIL = 1024;
+
 const PRECOMPUTED_JITTER: THREE.Vector2[] = [];
 for (let i = 1; i <= 2048; i++) {
     const jX = halton(i, 2) * 2.0 - 1.0;
@@ -180,7 +181,7 @@ export class FractalEngine {
         interacting: false,        // ADR-0061: session gesture activity (adaptive + idle-pause)
         isSceneAnimating: false,   // ADR-0061: autonomous-animation axis (composed with interacting)
         sessionHoldActive: false,  // ADR-0061: filtered camera/gizmo/scrub session activity (hold)
-        fps: 0,                    // M5b: measured main-thread fps for the adaptive band loop
+        pageFps: 60,
     };
 
     public isPaused: boolean = false;
@@ -198,14 +199,11 @@ export class FractalEngine {
     public tilingSuppressed: boolean = false;
     private bandScheduler = new BandScheduler();
     private _tilingActive = false;
-    /** Adaptive band-count controller (M5b). Float so the FPS feedback loop can
-     *  nudge it fractionally; rounded when pushed to the scheduler. Seeded from the
-     *  analytic cost estimate on a fresh accumulation, then closed-loop on measured
-     *  fps. 0 = uninitialised. */
-    private _bandCountCtrl = 0;
-    /** performance.now() of the last FPS-driven band-count adjustment — throttles
-     *  the loop to roughly one step per fps sample window. */
-    private _lastBandAdjustTime = 0;
+    private bandPacer = new BandPacer();
+    /** performance.now() of the last tick that drew bands or samples; 0 = the tick before did not. */
+    private _lastTiledAt = 0;
+    /** Whole pictures the last `compute()` drew: 1, a band's share of one, several, or 0. */
+    public lastDrawn = 0;
     /** Render-target width at the last frame we actually drew. Used to catch the
      *  adaptive→idle handoff frame (resolution restored to full) and keep a stray
      *  full-screen pass off it — bands must own the first full-res frame. */
@@ -239,7 +237,6 @@ export class FractalEngine {
         fov: 60.0
     };
     
-    private jitterVec = new THREE.Vector2();
 
     private inputState = {
         isDragging: false,
@@ -643,6 +640,7 @@ export class FractalEngine {
 
     // New: Compute Phase (Updates FBOs)
     public compute(renderer: THREE.WebGLRenderer) {
+        this.lastDrawn = 0;
         if (!this.isBooted || this.state.isExporting) return;
         
         const now = performance.now();
@@ -664,14 +662,14 @@ export class FractalEngine {
         if (this.isPaused && !this.state.isBucketRendering) {
             const recentlyWoke = now - this.lastInteractionTime <= 1000;
             const keepAwake = this.state.interacting || recentlyWoke;
-            if (!keepAwake) return;
+            if (!keepAwake) { this._lastTiledAt = 0; return; }
         }
 
         // Hold accumulation during camera interaction ONLY if DOF is disabled
         // If DOF is enabled, continue rendering to show blur preview (with stable per-pixel noise)
         // During bucket rendering, never hold — the bucket renderer drives the pipeline.
         const dofEnabled = (this.state.optics?.dofStrength ?? 0) > 0.0001;
-        const wasHolding = this.pipeline.isHolding;
+        const wasHolding = this.pipeline.isHolding, drawsBefore = this.pipeline.frameCount;
 
         // Accumulation hold. ADR-0061: driven by the InteractionSession's
         // FILTERED activity (camera/gizmo/scrub — `sessionHoldActive`, derived
@@ -749,75 +747,18 @@ export class FractalEngine {
         if (tiling) {
             const wasTiling = this._tilingActive;
             this._tilingActive = true;
-            // M5b — adaptive band count, closed-loop on measured fps.
-            //   Seed: nBands ≈ fullFrameCost / targetBandMs (analytic). Good starting
-            //     point so a new scene converges in ~1 window instead of ramping.
-            //   Refine: closed loop off the worker's REAL delivered fps. The analytic
-            //     model ignores per-tick overhead (whole-screen history copy + blit +
-            //     driver), so it undershoots the target; the feedback loop makes the
-            //     band count actually hit it. Both directions are MULTIPLICATIVE,
-            //     proportional to the fps error, with a deadband between to avoid
-            //     oscillation (the step factor → 1 as fps approaches target, so the
-            //     loop settles rather than hunts). The decrease MUST be as fast as
-            //     the increase: over-banding is the state the loop most needs to
-            //     exit (each excess band multiplies per-sample overhead and delays
-            //     convergence N×), and the worst case of shedding too far is one
-            //     slightly-long frame the next window corrects. The original
-            //     additive −1-per-window reclaim took ~30s to walk back an
-            //     over-seeded 64-band count — far longer than any real idle.
-            //     setBandCount defers to a pass boundary, so per-tick calls are safe.
-            //   At the sample cap the scheduler stops advancing and the convergence-
-            //     stop gate winds the dispatch (and thus renderFps) down to 0 — a
-            //     decaying reading, not a measurement. Freeze the loop there
-            //     (`atCap`) so a converged scene can't ratchet the count up for the
-            //     next resumeFrom re-entry.
-            // The "Target FPS" slider (quality.adaptiveTarget) is the band-count target.
-            // 0 = OFF → NO progressive banding: one full-screen band per tick (max
-            // accumulation throughput — the "disable banding for fastest SPS" mode).
-            // It must NOT fall back to a 30fps target: now that the band loop is fed the
-            // TRUE (low) render rate, chasing a 30fps target it can't hit at high strain
-            // bands up toward the cap, splitting the first frame into strips and
-            // converging only traced bands ("holes"). Off ⇒ no rate to chase ⇒ 1 band.
-            const adaptiveTarget = this.state.quality?.adaptiveTarget ?? 0;
+            const lastAt = this._lastTiledAt; this._lastTiledAt = now;
+            // "UI Responsiveness" (quality.adaptiveTarget) is how long a tick may take. 0 = OFF: one
+            // whole sample a tick, no bands and no more than one. It must NOT fall back to a target:
+            // a strained card would be banded towards the cap, splitting the first frame into strips.
+            const adaptiveTarget = this.state.quality?.adaptiveTarget ?? 0, goalMs = adaptiveTarget > 0 ? 1000 / adaptiveTarget : 0;
             const cap = this.pipeline.getSampleCap();
-            const atCap = cap > 0 && this.bandScheduler.passCount >= cap;
-            if (adaptiveTarget <= 0) {
-                this._bandCountCtrl = 1;
-            } else {
-                const targetFps = adaptiveTarget;
-                if (this.pipeline.accumulationCount === 0 || this._bandCountCtrl <= 0) {
-                    // Fresh accumulation (new scene/view) — reseed from the analytic
-                    // estimate. Unseeded (no cost EMA yet) starts LOW (4): the
-                    // multiplicative increase corrects an undershoot within a window
-                    // or two, whereas an overshoot must first finish a whole
-                    // over-banded pass before a correction can even apply.
-                    const fullMs = this.uniformManager.getFullResFrameMs();
-                    const seed = fullMs > 0 ? Math.ceil(fullMs / (1000 / targetFps)) : 4;
-                    this._bandCountCtrl = Math.max(1, Math.min(64, seed));
-                    this._lastBandAdjustTime = now;
-                } else if (!wasTiling) {
-                    // Just re-entered steady tiling — let it settle a window before the
-                    // loop reads fps (the last reading reflects the interaction, not bands).
-                    this._lastBandAdjustTime = now;
-                } else if (!atCap) {
-                    const fps = this.state.fps ?? 0;
-                    if (fps > 0 && now - this._lastBandAdjustTime >= 500) {
-                        this._lastBandAdjustTime = now;
-                        if (fps < targetFps * 0.92) {
-                            // Too slow → more (thinner) bands. Step scales with the deficit.
-                            const factor = Math.min(1.6, Math.max(1.05, targetFps / fps));
-                            this._bandCountCtrl = Math.min(64, this._bandCountCtrl * factor);
-                        } else if (fps > targetFps * 1.12 && this._bandCountCtrl > 1) {
-                            // Headroom → shed bands proportionally, mirroring the
-                            // increase (see block comment: over-banding must be
-                            // exited as fast as it was entered).
-                            const factor = Math.min(1.6, fps / targetFps);
-                            this._bandCountCtrl = Math.max(1, this._bandCountCtrl / factor);
-                        }
-                    }
-                }
+            const fresh = this.pipeline.accumulationCount === 0 || (!wasTiling && this.pipeline.accumulationCount <= 1);
+            if (goalMs > 0) {
+                if (fresh) this.bandPacer.start(this.uniformManager.getFullResFrameMs(), goalMs, this.state.pageFps ?? 60);
+                else if (lastAt > 0 && this.bandPacer.note(now - lastAt, goalMs, this.bandScheduler.atPassStart, this.bandScheduler.passCount === 0)) this.bandScheduler.reset();
             }
-            this.bandScheduler.setBandCount(Math.round(this._bandCountCtrl));
+            this.bandScheduler.setBandCount(goalMs > 0 ? this.bandPacer.bands : 1);
             // Restart pass 0 ONLY when accumulation was ACTUALLY reset
             // (accumulationCount===0) — NEVER just because tiling re-entered. A
             // momentary exit/re-enter (e.g. a display-only slider that briefly flips
@@ -848,20 +789,26 @@ export class FractalEngine {
                     this.bandScheduler.reset();
                 }
             }
-            // NOTE: re-check against the CURRENT passCount (not the pre-branch
-            // `atCap` snapshot) — the reset()/resumeFrom() calls above may have
-            // just rewound the scheduler, and a fresh pass must render.
+            // Checked after the reset()/resumeFrom() calls above, which may have just
+            // rewound the scheduler: a fresh pass must render.
             if (cap > 0 && this.bandScheduler.passCount >= cap) {
                 // Converged at the sample cap: stop advancing. Clearing the blend
                 // override lets render()'s normal cap gate no-op (accumulationCount is
                 // pinned at the cap), so the raymarch idles and the count stops climbing;
                 // the display keeps showing the converged buffer.
                 this.pipeline.setTiledBlend(null);
+                this._lastTiledAt = 0;
             } else {
-                const band = this.bandScheduler.next();
-                this.setRegion(0, band.y0, 1, band.y1);
-                this.pipeline.accumulationCount = band.sampleCount;
-                this.pipeline.setTiledBlend(band.blend);
+                // All but the last of this tick's samples, each with its own noise and jitter. One a tick
+                // once there are plenty: with no cap the card would be kept busy for nothing one can see.
+                const samples = goalMs > 0 && this.bandScheduler.passCount < SEVERAL_UNTIL ? this.bandPacer.samples : 1;
+                for (let i = 1; i < samples && (cap <= 0 || this.bandScheduler.passCount < cap - 1); i++) {
+                    this.nextBand();
+                    this.applyJitter();
+                    this.pipelineRender(renderer);
+                    this.mainUniforms[Uniforms.FrameCount].value = ++this._totalFrames;
+                }
+                this.nextBand();
             }
         } else if (this._tilingActive) {
             // Leaving tiled mode: clear the blend override, and restore the full region
@@ -874,15 +821,8 @@ export class FractalEngine {
             }
         }
 
-        // Apply Jitter
-        if (this.pipeline.accumulationCount > 1) {
-            const idx = (this.pipeline.accumulationCount % PRECOMPUTED_JITTER.length);
-            const jitter = PRECOMPUTED_JITTER[idx];
-            this.jitterVec.copy(jitter);
-            this.mainUniforms.uJitter.value.copy(this.jitterVec);
-        } else {
-            this.mainUniforms.uJitter.value.set(0,0);
-        }
+        if (!tiling) this._lastTiledAt = 0;
+        this.applyJitter();
 
         // SSAA: During bucket rendering at upscale > 1x, override uPixelSizeBase to viewport value.
         // UniformManager recomputes it from the upscaled resolution each frame, but we want the
@@ -910,6 +850,24 @@ export class FractalEngine {
         if (!skipForHandoff) {
             this.pipelineRender(renderer);
         }
+        this.lastDrawn = (this.pipeline.frameCount - drawsBefore) * (tiling ? this.traceRegionArea : 1);
+    }
+
+    /** No tick was asked for just before this one: the wait is not what drawing took. */
+    public resumed(): void { this._lastTiledAt = 0; this.lastDrawn = 0; }
+
+    /** Confine the next draw to the scheduler's next band, blended as its sample. */
+    private nextBand(): void {
+        const band = this.bandScheduler.next();
+        this.setRegion(0, band.y0, 1, band.y1);
+        this.pipeline.accumulationCount = band.sampleCount;
+        this.pipeline.setTiledBlend(band.blend);
+    }
+
+    private applyJitter(): void {
+        const n = this.pipeline.accumulationCount;
+        if (n > 1) this.mainUniforms.uJitter.value.copy(PRECOMPUTED_JITTER[n % PRECOMPUTED_JITTER.length]);
+        else this.mainUniforms.uJitter.value.set(0, 0);
     }
 
     // Updated: Only used for legacy or explicit blit calls (e.g. video export)
@@ -1194,6 +1152,7 @@ export class FractalEngine {
 
     public syncFrame(camera: THREE.Camera, state: any) {
         if (!this.state.optics && !this.state.lighting) return;
+        this.uniformManager.drawnShare = this.lastDrawn; // the tick before: compute() comes after
         this.uniformManager.syncFrame(camera, state, this.renderer, this.state, this.state.optics || {} as any, this.state.lighting || {} as any, this.modulations, this.materials, this.state.geometry);
         // CPU-side derived rotations (MB3D angle lanes → finished matrices) — after
         // the main sync so source uniforms carry this frame's writes. Runs on every

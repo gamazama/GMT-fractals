@@ -25,7 +25,7 @@
  *   - First sample window after seed: 200ms + jump-to-ideal (no EMA).
  *     Gives instant response on interaction start.
  *   - Subsequent windows: 500ms + 0.7/0.3 EMA toward target FPS via
- *     `sqrt(ratio)`. Smooth, no churn.
+ *     `sqrt(ratio)`, 0.3/0.7 when more than 15% off. Smooth, no churn.
  *   - Grace period scales inversely with FPS: 1fps → 2s, 30fps+ → 100ms
  *     minimum. Slow scenes get more settle time.
  *   - Engagement is driven by ACTIVITY, not pointer location: explicit
@@ -137,12 +137,12 @@ export interface AdaptiveResolutionInput {
      *  is no longer wanted. Distinct from `gateOnAccumOnly`, which does the
      *  OPPOSITE (accum-drop only, ignore isInteracting) for sibling apps. */
     ignoreAccumDrop?: boolean;
-    /** Sample the full-res cost EMA ONLY on interaction/animation frames, not on
-     *  idle accumulation. Required when idle frames are cheap tiled bands (GMT
-     *  progressive tiling): otherwise the band cost poisons the EMA downward, the
-     *  seed under-downscales, and adaptive rediscovers the scale from full res on
-     *  every interaction (visible handover lag). */
-    costSampleInteractingOnly?: boolean;
+    /** How much of a full picture the tick BEFORE this one drew: 1, a band's share of
+     *  it, several for several samples, 0 for a tick that drew nothing. The time since
+     *  that tick over this is what a full picture costs, so GMT's still bands keep the
+     *  estimate right and the first gesture after a change starts at the right scale.
+     *  Omitted: 1 on a tick that interacts or adds a sample, else 0. */
+    drawnShare?: number;
     /** Override the post-activity grace (ms) before adaptive disengages and
      *  the frame settles to full res. When omitted, the FPS-scaled
      *  `getAdaptiveGrace(stillFps)` default applies (100..2000ms) — right for
@@ -247,8 +247,7 @@ export function tickAdaptiveResolution(
     // don't poison it. Pauses / tab-switches (≥2s) are ignored.
     //
     // Two sample-hygiene guards keep the EMA from inflating (an inflated
-    // estimate over-seeds the downscale AND GMT's band count, and idle-only
-    // sampling means it can't self-correct until the NEXT gesture):
+    // estimate over-seeds the downscale AND GMT's band count):
     //   - Stall clamp: `frameMs` is a tick delta, so a shader-compile stall
     //     or GC pause on an interaction frame reads as "cost" — and gets
     //     multiplied by scale². Clamp each sample to 4× the current EMA: a
@@ -264,14 +263,12 @@ export function tickAdaptiveResolution(
     //     deliberately cheap: the consumers' feedback loops correct an
     //     undershoot multiplicatively within a window or two, while an
     //     overshoot lingers (frozen EMA + slow reclaim).
-    const tracedThisFrame = input.costSampleInteractingOnly
-        ? isInteracting
-        : (isInteracting || accumCount > state.prevAccumCount);
-    if (state.lastTickNow > 0 && tracedThisFrame) {
+    const share = input.drawnShare ?? (isInteracting || accumCount > state.prevAccumCount ? 1 : 0);
+    if (state.lastTickNow > 0 && share > 0) {
         const frameMs = now - state.lastTickNow;
         if (frameMs > 0 && frameMs < 2000) {
             const sc = state.scale > 0 ? state.scale : 1;
-            let fullResSample = frameMs * sc * sc;
+            let fullResSample = frameMs * sc * sc / share;
             if (state.fullResFrameMs > 0 && fullResSample > state.fullResFrameMs * 4) {
                 fullResSample = state.fullResFrameMs * 4; // stall clamp
             }
@@ -281,7 +278,7 @@ export function tickAdaptiveResolution(
             // exception: an unseeded EMA at full res — there the raw frame
             // time is the best (and a harmless ≤ floor) first upper bound.
             const rejectSaturated = saturated && wouldRaise
-                && (state.fullResFrameMs > 0 || sc > 1.001);
+                && (state.fullResFrameMs > 0 || sc > 1.001 || share < 1);
             if (!rejectSaturated) {
                 state.fullResFrameMs = state.fullResFrameMs > 0
                     ? state.fullResFrameMs * 0.7 + fullResSample * 0.3
@@ -391,14 +388,16 @@ export function tickAdaptiveResolution(
                 state.activeFrames = 0;
                 state.firstWindow = true;
             }
-            state.activeFrames++;
+            // Whole frames since the window opened: the tick that opens it ends none.
+            if (now > state.activeLast) state.activeFrames++;
             const elapsed = now - state.activeLast;
             const windowMs = state.firstWindow ? 200 : 500;
-            if (elapsed >= windowMs && state.activeFrames > 2) {
+            if (elapsed >= windowMs && (state.activeFrames > 1 || elapsed >= windowMs * 2)) {
                 const fps = state.activeFrames / (elapsed / 1000);
-                const ratio = adaptiveTarget / Math.max(1, fps);
+                const ratio = adaptiveTarget / Math.max(0.1, fps);
                 const idealScale = state.scale * Math.sqrt(ratio);
-                const blend = state.firstWindow ? 1.0 : 0.3;
+                // Far off (the view got much heavier or lighter): most of the way at once.
+                const blend = state.firstWindow ? 1.0 : Math.abs(idealScale / state.scale - 1) > 0.15 ? 0.7 : 0.3;
                 let nextScale = state.scale * (1 - blend) + idealScale * blend;
                 nextScale = Math.max(1.0, Math.min(maxScale, nextScale));
                 // Hold grace: don't allow further downscale during hold window.

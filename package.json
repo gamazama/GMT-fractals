@@ -141,6 +141,7 @@
     "smoke:workshop-state": "tsx debug/smoke-workshop-state.mts",
     "test:audio-signal": "tsx debug/test-audio-signal.mts",
     "test:band-analyser": "tsx debug/test-band-analyser.mts",
+    "test:band-pacer": "tsx debug/test-band-pacer.mts",
     "test:band-math": "tsx debug/test-band-math.mts",
     "test:baseline": "tsx debug/native-config-sweep.mts --mode=baseline --fresh",
     "test:bucket-convergence": "tsx debug/test-bucket-convergence.mts",
