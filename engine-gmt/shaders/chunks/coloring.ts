@@ -52,16 +52,14 @@ vec3 blendColors(vec3 c1, vec3 c2, float opacity, float mode) {
 
 #ifdef LAYER3_ENABLED
 float getLayer3Noise(vec3 p) {
+    // With Turbulence, three samples (0-2) push the point about before the one that counts (3); without,
+    // that one alone. ONE snoise in a loop the compiler cannot unroll: written out there were five, in
+    // every program, whether the layer is used or not. @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
     float n = 0.0;
-    if (uLayer3Turbulence > 0.001) {
-        vec3 warp = vec3(
-            snoise(p),
-            snoise(p + vec3(12.4, 3.2, 1.1)),
-            snoise(p + vec3(7.8, 9.2, 4.3))
-        );
-        n = snoise(p + warp * uLayer3Turbulence);
-    } else {
-        n = snoise(p);
+    vec3 warp = vec3(0.0);
+    for (int i = uLayer3Turbulence > 0.001 ? 0 : 3; i < 4 + uOpaqueZero; i++) {
+        n = snoise(i == 0 ? p : i == 1 ? p + vec3(12.4, 3.2, 1.1) : i == 2 ? p + vec3(7.8, 9.2, 4.3) : p + warp * uLayer3Turbulence);
+        if (i == 0) warp.x = n; else if (i == 1) warp.y = n; else if (i == 2) warp.z = n;
     }
     return n;
 }
@@ -87,9 +85,10 @@ vec3 getGlowColor(vec3 p_fractal, vec4 result) {
         color = uGlowColor;
     } else {
         vec3 n = vec3(0.0, 1.0, 0.0);
-        float val1 = getMappingValue(uColorMode, p_fractal, result, n, uColorScale);
+        vec3 p1 = uColorFrame * p_fractal;
+        float val1 = getMappingValue(uColorMode, p1, result, uColorFrame * n, uColorScale);
         float t1Raw = val1 * uColorScale + uColorOffset
-                    + gmt_colorSpiral(p_fractal, uColorTwist, uColorTwistArms);
+                    + gmt_colorSpiral(p1, uColorTwist, uColorTwistArms);
         float t1Wrapped = fract(t1Raw);
         if (t1Raw < 0.0) t1Wrapped = 1.0 - t1Wrapped;
         

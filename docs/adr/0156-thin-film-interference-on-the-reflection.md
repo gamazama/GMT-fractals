@@ -1,5 +1,8 @@
 # ADR-0156: Thin Film, interference colours on the reflection
 
+> **Update 2026-12-22 (point 4 replaced by [ADR-0160](0160-gradient-maps.md)):** Vary By and Variation went before a release. A
+> Gradient Map drives the thickness, with a mapping and a gradient of its own.
+
 **Status:** Accepted, 2026-12-22. The owner: "it looks cool. if its free then we can keep it, however we will
 need some why to control it thickness dynamically or by textures/grads across the surface for those cool
 rainbow effects."

@@ -10,6 +10,7 @@ import { EngineRenderState } from '../FractalEngine';
 import { sunIrradiance } from '../../features/sunsky/sunSky';
 import { directionalTanHalf } from '../../features/lighting/lightSize';
 import { sunShapeOf, sunHalfAngle, sunUpAxis, skySuns, moonLightOf, MOON_PHASE_DEFAULT, DIRECT_BAKED_SUN_MIN, DIRECT_BAKED_SUN_TYPE, DIRECT_BAKED_SUN_ROUGH, type EnvSun } from '../../features/sunsky/sunShapes';
+import { roughnessVaries, syncColorLayers } from '../../features/coloring/layerUniforms';
 import { envBackdropScale } from '../../features/envLevels';
 import { GROUND_NORMAL_LENGTH, GROUND_OFF, GROUND_PLANE_UNIFORM, SHADOW_FIRST_STEP_UNIFORM, GROUND_SHADOW_FIRST_STEP } from '../../features/ground_plane';
 import { SPHERE_LIGHT_COUNT, SPHERE_LIGHT_IDX } from '../../shaders/chunks/pathtracer';
@@ -404,21 +405,8 @@ export class UniformManager {
             }
         }
 
-        // The Thin Film's thickness for the shader (materials.ts MATERIAL_LOGIC): w in nm, and in x, y or z
-        // what the layer picked by Vary By adds. All 0 without a film, so the shader needs no switch.
-        const filmBy = this.uniforms['uFilmBy']?.value as THREE.Vector4 | undefined;
-        if (filmBy) {
-            const film = Number(this.uniforms['uFilm']?.value) > 0;
-            const by = Math.round(Number(this.uniforms['uFilmSource']?.value) || 0);
-            const add = film ? Math.max(0, Number(this.uniforms['uFilmVariation']?.value) || 0) : 0;
-            filmBy.set(by === 1 ? add : 0, by === 2 ? add : 0, by === 3 ? add : 0,
-                film ? Math.max(0, Number(this.uniforms['uFilmThickness']?.value) || 0) : 0);
-            // The layer it reads must be worked out even when it is not mixed into the colour: Layer 2 as
-            // the Bump mode at no opacity, Layer 3 at a strength under what is mixed (material_eval.ts).
-            const l2 = this.uniforms['uLayer2Mode'], l3 = this.uniforms['uLayer3Amount'];
-            if (l2) l2.value = filmBy.y > 0 && !(Number(this.uniforms['uBlendOpacity']?.value) > 0.01) ? 6 : this.uniforms['uBlendMode']?.value ?? 0;
-            if (l3) l3.value = Math.max(filmBy.z > 0 ? 0.0005 : 0, Number(this.uniforms['uLayer3Strength']?.value) || 0);
-        }
+        // The colour layers and the Gradient Maps, worked out for the shader; the Thin Film's thickness too.
+        syncColorLayers(this.uniforms);
 
         // The Ground Plane (features/ground_plane.ts): its up is the environment's; the camera's height
         // above it from the two halves of the scene offset, which carry the camera (updateShaderUniforms above).
@@ -486,7 +474,8 @@ export class UniformManager {
             let firstSun: EnvSun | null = null;
             // DIRECT_BAKED_SUN: on a smooth surface the large Suns' highlight comes from the environment's
             // bake while it is live (the roughness the shader reads: materials.ts clamps uRoughness).
-            const sunsBaked = !pathTracing && Math.max(uv('uRoughness', 0.5), 0.02) < DIRECT_BAKED_SUN_ROUGH
+            // A Gradient Map on Roughness can make any point smooth: pbr.ts asks each one (grep specW).
+            const sunsBaked = !pathTracing && (Math.max(uv('uRoughness', 0.5), 0.02) < DIRECT_BAKED_SUN_ROUGH || roughnessVaries(this.uniforms))
                 && !!(materials as { directSunsBaked?: () => boolean } | null)?.directSunsBaked?.();
             this.envSuns.length = 0;
             this.envSunSlots.length = 0;

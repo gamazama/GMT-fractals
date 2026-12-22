@@ -5,12 +5,13 @@ import { createUniforms } from './UniformSchema';
 import { createGGXAlbedoTexture } from '../shaders/ggxAlbedoTable';
 import { cloudSunlight, elevationOf, packSky, starVisibility, sunIrradiance, type V3 } from '../features/sunsky/sunSky';
 import { packSuns, refractionSquash, skySuns, sunsPeak, sunHalfAngle, DIRECT_BAKED_SUN_MIN, type EnvSun, type SunBake } from '../features/sunsky/sunShapes';
+import { MAP_COUNT } from '../features/coloring/layerUniforms';
 import { cloudParamsFrom, fieldStatsFrom, packClouds, type CloudParams, type FieldStats } from '../features/sunsky/clouds';
 import { groundPixels, groundFromImage, groundAlbedo, inverseACES, type GroundSpec } from '../features/sunsky/environment';
 import { EnvironmentPasses, ENV_W, ENV_H } from './EnvironmentPasses';
 import { Uniforms, UniformName } from './UniformNames';
 import { updateModularUniforms } from '../utils/GraphCompiler';
-import { generateGradientTextureBuffer } from '../../utils/colorUtils';
+import { generateGradientTextureBuffer, gradientBrightness } from '../../utils/colorUtils';
 import { GradientStop, GradientConfig } from '../types';
 import { VERTEX_SHADER } from '../shaders/chunks/vertex';
 import { generatePostProcessFrag } from '../shaders/chunks/post_process';
@@ -417,6 +418,26 @@ export class MaterialController {
         tex.wrapS = clampEnds ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
         tex.needsUpdate = true;
         return tex;
+    }
+
+    /** mapGradients: the Gradient Maps' gradients, a row each of one texture (features/gradientMaps.ts), so
+     *  all of them cost one texture unit. Alpha: the brightness of the colour as picked, 0 to 1. */
+    private mapGradients: THREE.DataTexture | null = null;
+    private writeMapGradient(row: number, buffer: Uint8Array, source: GradientStop[] | GradientConfig) {
+        if (!this.mapGradients) {
+            // Half floats: Bump reads the slope of the brightness, and bytes would terrace it.
+            const tex = new THREE.DataTexture(new Uint16Array(256 * MAP_COUNT * 4), 256, MAP_COUNT, THREE.RGBAFormat, THREE.HalfFloatType);
+            tex.minFilter = tex.magFilter = THREE.LinearFilter;
+            tex.wrapS = THREE.RepeatWrapping;
+            this.mainUniforms['uMapGradients'].value = this.mapGradients = tex;
+        }
+        const out = this.mapGradients.image.data as unknown as Uint16Array, at = row * 1024;
+        const half = THREE.DataUtils.toHalfFloat, brightness = gradientBrightness(source);
+        for (let i = 0; i < 1024; i += 4) {
+            for (let c = 0; c < 3; c++) out[at + i + c] = half(buffer[i + c] / 255);
+            out[at + i + 3] = half(brightness[i / 4]);
+        }
+        this.mapGradients.needsUpdate = true;
     }
 
     public getUniform(key: string): any {
@@ -1095,6 +1116,12 @@ export class MaterialController {
         // reset when a uniform is re-written with the value it already holds.
         const changed = this.uniformValueChanged(key, value);
 
+        const mapRow = /^uMapGradient(\d+)$/.exec(key);
+        if (mapRow) {
+            if (value?.isGradientBuffer) this.writeMapGradient(Number(mapRow[1]) - 1, value.buffer, value.source);
+            return true;
+        }
+
         let valToAssign = value;
 
         // Handle boolean values - convert to float for GLSL
@@ -1381,7 +1408,7 @@ export class MaterialController {
                     if (paramConfig.type === 'gradient' && paramConfig.uniform && featureData[key]) {
                         // Convert gradient stop array to texture buffer
                         const buffer = generateGradientTextureBuffer(featureData[key]);
-                        this.setUniform(paramConfig.uniform, { isGradientBuffer: true, buffer });
+                        this.setUniform(paramConfig.uniform, { isGradientBuffer: true, buffer, source: featureData[key] });
                         return;
                     }
                     // composeFrom params: recompose from individual component values

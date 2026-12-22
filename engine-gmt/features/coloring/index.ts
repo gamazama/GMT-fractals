@@ -1,8 +1,10 @@
 
-import { FeatureDefinition } from '../../engine/FeatureSystem';
+import type { FeatureDefinition, ParamConfig } from '../../../engine/FeatureSystem';
 import * as THREE from 'three';
 import { GradientStop, GradientConfig } from '../../types/graphics';
-import { MAPPING_MODES, generateMappingShader } from './MappingModes';
+import { MAPPING, MAPPING_MODES, TURNABLE_MAPPINGS, generateMappingShader } from './MappingModes';
+import { MAP_COUNT } from './layerUniforms';
+import { OPAQUE_ZERO } from '../../shaders/chunks/opaque_loop';
 
 export interface ColoringState {
     gradient: GradientStop[] | GradientConfig;
@@ -39,9 +41,39 @@ export interface ColoringState {
     trapRadius: number;
     trapNormal: THREE.Vector3;
     trapOffset: number;
+    rotX: number; rotY: number; rotZ: number;
+    rotX2: number; rotY2: number; rotZ2: number;
+    cavitySize: number;
 }
 
 const mappingOptions = MAPPING_MODES.map(m => ({ label: m.label, value: m.value }));
+
+/** A layer's Rotation: three hidden angles and the row that shows them. It turns the space the layer's
+ *  mapping reads (layerUniforms.ts packs it), so it shows for the mappings that read a direction. */
+export const layerRotationParams = (
+    suffix: string, uniform: string, shortId: string, group: string, condition: ParamConfig['condition'],
+): Record<string, ParamConfig> => {
+    const angle = (axis: 'X' | 'Y' | 'Z'): ParamConfig => ({
+        type: 'float', default: 0.0, label: `Rotation ${axis}`, shortId: `${shortId}${axis.toLowerCase()}`,
+        uniform: `${uniform}Rot${axis}${suffix}`, uniformBackingOnly: true,
+        min: -Math.PI, max: Math.PI, step: 0.01, scale: 'pi', group, hidden: true,
+    });
+    return {
+        [`rotX${suffix}`]: angle('X'), [`rotY${suffix}`]: angle('Y'), [`rotZ${suffix}`]: angle('Z'),
+        [`rotation${suffix}`]: {
+            type: 'vec3', default: new THREE.Vector3(0, 0, 0), label: 'Rotation',
+            composeFrom: [`rotX${suffix}`, `rotY${suffix}`, `rotZ${suffix}`],
+            min: -Math.PI, max: Math.PI, step: 0.01, scale: 'pi', group, condition,
+            description: 'Turns the direction the mapping reads.',
+            helpId: 'grad.mapping',
+        },
+    };
+};
+const reads = (param: string, values: readonly number[]) => ({ or: values.map((eq) => ({ param, eq })) });
+/** True when a Gradient Map that is on reads one of `values` (the settings all layers share). */
+const mapReads = (values: readonly number[]) => Array.from({ length: MAP_COUNT }, (_, i) => ({
+    and: [{ param: `$maps.target${i + 1}`, gt: 0.5 }, reads(`$maps.mode${i + 1}`, values)],
+}));
 
 export const ColoringFeature: FeatureDefinition = {
     id: 'coloring',
@@ -75,6 +107,14 @@ export const ColoringFeature: FeatureDefinition = {
             props: { layer: 2 }
         }
     ],
+    extraUniforms: [
+        // World to layer, from Layer 1's Rotation, for the glow and Color Haze; and whether a layer reads
+        // Cavity (layerUniforms.ts).
+        { name: 'uColorFrame', type: 'mat3', default: new THREE.Matrix3() },
+        { name: 'uCavityOn', type: 'float', default: 0.0 },
+        { name: 'uHistogramMode', type: 'float', default: 0.0 },
+        { name: 'uHistogramFrame', type: 'mat3', default: new THREE.Matrix3() },
+    ],
     params: {
         // --- LAYER 1 ---
         gradient: {
@@ -101,6 +141,7 @@ export const ColoringFeature: FeatureDefinition = {
             description: 'Which fractal quantity drives the gradient lookup.',
             helpId: 'grad.mapping',
         },
+        ...layerRotationParams('', 'uColor', 'q1', 'layer1_top', reads('mode', TURNABLE_MAPPINGS)),
         scale: { type: 'float', default: 1.0, label: 'Scale', shortId: 's1', uniform: 'uColorScale', group: 'layer1_hist', hidden: true },
         offset: { type: 'float', default: 0.0, label: 'Offset', shortId: 'o1', uniform: 'uColorOffset', group: 'layer1_hist', hidden: true },
         
@@ -139,7 +180,12 @@ export const ColoringFeature: FeatureDefinition = {
                     { param: 'mode2', eq: 11.0 },
                     { param: 'mode2', eq: 12.0 },
                     { param: 'mode2', eq: 13.0 },
-                    { param: 'mode2', eq: 14.0 }
+                    { param: 'mode2', eq: 14.0 },
+                    { param: 'mode', eq: 21.0 },  // Orbit Angle
+                    { param: 'mode', eq: 22.0 },  // Nearest Plane
+                    { param: 'mode2', eq: 21.0 },
+                    { param: 'mode2', eq: 22.0 },
+                    ...mapReads([0, 1, 7, 8, 9, 10, 11, 12, 13, 14, 21, 22])
                 ]
             }
         },
@@ -184,6 +230,7 @@ export const ColoringFeature: FeatureDefinition = {
                     { param: 'mode2', eq: 6.0 },
                     { param: 'mode2', eq: 8.0 },
                     { param: 'mode2', eq: 9.0 },
+                    ...mapReads([6, 8, 9]),
                     // Check Texture Mapping Modes ONLY if Texture is Active
                     {
                         and: [
@@ -202,6 +249,21 @@ export const ColoringFeature: FeatureDefinition = {
                     }
                 ]
             }
+        },
+
+        // One size for every layer that reads Cavity.
+        cavitySize: {
+            type: 'float',
+            default: 1.0,
+            label: 'Cavity Size',
+            shortId: 'cvs',
+            uniform: 'uCavitySize',
+            min: 0.1, max: 10, step: 0.01,
+            scale: 'log',
+            group: 'layer1_bottom',
+            description: 'How wide a crevice still counts as one, on screen.',
+            helpId: 'grad.mapping',
+            condition: { or: [{ param: 'mode', eq: MAPPING.cavity }, { param: 'mode2', eq: MAPPING.cavity }, ...mapReads([MAPPING.cavity])] },
         },
 
         // --- LAYER 2 ---
@@ -226,6 +288,7 @@ export const ColoringFeature: FeatureDefinition = {
             description: 'Which fractal quantity drives the Layer 2 gradient lookup.',
             helpId: 'grad.mapping',
         },
+        ...layerRotationParams('2', 'uColor', 'q2', 'layer2_top', reads('mode2', TURNABLE_MAPPINGS)),
         scale2: { type: 'float', default: 1.0, label: 'Scale 2', shortId: 's2', uniform: 'uColorScale2', group: 'layer2_hist', hidden: true },
         offset2: { type: 'float', default: 0.0, label: 'Offset 2', shortId: 'o2', uniform: 'uColorOffset2', group: 'layer2_hist', hidden: true },
         
@@ -253,10 +316,9 @@ export const ColoringFeature: FeatureDefinition = {
                 { label: 'Add', value: 1.0 },
                 { label: 'Multiply', value: 2.0 },
                 { label: 'Overlay', value: 3.0 },
-                { label: 'Screen', value: 4.0 },
-                { label: 'Bump (Normal)', value: 6.0 }
+                { label: 'Screen', value: 4.0 }
             ],
-            description: 'How Layer 2 combines with Layer 1 (mix, add, multiply, overlay, screen, bump).',
+            description: 'How Layer 2 combines with Layer 1 (mix, add, multiply, overlay, screen).',
             helpId: 'grad.escape',
         },
         blendOpacity: {
@@ -367,6 +429,13 @@ export const ColoringFeature: FeatureDefinition = {
         // mapDist re-accumulated at offset positions.
         builder.addPreamble('float g_geomTrap = 1e10;');
         builder.addPreamble('float g_geomTrapFinal = 1e10;');
+        // The same point's two readings of the orbit's length: at escape (Potential) and its closest
+        // approach (Orbit Trap). map() returns one of them, by what Layers 1 and 2 ask for; a Gradient
+        // Map takes the one its own mapping needs (material_eval.ts, grep mapInput).
+        builder.addPreamble('vec2 g_orbitEnds = vec2(0.0, 1e10);');
+        // What the surface being shaded knows beyond its place, orbit and normal, for the mappings that
+        // read it (MappingModes.ts); in the air (glow, Color Haze) it is this.
+        builder.addPreamble('vec4 g_surface = vec4(1.0, 0.0, 1.0, 0.5);');
         // Float accumulator used by some imported DEC formulas for orbit trap coloring
         builder.addPreamble('float escape = 0.0;');
 
@@ -410,6 +479,7 @@ export const ColoringFeature: FeatureDefinition = {
             `);
         }
 
+        builder.addUniform(OPAQUE_ZERO, 'int');   // the loops of coloring.ts and material_eval.ts (backing: the lighting feature)
         // Histogram variant needs the mapping logic to show meaningful data distributions
         if (variant === 'Main' || variant === 'Histogram') {
             builder.addFunction(generateMappingShader());
@@ -421,3 +491,9 @@ export const ColoringFeature: FeatureDefinition = {
         }
     }
 };
+
+// Both layers' settings stand together in the modulation target list and on the timeline: each says whose it is.
+for (const p of Object.values(ColoringFeature.params)) {
+    const layer = /^layer([12])_/.exec(p.group ?? '')?.[1];
+    if (layer) p.trackLabel = `Layer ${layer} ${p.label.replace(/ 2$/, '')}`;
+}

@@ -44,7 +44,7 @@ import { getMathGLSL, MESH_GLSL_UNIFORMS, GLSL_MATH_CONSTANTS, GLSL_SPHERE_FOLD,
 import { DE_MASTER } from '../shaders/chunks/de';
 import type { DEMasterOptions } from '../shaders/chunks/de';
 import type { KernelFeatures } from '../shaders/chunks/kernel';
-import { generateMaterialEval } from '../shaders/chunks/material_eval';
+import { generateMaterialEval, SURFACE_NORMAL } from '../shaders/chunks/material_eval';
 import { getFragmentMainGLSL } from '../shaders/chunks/main';
 import { getRayGLSL } from '../shaders/chunks/ray';
 import { getTraceGLSL } from '../shaders/chunks/trace';
@@ -685,6 +685,7 @@ ${postDEFunctions}
 
 ${traceGLSL}
 ${rayGLSL}
+${SURFACE_NORMAL}
 
 layout(location = 0) out vec4 pc_fragColor;
 
@@ -702,15 +703,16 @@ void main() {
     bool hit = traceScene(ro, rd, d, result, glow, 0.0, volumetric, fogScatter);
 
     if (hit) {
-        float mode = (uHistogramLayer > 0) ? uColorMode2 : uColorMode;
-        float scale = (uHistogramLayer > 0) ? uColorScale2 : uColorScale;
-
+        // The layer the histogram shows (coloring/layerUniforms.ts syncHistogramLayer): its mapping, with
+        // what the surface's own shading would hand it.
         vec3 p = ro + rd * d;
         vec3 p_fractal = p + uCameraPosition + uSceneOffsetLow + uSceneOffsetHigh;
+        vec4 orbit = uHistogramLayer > 1 ? mapInput(uHistogramMode, result) : result;
 
-        vec3 n = vec3(0.0, 1.0, 0.0);
+        vec3 n = surfaceNormal(p, p_fractal, d * 0.001, true);
+        if (abs(uHistogramMode - 20.0) < 0.1) g_surface.w = getLayer3Noise(p_fractal * uLayer3Scale) * 0.5 + 0.5;
 
-        float val = getMappingValue(mode, p_fractal, result, n, scale);
+        float val = getMappingValue(uHistogramMode, uHistogramFrame * p_fractal, orbit, uHistogramFrame * n, 1.0);
 
         pc_fragColor = vec4(val, 0.0, 0.0, 1.0);
     } else {

@@ -666,3 +666,29 @@ registerMigration({
         return p;
     },
 });
+
+// v15 (2026-12-22) — Layer 2's "Bump (Normal)" blend mode went: a Gradient Map does it, from the slope of
+// its gradient (features/gradientMaps.ts). It pushed the normal by the layer's colour read as a world
+// direction, and hid the layer. A scene that showed it (one in the owner's saves) gets Map 1 with Layer
+// 2's mapping, range and gradient, at the same amount; the layer itself goes to amount 0, as it looked.
+// Idempotent by key: a blend mode of 6 is gone once converted.
+// @see docs/adr/0160-gradient-maps.md
+registerMigration({
+    version: 15,
+    id: 'app-gmt.layer2-bump-to-map',
+    apply: (p: any) => {
+        const c = p?.features?.coloring;
+        if (!c || typeof c !== 'object' || !(Number(c.blendMode) > 5.5)) return p;
+        c.blendMode = 0;
+        const amount = Number(c.blendOpacity) || 0;
+        if (!(amount > 0.01) || p.features.maps) return p;
+        const scale = Number(c.scale2 ?? 1) || 1, repeats = Number(c.repeats2 ?? 1), phase = Number(c.phase2 ?? 0);
+        const min = (phase - Number(c.offset2 ?? 0)) / scale;
+        p.features.maps = {
+            target1: 4, mode1: Number(c.mode2 ?? 4), min1: min, max1: min + repeats / scale, repeats1: repeats, phase1: phase,
+            gamma1: Number(c.bias2 ?? 1), height1: amount, ...(c.gradient2 ? { gradient1: c.gradient2 } : {}),
+        };
+        c.blendOpacity = 0;
+        return p;
+    },
+});

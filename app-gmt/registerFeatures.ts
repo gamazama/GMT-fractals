@@ -92,6 +92,16 @@ registerSendTarget<FavientDragPayload>({
   editsParam: { featureId: 'coloring', paramKey: 'gradient2' },
   reveal: () => revealGradientSection('Gradient', 'layer2'),
 });
+// Gradient Maps: their brightness is what most of them use, so the picked colours must be the read ones.
+for (const k of [1, 2, 3, 4]) registerSendTarget<FavientDragPayload>({
+  id: `map-${k}`, label: `Gradient Map ${k}`, group: 'host',
+  apply: (p) => {
+    noteGradientApplied(`map-${k}`, p);
+    (useEngineStore.getState() as { setMaps?: (patch: Record<string, unknown>) => void }).setMaps?.({ [`gradient${k}`]: { ...p.config, colorSpace: 'linear' } });
+  },
+  editsParam: { featureId: 'maps', paramKey: `gradient${k}` },
+  reveal: () => revealGradientSection('Gradient', `map${k}`),
+});
 registerSendTarget<FavientDragPayload>({
   id: 'env-gradient', label: 'Environment · Sky', group: 'host',
   apply: (p) => { noteGradientApplied('env-gradient', p); applyEnvGradient(p.config); },

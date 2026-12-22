@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import type { FractalEngine } from '../FractalEngine';
 import type { WorkerToMainMessage } from './WorkerProtocol';
+import { syncHistogramLayer } from '../../features/coloring/layerUniforms';
 import { createFullscreenPass, type FullscreenPass } from '../utils/FullscreenQuad';
 
 const HISTOGRAM_SIZE = 128;
@@ -79,6 +80,7 @@ export function handleHistogramReadback(
         uniforms.uCamBasisX.value.set(e[0], e[1], e[2]).multiplyScalar(tanFov * camera.aspect);
         uniforms.uCamBasisY.value.set(e[4], e[5], e[6]).multiplyScalar(tanFov);
         uniforms.uCamForward.value.set(-e[8], -e[9], -e[10]);
+        syncHistogramLayer(uniforms);
     } else {
         const tex = engine.pipeline?.getOutputTexture();
         if (!tex) {

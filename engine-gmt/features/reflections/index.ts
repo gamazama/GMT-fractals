@@ -188,6 +188,9 @@ export const reflRaymarchShading = (coneAA: boolean) => `
                 // Use camera-to-reflected-point distance for normal epsilon, not reflection ray travel distance.
                 // p_next is in camera-local space, so length(p_next) = camera distance.
                 float reflCameraDist = length(p_next);
+#ifdef MAP_SURFACE
+                vec3 mapSurface = g_mapSurface;   // the first surface's, put back once the reflected one is lit
+#endif
                 getSurfaceMaterial(p_next, p_next_fractal, vec4(0.0, refHit.yzw), reflCameraDist, r_albedo, r_n, r_emission, r_rough, false);
 
                 // Regularize the reflected surface's own roughness — its sharp
@@ -243,6 +246,9 @@ export const reflRaymarchShading = (coneAA: boolean) => `
                     float r_ao = GetAO(p_next, r_n, stochasticSeed + 0.1);
                     hitColor += (r_envDiff + r_envSpec) * mix(uAOColor, vec3(1.0), r_ao);
                 }
+#ifdef MAP_SURFACE
+                g_mapSurface = mapSurface;
+#endif
 
                 // Reflected-segment distance fog (ADR-0096). The atmosphere
                 // post-process fogs the whole pixel by the PRIMARY travel d —

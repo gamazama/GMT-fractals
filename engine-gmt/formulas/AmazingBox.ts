@@ -108,7 +108,7 @@ export const AmazingBox: FractalDefinition = {
                 mode2: 8.0, // Last Length
                 repeats2: 96.2,
                 phase2: -2.898,
-                blendMode: 6.0, // Bump
+                blendMode: 0.0,
                 gradient2: { stops: [
                     { id: "0", position: 0, color: "#ffffff" },
                     { id: "1", position: 0.293, color: "#000000" },

@@ -163,7 +163,7 @@ export interface EngineStoreState extends FeatureStateMap {
   histogramData: Float32Array | null;
   histogramAutoUpdate: boolean;
   histogramTrigger: number;
-  histogramLayer: 0 | 1;
+  histogramLayer: number;
   histogramActiveCount: number; // Ref count for probe activation
   histogramLoading: boolean;
   
@@ -320,7 +320,7 @@ export interface EngineActions extends FeatureSetters, FeatureCustomActions {
     setHistogramLoading: (v: boolean) => void;
     setHistogramAutoUpdate: (v: boolean) => void;
     refreshHistogram: () => void;
-    setHistogramLayer: (v: 0 | 1) => void;
+    setHistogramLayer: (v: number) => void;
     
     registerHistogram: () => void;
     unregisterHistogram: () => void;

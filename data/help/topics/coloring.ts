@@ -18,7 +18,9 @@ Fractals don't have "texture maps" in the traditional sense. Color is assigned m
 You can blend two completely different coloring strategies to create complex surfaces.
 - **Layer 1**: The Base color.
 - **Layer 2**: Detail or Overlay color.
-- **Blend Mode**: Determines how they combine (Mix, Add, Multiply, Bump).
+- **Blend Mode**: Determines how they combine (Mix, Add, Multiply, Overlay, Screen).
+
+Need more? **Gradient Maps**, under Noise, are up to four more layers. Each can add colour or control something else: roughness, metal, glow, bump and more.
 
 ## Histogram
 The coloring panel includes a live **histogram** that shows how your color values are distributed across the fractal surface. Use it to spot problems — if all the values are bunched up on one side, your colors will look flat. Adjusting Scale, Offset, or Gamma (Bias) while watching the histogram makes it much easier to get a well-spread, vibrant result.
@@ -60,15 +62,25 @@ Determines the mathematical property used to select color from the gradient.
 - **Orbit Z (XY plane)**: Same idea on the Z axis. Great for height-based coloring of internal structures.
 - **Orbit W (Origin)**: Uses the squared distance from the origin at each iteration (like a full 3D orbit trap). Produces smooth, rounded color regions that follow the overall shape of the orbit.
 - **Radial**: Based on the distance of the final surface point from the center $(0,0,0)$. Creates spherical gradients and large-scale color shifts.
-- **Z-Depth**: Height map based on the Z coordinate. Useful for creating landscapes or strata effects.
+- **Height (Y)**: How high up the point is. Good for snow lines and strata.
+- **Z-Depth**: The same along Z, toward the front view.
 - **Angle**: Based on the polar angle around the Z-axis. Creates spirals and pinwheels.
 - **Normal**: Based on the surface slope (Up vs Down). Adds pseudo-lighting effects or "snow on peaks" looks.
+- **Normal Direction**: Which way round the surface faces, like a compass bearing.
+- **Facing**: Where the surface faces the camera and where it turns away. Good for velvet, X-ray and edge looks. It moves with the camera.
+- **Camera Distance**: How far the point is from the camera.
+- **Cavity**: Crevices against open surface. Good for dirt, wear and polish. **Cavity Size** sets how wide a crevice still counts. This is the one mapping with a small cost of its own.
+- **Noise**: The pattern of the **Noise** section, at its Scale and Turbulence. The Noise layer itself need not show.
+
+**Rotation** appears for Angle, Z-Depth, Height (Y), Normal and Normal Direction. It turns the direction they read, so stripes can run any way and spirals wind round any axis.
 
 ### Fractal Mappings
 - **Iterations (Glow)**: Based on how many iterations it took to decide the point was "solid". Creates smooth, glowing bands outlining the shape. The classic "Electric Sheep" look.
 - **Raw Iterations**: Same as Iterations but without smoothing. Shows distinct bands or steps. Useful for technical analysis or stylized "8-bit" looks.
 - **Decomposition**: Analytic decomposition of the complex number angles during iteration. Creates checkered, grid-like, or circuit-board patterns. Highly sensitive to the **Escape Radius**.
 - **Flow (Angle + Iter)**: Combines Decomposition and Iterations into a single mapping. The result is spiral and grid patterns that follow the fractal's natural flow — think of it as a 2D coordinate system wrapped around the fractal's internal structure. Great for detailed, structured coloring.
+- **Orbit Angle**: The balance between the orbit's closest approaches to two planes. Swirls and cells inside the bands of Orbit X and Y.
+- **Nearest Plane**: Which of the three planes the orbit came closest to. Three flat areas, like patches of different material.
 - **Potential (Log-Log)**: Measures the electrical potential of the set. Creates very smooth, gradient-like bands, especially near the boundaries of the fractal. Ideal for continuous color flows.
 `
     },
@@ -118,9 +130,44 @@ Layer 2 adds surface complexity by overlaying a second pattern on top of the bas
 - **Multiply**: Darkens the base color. Great for adding grime, shadows, or ambient occlusion style darkening.
 - **Screen**: The opposite of Multiply — brightens by combining the inverse of both layers. Useful for soft glows, light leaks, and ethereal effects. Dark areas in Layer 2 have no effect; light areas brighten the result.
 - **Overlay**: Increases contrast. Light parts get lighter, dark parts get darker. Preserves highlights and shadows.
-- **Bump (Normal)**: **Does not change color!** Instead, it uses the brightness of Layer 2 to perturb the surface **Normal**.
-  - Creates the illusion of physical depth, scratches, or embossing.
-  - Requires **Shading** (Lighting) to be visible.
+
+For bumps, use a **Gradient Map** set to **Bump**.
+`
+    },
+    'grad.maps': {
+        id: 'grad.maps',
+        category: 'Coloring',
+        title: 'Gradient Maps',
+        parentId: 'panel.gradient',
+        content: `
+A Map is one more gradient layer, with its own mapping and its own gradient. Instead of only adding colour, it can control a property of the surface. There are four. The next one appears when you use the last.
+
+1. Open **Map 1** in the **Gradient** tab and pick what it **Drives**.
+2. Pick a **Mapping**: what the gradient follows over the fractal. The range fits itself.
+3. Shape the gradient. For anything but colour and light, only its brightness counts: **black is 0, white is 1**.
+
+### What a Map can drive
+- **Color**: blends over Layers 1 and 2, with its own **Blend Mode**.
+- **Self-illumination**: the surface gives off the gradient's colour. Black gives none, so a mostly black gradient makes glowing veins. In path tracing it lights the scene.
+- **Roughness**: black is polished, white is chalk.
+- **Metallic**: white is metal, black is stone or plastic.
+- **Reflectivity**: how much a surface that is not metal reflects.
+- **Coat**: where the clear layer lies.
+- **Thin Film Thickness**: black is 0 nm, white is 1200 nm. Needs **Thin Film** above 0 in the Shader tab.
+- **Bump**: white stands out, black sinks in. **Height** sets how far, and below 0 turns it over. It looks the same at every zoom.
+
+**Amount** fades between the property's own slider (0) and the gradient (1).
+
+Bump, Metallic, Reflectivity and Coat compile for a few seconds when you pick them. The others are instant.
+
+### Good starting points
+- **Polished ridges, dusty crevices**: Roughness, mapping **Cavity**, gradient white to black.
+- **Glowing cracks**: Self-illumination, mapping **Orbit Trap**, black with one narrow bright stripe.
+- **Metal inlay**: Metallic, mapping **Orbit Angle**, a hard step from black to white.
+- **Engraved lines**: Bump, mapping **Angle** or **Orbit Trap**, **Repeats** at 10 or more.
+- **Oil slick**: Thin Film Thickness, mapping **Noise**.
+
+Bump needs a mapping that changes from point to point: **Facing**, **Cavity** and **Noise** give none. Noise has its own Bump.
 `
     },
     'grad.texture': {

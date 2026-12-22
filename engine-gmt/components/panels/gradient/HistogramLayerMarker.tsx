@@ -13,7 +13,8 @@ import React, { useEffect } from 'react';
 import { useEngineStore } from '../../../../store/engineStore';
 
 export interface HistogramLayerMarkerProps {
-    layer: 0 | 1;
+    /** 0 and 1: the colour layers; 2 on: the Gradient Maps (coloring/layerUniforms.ts syncHistogramLayer). */
+    layer: number;
 }
 
 export const HistogramLayerMarker: React.FC<HistogramLayerMarkerProps> = ({ layer }) => {

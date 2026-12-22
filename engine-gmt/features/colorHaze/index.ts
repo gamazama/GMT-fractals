@@ -36,8 +36,8 @@ const COLOR_HAZE_BODY = `
         float _hzRate = exp2(-7.0 + 4.0 * uHazeQuality);
         if (uBlendFactor >= 0.99) _hzRate = min(_hzRate, 0.03125);
         if (fract(_hzSeed * 7.43 + d * 1.0) < _hzRate) {
-            vec3 _hzP = p + uCameraPosition + uSceneOffsetHigh + uSceneOffsetLow;
-            float _hzMap = getMappingValue(uColorMode, _hzP, h, vec3(0.0, 1.0, 0.0), uColorScale);
+            vec3 _hzP = uColorFrame * (p + uCameraPosition + uSceneOffsetHigh + uSceneOffsetLow);
+            float _hzMap = getMappingValue(uColorMode, _hzP, h, uColorFrame * vec3(0.0, 1.0, 0.0), uColorScale);
             float _hzT = _hzMap * uColorScale + uColorOffset + gmt_colorSpiral(_hzP, uColorTwist, uColorTwistArms);
             _hzT = pow(abs(fract(mod(_hzT, 1.0))), uGradientBias);
             vec3 _hzCol = textureLod0(uGradientTexture, vec2(_hzT, 0.5)).rgb;

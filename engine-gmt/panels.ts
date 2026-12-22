@@ -13,7 +13,7 @@
  * original `features/ui.tsx` registration file).
  */
 
-import type { PanelManifest, PanelItem } from '../engine/PanelManifest';
+import type { PanelManifest, PanelItem, PanelAccordionSection } from '../engine/PanelManifest';
 import { registry } from './engine/FractalRegistry';
 
 /**
@@ -65,6 +65,34 @@ export const ENVIRONMENT_ITEMS: PanelItem[] = [
  *   clarity") alongside the Camera menu's "Undo/Redo Camera Move";
  *   the id stayed put because it is serialized into saved scenes.
  */
+/** One Gradient Map's section in the Gradient panel. */
+const gradientMapSection = (k: number): PanelAccordionSection => {
+    const target = (map: number) => (s: unknown): boolean =>
+        Number((s as { maps?: Record<string, unknown> }).maps?.[`target${map}`]) > 0.5;
+    const reads = (...modes: number[]) => (s: unknown): boolean =>
+        target(k)(s) && modes.includes(Math.round(Number((s as { maps: Record<string, unknown> }).maps[`mode${k}`])));
+    return {
+        id: `map${k}`,
+        label: `Map ${k}`,
+        group: 'coloring-layers',
+        headerWidget: `gradient-preview-map${k}`,
+        activePredicate: target(k),
+        closedBadge: 'off',
+        showIf: (s) => k === 1 || target(k)(s) || target(k - 1)(s),
+        helpId: 'grad.maps',
+        items: [
+            { type: 'widget', id: 'coloring-histogram-layer-marker', props: { layer: k + 1 } },
+            { type: 'feature', id: 'maps', groupFilter: `map${k}_top` },
+            { type: 'feature', id: 'maps', groupFilter: `map${k}_grad` },
+            { type: 'feature', id: 'maps', groupFilter: `map${k}_hist` },
+            { type: 'feature', id: 'maps', groupFilter: `map${k}_out` },
+            // The settings all layers share, where this Map's mapping reads them.
+            { type: 'feature', id: 'coloring', whitelistParams: ['escape'], showIf: reads(6, 8, 9) },
+            { type: 'feature', id: 'coloring', whitelistParams: ['cavitySize'], showIf: reads(19) },
+        ],
+    };
+};
+
 export const GmtPanels: PanelManifest = [
     // Graph (Modular-only) lives on the left dock — same pattern as the
     // Engine Config panel (revealed via system menu's togglePanel call).
@@ -419,6 +447,9 @@ export const GmtPanels: PanelManifest = [
                             { type: 'feature', id: 'coloring', groupFilter: 'noise' },
                         ],
                     },
+                    // Gradient Maps (features/gradientMaps.ts): gradient layers that drive a property of
+                    // the surface. The ones in use show, and the next free one.
+                    ...[1, 2, 3, 4].map(gradientMapSection),
                 ],
             },
 

@@ -422,7 +422,7 @@ export const LightingFeature: FeatureDefinition = {
                  ));
 
                  // Layer 1 gradient color (same as full shader)
-                 float val1 = getMappingValue(uColorMode, p_fractal, result, n, uColorScale);
+                 float val1 = getMappingValue(uColorMode, uColorFrame * p_fractal, result, uColorFrame * n, uColorScale);
                  float t1Raw = val1 * uColorScale + uColorOffset;
                  float t1 = pow(abs(fract(mod(t1Raw, 1.0))), uGradientBias);
                  vec3 albedo = textureLod0(uGradientTexture, vec2(t1, 0.5)).rgb;

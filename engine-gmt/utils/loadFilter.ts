@@ -71,7 +71,7 @@ const GROUP_FEATURES: Record<'formula' | 'lighting' | 'materials' | 'atmosphere'
     lighting: ['lighting'],
     materials: ['materials', 'ao', 'reflections'],
     atmosphere: ['atmosphere', 'volumetric'],
-    gradients: ['coloring', 'texturing'],
+    gradients: ['coloring', 'maps', 'texturing'],
     color: ['colorGrading', 'postEffects', 'droste'],
 };
 

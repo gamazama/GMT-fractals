@@ -727,6 +727,12 @@ export const gradientDisplayRamp = (input: GradientStop[] | GradientConfig | und
  * ramps — a stop gradient goes through the canonical `renderStopsToBuffer`, a ramp gradient
  * copies its texels (through the colorSpace transform) with no per-texel stop sampling at all.
  */
+/** A gradient's brightness as picked, 0 to 1 in 256 steps, for a reader that uses it as a number (GMT's Gradient
+ *  Maps). From the ramp and not from the texture's bytes: with Output Mode Linear those hold the dark end
+ *  in jumps of up to 5% (one byte of linear light). */
+export const gradientBrightness = (input: GradientStop[] | GradientConfig): Float32Array =>
+  Float32Array.from(renderGradientToRamp(input, 'srgb'), (c) => (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255);
+
 export const generateGradientTextureBuffer = (input: GradientStop[] | GradientConfig): Uint8Array => {
   if (Array.isArray(input)) return renderStopsToBuffer(input, 'oklab', 'srgb');
   if (!input || !Array.isArray(input.stops)) return new Uint8Array(256 * 4); // malformed input → transparent buffer (unchanged)

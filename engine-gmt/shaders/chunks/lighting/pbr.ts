@@ -1,4 +1,4 @@
-
+import { DIRECT_BAKED_SUN_ROUGH } from '../../../features/sunsky/sunShapes';
 // Shared light loop infrastructure (shadows, attenuation, light types).
 // Each BRDF variant gets its own complete function to avoid dead-code overhead.
 // stochasticShadows: compile-time gate — when false, the stochastic jitter block
@@ -162,7 +162,7 @@ ${stochasticShadows ? `
         // test here cost ~0.05 s of cold compile, a per-pixel weight 0.04 (Stage H2). A window round
         // 1.25 keeps a sized Point (type 2) out; isDirectional && type > 1.2 cost +0.02 s, this
         // +0.01 (paired, n=7, 2026-12-19). @see docs/adr/0148
-        float specW = abs(type - 1.25) < 0.1 ? 0.0 : 1.0;
+        float specW = abs(type - 1.25) < 0.1 && roughness < ${DIRECT_BAKED_SUN_ROUGH.toFixed(2)} ? 0.0 : 1.0;
 `;
 
 const LOOP_CLOSE = `
@@ -290,7 +290,7 @@ ${getLoopOpen(stochasticShadows, `
             float coatDen = NdotH * NdotH * (coatA2 - 1.0) + 1.0;
             float coatD = coatA2 / (PI * coatDen * coatDen + GGX_EPSILON);
             float coatF = fresnelSchlick(max(0.0, dot(h, v)), vec3(coatF0)).x;
-            float specW = abs(type - 1.25) < 0.1 ? 0.0 : 1.0;   // as the loop above
+            float specW = abs(type - 1.25) < 0.1 && roughness < ${DIRECT_BAKED_SUN_ROUGH.toFixed(2)} ? 0.0 : 1.0;   // as the loop above
             LoCoat += uLightColor[i] * (open * specW * coatD * coatF * coatG1V * ggxSmithG1(NdotL, coatRsq)
                                         / (4.0 * NdotV * NdotL + GGX_EPSILON));
         }

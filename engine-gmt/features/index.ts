@@ -7,6 +7,7 @@ import { DrosteFeature } from './droste';
 import { MaterialFeature } from './materials';
 import { TexturingFeature } from './texturing';
 import { ColoringFeature } from './coloring';
+import { GradientMapsFeature } from './gradientMaps';
 import { GeometryFeature } from './geometry';
 import { WeaveFeature } from './weave';
 import { QualityFeature } from './quality';
@@ -82,6 +83,7 @@ export const registerFeatures = () => {
     featureRegistry.register(WaterPlaneFeature);
     featureRegistry.register(GroundPlaneFeature); // dependsOn: ['materials']
     featureRegistry.register(ColoringFeature);
+    featureRegistry.register(GradientMapsFeature); // dependsOn: ['coloring']
     featureRegistry.register(TexturingFeature);
     featureRegistry.register(QualityFeature);
 
@@ -135,6 +137,7 @@ export type { QualityState } from './quality';
 export type { GeometryState } from './geometry';
 export type { WeaveState } from './weave';
 export type { ColoringState } from './coloring';
+export type { MapsState } from './gradientMaps';
 export type { TexturingState } from './texturing';
 export type { MaterialState } from './materials';
 export type { AtmosphereState } from './atmosphere/index';

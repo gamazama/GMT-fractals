@@ -33,7 +33,8 @@ import { lowFpsTick } from '../components/viewport/LowFpsWarning';
 
 // --- Widget components ---
 import { ColoringHistogram } from '../components/panels/gradient/ColoringHistogram';
-import { GradientPreviewLayer1, GradientPreviewLayer2 } from '../components/panels/gradient/GradientPreview';
+import { MapHistogram } from '../components/panels/gradient/MapHistogram';
+import { GRADIENT_PREVIEW_MAPS, GradientPreviewLayer1, GradientPreviewLayer2 } from '../components/panels/gradient/GradientPreview';
 import { TexturingSourceToggle } from '../components/panels/gradient/TexturingSourceToggle';
 import { HistogramLayerMarker } from '../components/panels/gradient/HistogramLayerMarker';
 import { JuliaRandomize } from '../components/widgets/JuliaRandomize';
@@ -158,6 +159,8 @@ export const registerGmtUi = () => {
     componentRegistry.register('coloring-histogram', ConnectedColoringHistogram);
     componentRegistry.register('gradient-preview-layer1', GradientPreviewLayer1);
     componentRegistry.register('gradient-preview-layer2', GradientPreviewLayer2);
+    componentRegistry.register('map-histogram', MapHistogram);
+    GRADIENT_PREVIEW_MAPS.forEach((Preview, i) => componentRegistry.register(`gradient-preview-map${i + 1}`, Preview));
     componentRegistry.register('texturing-source-toggle', TexturingSourceToggle);
     componentRegistry.register('coloring-histogram-layer-marker', HistogramLayerMarker);
     componentRegistry.register('julia-randomize', JuliaRandomize);

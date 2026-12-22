@@ -459,6 +459,7 @@ vec4 map(vec3 p) {
     }
 #endif
     float outTrap = useLLI ? lastLength : trap;
+    g_orbitEnds = vec2(lastLength, trap);
 
     // --- FEATURE INJECTION: POST-MAP (accumulative) ---
     // Variables in scope: p_fractal, finalD, decomp, smoothIter, outTrap

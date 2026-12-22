@@ -256,7 +256,7 @@ export const createFeatureSlice: StateCreator<any> = (set, get) => {
                                 const buffer = generateGradientTextureBuffer(val);
                                 FractalEvents.emit('uniform', { 
                                     key: config.uniform!, 
-                                    value: { isGradientBuffer: true, buffer }, 
+                                    value: { isGradientBuffer: true, buffer, source: val },
                                     noAccumReset: !!config.noAccumReset 
                                 });
                             }
@@ -307,7 +307,7 @@ export const createFeatureSlice: StateCreator<any> = (set, get) => {
                                 const buffer = generateGradientTextureBuffer(gradientVal);
                                 FractalEvents.emit('uniform', { 
                                     key: config.uniform, 
-                                    value: { isGradientBuffer: true, buffer }, 
+                                    value: { isGradientBuffer: true, buffer, source: gradientVal },
                                     noAccumReset: !!config.noAccumReset 
                                 });
                                 if (!config.noAccumReset) shouldReset = true;
