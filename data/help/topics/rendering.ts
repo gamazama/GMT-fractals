@@ -389,7 +389,9 @@ Darkens crevices and corners, where less of the environment can reach. **Direct 
 - **Stochastic Mode** (on by default): softer and truer, and a little grainy until the picture settles. Off is steady at once but coarser.
 - **AO Tint**: the colour it darkens to.
 
-It shades only the light that comes from the **Environment**. If it seems to do nothing, the environment's **Strength** is low: your lights, Self-illumination and Rim Light are not darkened by it.
+- **Darken All Light** (off by default): also darkens your lights, reflections, Rim Light and Self-illumination. GMT always did this before; scenes made in Direct back then open with it on.
+
+With **Darken All Light** off it shades only the light that comes from the **Environment**. If it seems to do nothing, the environment's **Strength** is low.
 
 Path tracing does not use it. Light that bounces darkens the crevices there.
 `

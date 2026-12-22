@@ -12,7 +12,7 @@ export interface AOState {
     aoMode: boolean;
     aoEnabled: boolean;
     aoColor: THREE.Color;
-    /** A scene made in Direct before AO shaded the environment's light only (migration v11 sets it). */
+    /** AO on lights, reflections and Self-illumination too, not only the environment's light. */
     aoAllLight: boolean;
 }
 
@@ -75,11 +75,14 @@ export const AOFeature: FeatureDefinition = {
             description: "Black = classic darkening. Custom color = tinted occlusion in shadowed areas."
         },
 
-        // Not a control: a scene made in Direct before 2026-12-19 keeps the AO it was lit with, which
-        // darkened the whole pixel, lights and all (migration v11, app-gmt/migrations.ts).
+        // AO as it was until 2026-12-19: on the whole pixel, lights, reflections, Rim and Self-illumination
+        // included, and with its old reading (shader.ts, freeCos). Migration v11 (app-gmt/migrations.ts)
+        // turns it on for a scene made in Direct before then, so the scene keeps its look.
         aoAllLight: {
-            type: 'boolean', default: false, label: 'AO on All Light', shortId: 'al', uniform: 'uAOAllLight',
-            group: 'shading', hidden: true,
+            type: 'boolean', default: false, label: 'Darken All Light', shortId: 'al', uniform: 'uAOAllLight',
+            group: 'shading', parentId: 'aoIntensity',
+            condition: [{ param: 'aoEnabled', bool: true }, { param: 'aoIntensity', gt: 0.0 }],
+            description: 'Also darkens your lights, reflections and Self-illumination, as GMT always did. Off: only the Environment\'s light.',
         },
 
         // --- ENGINE PARAMETERS (Engine Panel) ---
