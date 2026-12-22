@@ -587,7 +587,7 @@ self.onmessage = (e: MessageEvent<MainToWorkerMessage>) => {
                 break;
 
             case 'CAPTURE_LINEAR': {
-                const result = engine ? engine.captureLinear() : null;
+                const result = engine ? engine.captureLinear(msg.maxEdge) : null;
                 postMsg({ type: 'LINEAR_RESULT', id: msg.id, result }, result ? [result.data.buffer] : undefined);
                 break;
             }

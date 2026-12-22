@@ -12,6 +12,7 @@ import type { OpticsState } from './optics';
 import type { NavigationState } from './navigation';
 import type { AOState } from './ao/index';
 import type { WaterPlaneState } from './water_plane';
+import type { GroundPlaneState } from './ground_plane';
 
 // Import Feature-Specific Types — 6 shared with engine-core resolve
 // through the canonical engine-core paths (see features/index.ts).
@@ -43,6 +44,7 @@ export interface FeatureStateMap {
     webcam: WebcamState;
     debugTools: DebugToolsState;
     waterPlane: WaterPlaneState;
+    groundPlane: GroundPlaneState;
 }
 
 // 2. The Master Action Map

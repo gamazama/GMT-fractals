@@ -18,6 +18,9 @@ export interface TraceOptions {
      *  the primary trace keeps `d` and its byte-identical source. Off under the numerical DE
      *  (ShaderBuilder, grep traceLeanGLSL). */
     footprintFromCamera?: boolean;
+    /** The march ends at the Ground Plane (features/ground_plane.ts); the caller's groundHit makes it a
+     *  hit. Unset: no text. */
+    groundPlane?: boolean;
     /** Kernel feature gates — the trace kernel reads `refine` (post-hit damped
      *  bisection, @see docs/adr/0084). When a gate is off, NO GLSL for it is
      *  emitted — the kernel is byte-identical to the ungated march, so default
@@ -42,6 +45,7 @@ export const getTraceGLSL = (options: TraceOptions = {}) => {
         functionName = 'traceScene',
         kernel = {},
         footprintFromCamera = false,
+        groundPlane = false,
         volumeStepWeight,
     } = options;
     const enableRefine = !!kernel.refine;
@@ -201,7 +205,7 @@ ${weightDecl}bool ${functionName}(vec3 ro, vec3 rd, out float d, out vec4 result
     
     // 3. Loop Config
     int limit = int(uMaxSteps);
-    float maxMarch = MAX_DIST;
+    float maxMarch = ${groundPlane ? 'min(MAX_DIST, groundRay(ro, rd))' : 'MAX_DIST'};
     
     // Temporary Hit holder (distance, trap, iter, decomp)
     vec4 h = vec4(0.0);

@@ -62,6 +62,24 @@ vec3 GetFastNormal(vec3 p, float eps) {
 #endif
 }
 
+// The Thin Film's thickness at the surface last evaluated, in nanometres (materials.ts MATERIAL_LOGIC).
+// A global: the lighting reads it after getSurfaceMaterial, whose outputs every caller spells out.
+//
+// Its switches are worked out on the CPU and the shader only adds: uFilmBy is 0 without a film, and
+// uLayer2Mode and uLayer3Amount are Layer 2's blend mode and Layer 3's strength, nudged when a film needs a
+// layer that is not mixed in (UniformManager, grep uFilmBy). As conditions here (one more || term in useL2
+// or useL3 is enough) they made Direct's frame 27% slower with the film off, and path tracing's 60-70%:
+// NVIDIA's driver drops to a slow form of the program (ADR-0155). Time both modes' boot scene and the PT
+// Lab heroes after any edit here.
+float g_filmNm = 0.0;
+// THE GROUND PLANE has none of the fractal's Metallic, Coat or Rim. The lighting tells it by its normal,
+// uGroundPlane.xyz, a millionth longer than a unit vector (ground_plane.ts), so that no face of a fractal
+// equals it. Not by a flag: one kept across Direct's shadow march cost 20% of the frame with the floor off.
+float surfMetal(vec3 n) { return n == uGroundPlane.xyz ? 0.0 : uReflection; }
+float surfCoat(vec3 n)  { return n == uGroundPlane.xyz ? 0.0 : uCoat; }
+float surfRim(vec3 n)   { return n == uGroundPlane.xyz ? 0.0 : uRim; }
+float surfFilmNm(vec3 n, float nm) { return n == uGroundPlane.xyz ? 0.0 : nm; }   // a film of 0 nm has no colour
+
 // Evaluate surface properties (Albedo, Normal, Roughness, Emission)
 // Used by both Direct Lighting and Path Tracer
 void getSurfaceMaterial(vec3 p_ray_in, vec3 p_fractal_in, vec4 result, float d, out vec3 albedo, out vec3 n, out vec3 emission, out float roughness, bool highQuality) {
@@ -113,10 +131,10 @@ void getSurfaceMaterial(vec3 p_ray_in, vec3 p_fractal_in, vec4 result, float d, 
 #endif
     
     // --- Layer 3: Procedural Noise & Bump Mapping ---
-    // Calculate if needed for Surface OR Emission (Mode 3)
+    // Calculate if needed for Surface OR Emission (Mode 3) OR the Thin Film (Vary By Layer 3)
     float noiseVal = 0.0;
     vec3 noiseP = p_fractal * uLayer3Scale;
-    bool useL3 = (uLayer3Strength > 0.0 || abs(uLayer3Bump) > 0.0 || abs(uEmissionMode - 3.0) < 0.1);
+    bool useL3 = (uLayer3Amount > 0.0 || abs(uLayer3Bump) > 0.0 || abs(uEmissionMode - 3.0) < 0.1);
     
     if (useL3) {
 #ifdef RENDER_MODE_PATHTRACING
@@ -172,9 +190,9 @@ void getSurfaceMaterial(vec3 p_ray_in, vec3 p_fractal_in, vec4 result, float d, 
     }
 
     // Layer 2
-    // Calculate if needed for Surface Blending OR Emission (Mode 2)
+    // Calculate if needed for Surface Blending OR Emission (Mode 2) OR the Thin Film (Vary By Layer 2)
     vec3 col2 = vec3(0.0);
-    bool useL2 = (uBlendOpacity > 0.01 || uBlendMode > 5.5 || abs(uEmissionMode - 2.0) < 0.1);
+    bool useL2 = (uBlendOpacity > 0.01 || uLayer2Mode > 5.5 || abs(uEmissionMode - 2.0) < 0.1);
 
     if (useL2) { 
         float val2 = getMappingValue(uColorMode2, p_fractal, result, n, uColorScale2);
@@ -189,22 +207,22 @@ void getSurfaceMaterial(vec3 p_ray_in, vec3 p_fractal_in, vec4 result, float d, 
     albedo = col1;
 
     // Apply Layer 2 Blend (Only if opacity > 0 or Bump mode)
-    if (uBlendOpacity > 0.01 || uBlendMode > 5.5) {
-        if (uBlendMode > 5.5) {
+    if (uBlendOpacity > 0.01 || uLayer2Mode > 5.5) {
+        if (uLayer2Mode > 5.5) {
              vec3 bumpVec = (col2 - 0.5) * 2.0;
              // Apply layer blend bump
              if (highQuality) {
                 n = normalize(n + bumpVec * uBlendOpacity);
              }
         } else {
-             albedo = blendColors(albedo, col2, uBlendOpacity, uBlendMode);
+             albedo = blendColors(albedo, col2, uBlendOpacity, uLayer2Mode);
         }
     }
     
     // Apply Layer 3 Blend (Only if strength > 0)
-    if (uLayer3Strength > 0.001) {
+    if (uLayer3Amount > 0.001) {
         float n01 = noiseVal * 0.5 + 0.5;
-        albedo = mix(albedo, uLayer3Color, n01 * uLayer3Strength);
+        albedo = mix(albedo, uLayer3Color, n01 * uLayer3Amount);
     }
     
     // --- FEATURE INJECTION: MATERIAL PROPERTIES ---

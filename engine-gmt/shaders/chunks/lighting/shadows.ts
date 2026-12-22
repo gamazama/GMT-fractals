@@ -95,7 +95,7 @@ float GetSoftShadow(vec3 ro, vec3 rd, float k, float lightDist, float noise, flo
     // MB3D-faithful march state (clamp + damper, CalcThread.pas:223-230)
     float rLastDE = 0.0;
     float rLastStep = 0.0;
-    float rSF = 1.0;
+    float rSF = uShadowFirstStep;   // 1, or less for the Ground Plane's far points (features/ground_plane.ts)
     bool  primed = false;
 
     // Start offset + banding jitter, in surface-footprint units (preserves the

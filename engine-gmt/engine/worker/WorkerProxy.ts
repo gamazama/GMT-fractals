@@ -1022,10 +1022,11 @@ export class WorkerProxy implements AccumulationController {
             id => ({ type: 'CAPTURE_SNAPSHOT', id }), null, 10000);
     }
 
-    /** The accumulated render as scene-linear float RGBA, rows bottom-up (FractalEngine.captureLinear). */
-    captureLinear(): Promise<{ width: number; height: number; data: Float32Array } | null> {
+    /** The accumulated render as scene-linear float RGB and depth, rows bottom-up, at full size or
+     *  shrunk to maxEdge (FractalEngine.captureLinear). */
+    captureLinear(maxEdge?: number): Promise<{ width: number; height: number; data: Float32Array } | null> {
         return this._pendingRequest(this._pendingLinear,
-            id => ({ type: 'CAPTURE_LINEAR', id }), null, 10000);
+            id => ({ type: 'CAPTURE_LINEAR', id, maxEdge }), null, 10000);
     }
 
     /** The environment's light as the main shader returns it, 1024 x 512 RGBA float, rows from

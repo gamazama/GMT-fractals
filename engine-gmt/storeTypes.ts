@@ -35,6 +35,7 @@ import type { LightingState } from './features/lighting/index';
 import type { LightSpheresState } from './features/lighting/light_spheres';
 import type { CoreMathState } from './features/core_math';
 import type { WaterPlaneState } from './features/water_plane';
+import type { GroundPlaneState } from './features/ground_plane';
 import type { AOState } from './features/ao/index';
 import type { ReflectionsState } from './features/reflections/index';
 import type { DrawingState } from './features/drawing/index';
@@ -54,6 +55,7 @@ declare module '../engine/features/types' {
         volumetric:  VolumetricState;
         materials:   MaterialState;
         waterPlane:  WaterPlaneState;
+        groundPlane: GroundPlaneState;
         coloring:    ColoringState;
         texturing:   TexturingState;
         quality:     QualityState;

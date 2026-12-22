@@ -96,7 +96,7 @@ float GetAO(vec3 p_ray, vec3 n, float seed) {
         vec3 aopos = p_bias + dir * h;
 
         // OPTIMIZATION: Use DE_Dist for geometry-only check
-        float d = DE_Dist(aopos);
+        float d = min(DE_Dist(aopos), max(groundAbove(aopos), 0.0));   // the Ground Plane occludes too
 
         float freeDist = h * freeCos;
         if (d < freeDist) {

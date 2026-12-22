@@ -141,3 +141,10 @@ Four changes, each Direct-only unless it says otherwise, each measured on the St
 - **Not verified:** an image ground whose mip chain is not 1024 wide; Legacy and Fast with a large
   Sun; a large Sun in raymarched reflection mode (a reflected surface loses that Sun's highlight);
   exports and bucket renders with the Suns bake; phones and Firefox.
+
+> **Update 2026-12-22 (Darken All Light; decision unchanged):** AO shades the environment's light only, by
+> default, as decided. The owner asked for the old way as a switch: **Darken All Light** (`ao.aoAllLight`, under
+> Ambient Occlusion, off by default) puts AO on the lights, the reflections, Rim and Self-illumination as
+> well. Scenes saved in Direct before this release open with it on (migration v11), so they keep the AO they
+> were lit with: of 35 public gallery scenes several came out far brighter without it (mandelorus-16: 108 to
+> 226 of 255). No measurable cost.

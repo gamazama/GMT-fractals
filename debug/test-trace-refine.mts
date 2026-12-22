@@ -261,7 +261,7 @@ const REFINE_MARKERS = ['uRefineSteps', 'dPrev', 'REFINE_HARD_CAP', 'damped-bise
   ck('medium off: env-NEE weight collapsed', off.includes('                    envNEEPre = w_nee * brdf_eval;\n'));
   ck('medium off: light-NEE contribution collapsed',
     off.includes('* ndotl * shadow * att * ao * pdf;\n\n                    // For delta lights'));
-  ck('medium off: snapshot collapsed', off.includes('                coatShare_prev = coatShare;\n            }\n'));
+  ck('medium off: bounce pdf collapsed', off.includes('pdfBSDF(n, viewDir, currentRd, roughness, probSpec, coatRough, coatShare);\n            }\n'));
   ck('medium on: QMC dims 7', on.includes('const int QMC_PT_PER_BOUNCE = 7;'));
   ck('medium on: the camera ray\'s flight comes in, hit still starts true', on.includes('float seed, bool camScatters, bool hitInit, vec3 missCol) {') && on.includes('    bool hit = true;\n'));
 

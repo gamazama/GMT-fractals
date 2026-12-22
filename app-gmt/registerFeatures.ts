@@ -55,6 +55,8 @@ componentRegistry.register('sky-library', SkyLibrary);
 // handler: AutoFeaturePanel runs it, nothing else does).
 import { installSkyTurnOn } from '../engine-gmt/features/sunsky/skyTurnOn';
 installSkyTurnOn();
+import { installGroundTurnOn } from '../engine-gmt/features/groundTurnOn';
+installGroundTurnOn();
 
 // Favients (the cross-app gradient-favourites shelf) apply targets for app-gmt: a
 // favourite click/drop lands on a fractal COLORING layer via the gradient seam. These are

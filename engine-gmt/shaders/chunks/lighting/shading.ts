@@ -115,7 +115,7 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     vec3 v = normalize(-rd);
 
     // 2. Direct Light (Primary)
-    vec3 directLighting = calculatePBRContribution(p_ray, n, v, albedo, roughness, uReflection, stochasticSeed, true);
+    vec3 directLighting = calculatePBRContribution(p_ray, n, v, albedo, roughness, stochasticSeed, true);
 #ifdef SPECULAR_COOK_TORRANCE
     // The coat's energy at this surface, from the call above (pbr.ts): read now, as a raymarched
     // reflection's hit calls calculatePBRContribution again in step 5.
@@ -141,7 +141,7 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     vec3 F = ggxSpecAlbedo;
     vec3 Fspec = F;
 #else
-    vec3 F0 = mix(vec3(0.04), albedo, uReflection);
+    vec3 F0 = mix(vec3(0.04), albedo, surfMetal(n));
     // Schlick-Roughness: clamps grazing Fresnel so rough surfaces don't over-reflect
     // (distinct from per-light Schlick in PBR which uses HdotV for specular response).
     // The Legacy and Fast models scale the reflection by Specular after the fact.
@@ -186,7 +186,7 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
 
     // 6. Rim
     float fresnelTerm = pow(1.0 - NdotV, uRimExponent);
-    vec3 rimColor = uRimColor * fresnelTerm * uRim;
+    vec3 rimColor = uRimColor * fresnelTerm * surfRim(n);
 
     // 7. Ambient IBL — the environment acting as a dome light, its cosine-weighted
     // irradiance at n (envIrradiance). Fog wraps the raw irradiance BEFORE the surface
@@ -195,7 +195,7 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     // unfogged against the fog. (applyEnvFog is identity when fog is off.)
     if (uEnvStrength > 0.001) {
         vec3 envIrr = applyEnvFog(envIrradiance(n) * uEnvStrength, n);
-        vec3 kD = (vec3(1.0) - F) * (1.0 - uReflection);   // Cook-Torrance: (1 - specAlbedo), as path traced
+        vec3 kD = (vec3(1.0) - F) * (1.0 - surfMetal(n));   // Cook-Torrance: (1 - specAlbedo), as path traced
         ambient = kD * albedo * envIrr * uDiffuse;
     }
 

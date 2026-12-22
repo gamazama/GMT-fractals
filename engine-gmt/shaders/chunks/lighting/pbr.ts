@@ -15,8 +15,8 @@
 // Empty by default, so the other variants' source is unchanged by its existence.
 // f0: the reflectance at normal incidence. Cook-Torrance passes the path tracer's, which carries
 // Specular; the default is the Legacy and Fast models', which scale their highlight by Specular after.
-const getLoopOpen = (stochasticShadows: boolean, extraInvariants = '', f0 = 'mix(vec3(0.04), albedo, metallic)') => `
-vec3 calculatePBRContribution(vec3 p, vec3 n, vec3 v, vec3 albedo, float roughness, float metallic, float stochasticSeed, bool calcShadows) {
+const getLoopOpen = (stochasticShadows: boolean, extraInvariants = '', f0 = 'mix(vec3(0.04), albedo, uReflection)') => `
+vec3 calculatePBRContribution(vec3 p, vec3 n, vec3 v, vec3 albedo, float roughness, float stochasticSeed, bool calcShadows) {
     vec3 Lo = vec3(0.0);
 
     // --- Zoom-aware shadow precision (@see shadows.ts + docs/adr/0093) ---
@@ -43,13 +43,16 @@ vec3 calculatePBRContribution(vec3 p, vec3 n, vec3 v, vec3 albedo, float roughne
     float biasAmount = surfEps * (2.0 + uShadowBias * 500.0);
     vec3 shadowRo = p + n * biasAmount;
 
-    // BRDF invariants — depend only on roughness/metallic/albedo/n/v, NOT on
+    // The Ground Plane has no Metallic or Coat (material_eval.ts, grep surfMetal). That is asked AFTER the
+    // light loop only, so its light highlights follow the scene's Metallic: asked before the loop too, or
+    // the highlights put right after it, Direct's frame took 10-28% longer with the floor off (2026-12-22).
+    // BRDF invariants — depend only on roughness/albedo/n/v, NOT on
     // per-light direction. Computing them once here saves N-1 redundant
     // recomputes per pixel on a multi-light scene (3 lights at default ⇒ 2x
     // savings on these ops). Audit Tier 1 lighting #1.
     float roughnessSq = roughness * roughness;
-    vec3  specularTint = mix(vec3(1.0), albedo, metallic);   // Blinn-Phong tint
-    vec3  diffuseTerm  = (1.0 - metallic) * albedo * uDiffuse * (1.0 / PI);
+    vec3  specularTint = mix(vec3(1.0), albedo, uReflection);   // Blinn-Phong tint
+    vec3  diffuseTerm  = (1.0 - uReflection) * albedo * uDiffuse * (1.0 / PI);
     vec3  F0           = ${f0};  // Cook-Torrance base
     float NdotV        = max(0.001, dot(n, v));              // view-dep, light-indep
     float ggxA2        = roughnessSq * roughnessSq;
@@ -219,8 +222,8 @@ vec3 g_F0 = vec3(0.04);
 ${getLoopOpen(stochasticShadows, `
     // Exact Smith masking on the view side; the light on the matte base, summed apart.
     float ggxG1Vx = ggxSmithG1(NdotV, roughnessSq);
-    if (uFilm > 0.0) F0 = mix(F0, thinFilmF0(F0, NdotV), uFilm);
-    vec3 LoBase = vec3(0.0);`, 'mix(vec3(0.04) * uSpecular, albedo, metallic)')}
+    if (uFilm > 0.0) F0 = mix(F0, thinFilmF0(F0, NdotV, surfFilmNm(n, g_filmNm)), uFilm);
+    vec3 LoBase = vec3(0.0);`, 'mix(vec3(0.04) * uSpecular, albedo, uReflection)')}
         // F0 / NdotV / ggxA2 / ggxKG / ggxG1V are hoisted in the prelude.
         vec3 h = normalize(l + v);
         float HdotV = max(0.0, dot(h, v));
@@ -305,13 +308,14 @@ ${getLoopOpen(stochasticShadows, `
     // under it, tinted by its Color. Coat 0: coatPass 1 and no coat light, as before it existed.
     vec3 coatMs, coatAlbV;
     ggxLobeEnergy(vec3(coatF0), NdotV, coatR, coatMs, coatAlbV);
-    float coatAlb = uCoat * coatAlbV.x;
-    vec3 coatPass = (1.0 - coatAlb) * mix(vec3(1.0), uCoatColor, uCoat);
+    float coat = surfCoat(n);
+    float coatAlb = coat * coatAlbV.x;
+    vec3 coatPass = (1.0 - coatAlb) * mix(vec3(1.0), uCoatColor, coat);
     g_coatAlb = coatAlb;
     g_F0 = F0;
     g_coatPass = coatPass;
-    return (Lo * ggxMsComp + LoBase * ((vec3(1.0) - ggxSpecAlbedo) * (1.0 - metallic) * albedo * (uDiffuse / PI))) * coatPass
-         + LoCoat * (uCoat * coatMs.x);
+    return (Lo * ggxMsComp + LoBase * ((vec3(1.0) - ggxSpecAlbedo) * (1.0 - surfMetal(n)) * albedo * (uDiffuse / PI))) * coatPass
+         + LoCoat * (coat * coatMs.x);
 }
 `;
 

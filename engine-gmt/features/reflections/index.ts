@@ -202,14 +202,14 @@ export const reflRaymarchShading = (coneAA: boolean) => `
                 #ifdef REFL_BOUNCE_SHADOWS
                     // Always compute shadows when enabled — avoids brightness pop
                     // between navigation (no shadows) and accumulation (shadows).
-                    hitColor += calculatePBRContribution(p_next, r_n, -currRd, r_albedo, r_rough, uReflection, stochasticSeed + 0.1, true);
+                    hitColor += calculatePBRContribution(p_next, r_n, -currRd, r_albedo, r_rough, stochasticSeed + 0.1, true);
                 #else
-                    hitColor += calculatePBRContribution(p_next, r_n, -currRd, r_albedo, r_rough, uReflection, stochasticSeed + 0.1, false);
+                    hitColor += calculatePBRContribution(p_next, r_n, -currRd, r_albedo, r_rough, stochasticSeed + 0.1, false);
                 #endif
 
                 // Fresnel of the hit surface — feeds the env-spec fill
                 // (MB3D: tAbsorb ×= the hit's specular colour, CalcSR.pas:635).
-                vec3  r_F0    = mix(vec3(0.04), r_albedo, uReflection);
+                vec3  r_F0    = mix(vec3(0.04), r_albedo, surfMetal(r_n));
                 float r_NdotV = max(0.0, dot(r_n, -currRd));
                 vec3  r_F     = r_F0 + (max(vec3(1.0 - r_rough), r_F0) - r_F0) * pow(1.0 - r_NdotV, 5.0);
 
@@ -228,7 +228,7 @@ export const reflRaymarchShading = (coneAA: boolean) => `
                     // (kD·albedo / F) — fogging after tinted dark-albedo surfaces
                     // toward gray. Matches the primary Ambient IBL (shading.ts step 7).
                     // Fog mix uses the block-shared reflFogLit (env-lighting target).
-                    vec3  r_kD    = (vec3(1.0) - r_F) * (1.0 - uReflection);
+                    vec3  r_kD    = (vec3(1.0) - r_F) * (1.0 - surfMetal(r_n));
                     vec3  r_envDiff = r_kD * r_albedo * mix(envIrradiance(r_n) * uEnvStrength, reflFogLit, reflFogW) * uDiffuse;
                     // Fresnel-weighted specular env lobe — the chain terminates
                     // at this hit (single bounce), so the env stands in for the

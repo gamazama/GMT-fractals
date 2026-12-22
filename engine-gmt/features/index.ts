@@ -22,6 +22,7 @@ import { registerBoxFoldFormulas } from '../formulas/boxFolds';
 import { AOFeature } from './ao/index';
 import { ReflectionsFeature } from './reflections/index';
 import { WaterPlaneFeature } from './water_plane';
+import { GroundPlaneFeature } from './ground_plane';
 import { CameraManagerFeature } from './camera_manager/index';
 import { VolumetricFeature } from './volumetric/index';
 import { ColorHazeFeature } from './colorHaze/index';
@@ -79,6 +80,7 @@ export const registerFeatures = () => {
     featureRegistry.register(ColorHazeFeature);
     featureRegistry.register(MaterialFeature);
     featureRegistry.register(WaterPlaneFeature);
+    featureRegistry.register(GroundPlaneFeature); // dependsOn: ['materials']
     featureRegistry.register(ColoringFeature);
     featureRegistry.register(TexturingFeature);
     featureRegistry.register(QualityFeature);
@@ -142,3 +144,4 @@ export type { LightingState } from './lighting/index';
 export type { LightSpheresState } from './lighting/light_spheres';
 export type { CoreMathState } from './core_math';
 export type { WaterPlaneState } from './water_plane';
+export type { GroundPlaneState } from './ground_plane';

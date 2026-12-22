@@ -21,7 +21,7 @@ vec3 fresnelSchlick(float cosTheta, vec3 F0) {
     return F0 + (vec3(f90) - F0) * pow(1.0 - cosTheta, 5.0);
 }
 
-// THIN FILM (materials.film): the reflectance of a film uFilmThickness nanometres thick, IOR uFilmIor,
+// THIN FILM (materials.film): the reflectance of a film nm nanometres thick, IOR uFilmIor,
 // on a surface that reflects F0, seen at cosT, as the F0 that gives it back through fresnelSchlick at
 // that angle: everything downstream (the lobe, its energy, what the matte base gets) follows unchanged.
 // Belcour & Barla 2017 in the form glTF's KHR_materials_iridescence uses: Schlick at both sides, the
@@ -39,7 +39,7 @@ vec3 filmInterference(float opd) {
     return vec3(dot(vec3(x, g.yz), vec3(3.2404542, -1.5371385, -0.4985314)), dot(vec3(x, g.yz), vec3(-0.9692660, 1.8760108, 0.0415560)),
                 dot(vec3(x, g.yz), vec3(0.0556434, -0.2040259, 1.0572252)));
 }
-vec3 thinFilmF0(vec3 F0, float cosT) {
+vec3 thinFilmF0(vec3 F0, float cosT, float nm) {
     float n1 = max(uFilmIor, 1.0001);
     float cosF = sqrt(max(1.0 - (1.0 - cosT * cosT) / (n1 * n1), 0.0));   // inside the film
     // A metal under the film reflects 60% of its colour, as steel and titanium do: over a perfect
@@ -57,7 +57,7 @@ vec3 thinFilmF0(vec3 F0, float cosT) {
     vec3 sgn = 1.0 - 2.0 * step(n1, n2);
     vec3 R = clamp(R01 * R12, 1.0e-5, 0.9999);
     vec3 Rs = T * T * R12 / (1.0 - R);
-    vec3 I = R01 + Rs + 2.0 * (Rs - T) * sqrt(R) * sgn * filmInterference(2.0 * n1 * uFilmThickness * cosF);
+    vec3 I = R01 + Rs + 2.0 * (Rs - T) * sqrt(R) * sgn * filmInterference(2.0 * n1 * nm * cosF);
     // fresnelSchlick undone: the F0 (its grazing value 1) that reads I at cosT.
     return clamp((I - graze) / max(1.0 - graze, 1.0e-3), 0.0, 1.0);
 }

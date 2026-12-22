@@ -317,11 +317,17 @@ In Direct the coat reflects your lights and the environment, and the **Fastest**
         content: `
 Colours the reflection the way a soap bubble, oil on water or heated metal does. The colours turn as the surface turns away from you.
 
-- **Thin Film** (0 to 1, default 0): how much of the effect there is. The other two appear above 0.
+![The same metal fractal with an even film (left) and one that varies by Layer 3 (right).](help/thin-film.webp#480x238)
+
+- **Thin Film** (0 to 1, default 0): how much of the effect there is. The others appear above 0.
 - **Thickness** (50 to 1200 nm, default 400): which colours you get. Drag it and watch them cycle. Past about 1000 they fade together.
+- **Vary By** (default Nothing): makes the film thicker where a colour layer is bright, for rainbow bands across the surface. **Layer 1** and **Layer 2** follow their gradients, **Layer 3** the noise. The layer need not show: Layers 2 and 3 work with their opacity or strength at 0.
+- **Variation** (0 to 2000 nm, default 600): how much thicker it gets. More gives more bands.
 - **IOR** (default 1.8): how strong the colours are. 1.33 is soapy water, 1.5 is oil, 2 and up is the skin on heated metal.
 
 It colours reflections, so it needs something to reflect: a light, or the **Environment**. It is strongest with **Reflectivity** at 1, and on dark surfaces. On a white matte surface you will hardly see it.
+
+For an oil slick, set **Vary By** to **Layer 3** and **Noise Scale** in the Gradient panel to 1 or 2. Keyframes, LFOs and audio can move **Thickness** and **Variation**, so the bands flow.
 
 It lies under the **Coat**. The **Fastest** quality preset leaves it out.
 `

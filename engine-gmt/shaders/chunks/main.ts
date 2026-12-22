@@ -100,6 +100,7 @@ vec3 renderPixel(vec2 uvCoord, float seedOffset, out float outDepth) {
 
     // Primary Ray Trace
     bool hit = traceScene(ro, rd, d, result, glow, stochasticSeed, volumetric, fogScatter);
+    hit = groundHit(ro, rd, hit, d, result);   // the Ground Plane (features/ground_plane.ts)
 
     ${integrator}
 

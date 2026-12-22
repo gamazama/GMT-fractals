@@ -726,7 +726,7 @@ void main() {
         const traceGLSL = getTraceGLSL({
             isMobile: this.isLite, enableGlow: true, precisionMode: this.precisionMode,
             volumeBodyCode: this.volumeBody.join('\n'), volumeFinalizeCode: this.volumeFinalize.join('\n'),
-            kernel: this.kernelFeatures(),
+            kernel: this.kernelFeatures(), groundPlane: true,
             // Physical Fog (path tracing): the fog dims what the camera ray's volume bodies add (ADR-0152).
             ...(this.pathMediumClaimed ? { volumeStepWeight: PATH_MEDIUM_STEP_WEIGHT } : {}),
         });
@@ -736,7 +736,7 @@ void main() {
         // too small near a surface, and against the camera's cone every bounce hit the surface it had just
         // left, so a sky-lit scene lost its sky (one of the owner's saves, brightness 135 to 64, 2026-12-22).
         const traceLeanGLSL = isPathTracing
-            ? getTraceGLSL({ isMobile: this.isLite, precisionMode: this.precisionMode, functionName: 'traceSceneLean', footprintFromCamera: !this.numericDE })
+            ? getTraceGLSL({ isMobile: this.isLite, precisionMode: this.precisionMode, functionName: 'traceSceneLean', footprintFromCamera: !this.numericDE, groundPlane: true })
             : "";
         const mainGLSL = getFragmentMainGLSL(isPathTracing, this.maxLights, this.compositeLogic.join('\n'), isPathTracing && this.pathMediumClaimed);
         const rayGLSL = getRayGLSL(this.renderMode);

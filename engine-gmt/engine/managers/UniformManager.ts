@@ -11,6 +11,7 @@ import { sunIrradiance } from '../../features/sunsky/sunSky';
 import { directionalTanHalf } from '../../features/lighting/lightSize';
 import { sunShapeOf, sunHalfAngle, sunUpAxis, skySuns, moonLightOf, MOON_PHASE_DEFAULT, DIRECT_BAKED_SUN_MIN, DIRECT_BAKED_SUN_TYPE, DIRECT_BAKED_SUN_ROUGH, type EnvSun } from '../../features/sunsky/sunShapes';
 import { envBackdropScale } from '../../features/envLevels';
+import { GROUND_NORMAL_LENGTH, GROUND_OFF, GROUND_PLANE_UNIFORM, SHADOW_FIRST_STEP_UNIFORM, GROUND_SHADOW_FIRST_STEP } from '../../features/ground_plane';
 import { SPHERE_LIGHT_COUNT, SPHERE_LIGHT_IDX } from '../../shaders/chunks/pathtracer';
 import type { GeometryState } from '../../features/geometry';
 import type { DerivedRotationSpec } from '../../types/fractal';
@@ -48,6 +49,8 @@ export class UniformManager {
     private envFrame = new THREE.Matrix4();
     private envEuler = new THREE.Euler();
     private envFrameKey = '';
+    private groundUp = new THREE.Vector3();
+    private groundOn = false;
     private lightDir = new THREE.Vector3();
     private defaultForward = new THREE.Vector3(0, 0, -1); 
 
@@ -401,6 +404,37 @@ export class UniformManager {
             }
         }
 
+        // The Thin Film's thickness for the shader (materials.ts MATERIAL_LOGIC): w in nm, and in x, y or z
+        // what the layer picked by Vary By adds. All 0 without a film, so the shader needs no switch.
+        const filmBy = this.uniforms['uFilmBy']?.value as THREE.Vector4 | undefined;
+        if (filmBy) {
+            const film = Number(this.uniforms['uFilm']?.value) > 0;
+            const by = Math.round(Number(this.uniforms['uFilmSource']?.value) || 0);
+            const add = film ? Math.max(0, Number(this.uniforms['uFilmVariation']?.value) || 0) : 0;
+            filmBy.set(by === 1 ? add : 0, by === 2 ? add : 0, by === 3 ? add : 0,
+                film ? Math.max(0, Number(this.uniforms['uFilmThickness']?.value) || 0) : 0);
+            // The layer it reads must be worked out even when it is not mixed into the colour: Layer 2 as
+            // the Bump mode at no opacity, Layer 3 at a strength under what is mixed (material_eval.ts).
+            const l2 = this.uniforms['uLayer2Mode'], l3 = this.uniforms['uLayer3Amount'];
+            if (l2) l2.value = filmBy.y > 0 && !(Number(this.uniforms['uBlendOpacity']?.value) > 0.01) ? 6 : this.uniforms['uBlendMode']?.value ?? 0;
+            if (l3) l3.value = Math.max(filmBy.z > 0 ? 0.0005 : 0, Number(this.uniforms['uLayer3Strength']?.value) || 0);
+        }
+
+        // The Ground Plane (features/ground_plane.ts): its up is the environment's; the camera's height
+        // above it from the two halves of the scene offset, which carry the camera (updateShaderUniforms above).
+        // Off, or with the camera under it, there is no plane: up 0 and out of reach, so no ray meets it.
+        const ground = this.uniforms[GROUND_PLANE_UNIFORM]?.value as THREE.Vector4 | undefined;
+        this.groundOn = false;
+        if (ground) {
+            const up = this.groundUp.set(0, 1, 0).transformDirection(this.envFrame);
+            const above = up.dot(this.uniforms[Uniforms.SceneOffsetHigh].value) + up.dot(this.uniforms[Uniforms.SceneOffsetLow].value)
+                - (Number(this.uniforms['uGroundPlaneHeight']?.value) || 0);
+            this.groundOn = Number(this.uniforms['uGroundPlaneOn']?.value) > 0.5 && above > 0;
+            const k = GROUND_NORMAL_LENGTH;
+            if (this.groundOn) ground.set(up.x * k, up.y * k, up.z * k, above * k); else ground.set(0, 0, 0, GROUND_OFF);
+            this.uniforms[SHADOW_FIRST_STEP_UNIFORM].value = this.groundOn ? GROUND_SHADOW_FIRST_STEP : 1.0;
+        }
+
         // The environment's backdrop scale from Strength and Visible (features/envLevels.ts, the
         // one place the Strength-0 rule is written); the lighting scale is Strength's own uniform.
         const backdrop = this.uniforms['uEnvBackgroundStrength'];
@@ -604,6 +638,17 @@ export class UniformManager {
                     if (peak > 0) (colArr[i] as THREE.Color).setRGB(e[0] / peak, e[1] / peak, e[2] / peak);
                 }
             } else for (const i of this.envSunSlots) intArr[i] = 0;
+            // A light under the Ground Plane lights nothing above it: out, here, so that no shadow ray has
+            // to ask (as dark as the shadows are, if it casts them).
+            if (this.groundOn && Number(this.uniforms['uShadows']?.value) > 0.5) {
+                const up = this.groundUp, h = (this.uniforms[GROUND_PLANE_UNIFORM].value as THREE.Vector4).w;
+                const through = 1 - Math.min(1, Math.max(0, Number(this.uniforms['uShadowIntensity']?.value ?? 1)));
+                for (let i = 0; i < count; i++) {
+                    const aimed = lighting.lights[i].type === 'Directional' || lighting.lights[i].type === 'Sun';
+                    const under = aimed ? up.dot(dirArr[i] as THREE.Vector3) < 0 : up.dot(posArr[i] as THREE.Vector3) + h < 0;
+                    if (under && shaArr[i] > 0.5) intArr[i] *= through;
+                }
+            }
             // Slots past the list would keep their last values, and the path tracer picks
             // lights by intensity: a deleted light went on lighting PT renders (2026-12-17).
             for (let i = count; i < MAX_LIGHTS; i++) intArr[i] = 0;

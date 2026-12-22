@@ -81,7 +81,7 @@ export type MainToWorkerMessage =
     | { type: 'SNAP_CAMERA' }
     | { type: 'CAPTURE_SNAPSHOT'; id: string }
     | { type: 'CAPTURE_ENV_MAP'; id: string; maxEdge?: number }
-    | { type: 'CAPTURE_LINEAR'; id: string }
+    | { type: 'CAPTURE_LINEAR'; id: string; maxEdge?: number }
     | { type: 'CAPTURE_ENVIRONMENT'; id: string }
     | { type: 'TEXTURE'; textureType: 'color' | 'env'; bitmap: ImageBitmap | null }
     | { type: 'TEXTURE_HDR'; textureType: 'color' | 'env'; buffer: ArrayBuffer }

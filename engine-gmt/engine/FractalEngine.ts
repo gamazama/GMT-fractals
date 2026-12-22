@@ -1003,6 +1003,7 @@ export class FractalEngine {
             `,
             depthTest: false,
             depthWrite: false,
+            blending: THREE.NoBlending,
         });
         const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
         scene.add(quad);
@@ -1065,22 +1066,25 @@ export class FractalEngine {
         return floats ? encodeRadianceHDR(floats, w, h) : null;
     }
 
-    /**
-     * The accumulated render as scene-linear float RGBA: the path tracer's /
-     * raymarcher's running mean, BEFORE exposure, tone mapping, grading and
-     * bloom (those live in the display pass). Rows bottom-up, as GL reads them.
-     * For measurement tools (debug/pt-lab); not a user-facing export.
-     */
     /** The environment's light as the main shader returns it (MaterialController
      *  captureEnvironment): 1024 x 512 RGBA float, rows from straight down. Debug tools, the PT Lab. */
     public captureEnvironment(): { width: number; height: number; data: Float32Array } | null {
         return this.renderer ? this.materials.captureEnvironment(this.renderer) : null;
     }
 
-    public captureLinear(): { width: number; height: number; data: Float32Array } | null {
+    /**
+     * The accumulated render as scene-linear float RGBA: the path tracer's /
+     * raymarcher's running mean, BEFORE exposure, tone mapping, grading and
+     * bloom (those live in the display pass). Rows bottom-up, as GL reads them.
+     * Alpha is the pixel's depth (main.ts). maxEdge shrinks it. For measurement tools (debug/pt-lab) and
+     * the Ground Plane's first height (features/groundTurnOn.ts); not a user-facing export.
+     */
+    public captureLinear(maxEdge?: number): { width: number; height: number; data: Float32Array } | null {
         const tex = this.pipeline.getOutputTexture();
         if (!tex || !tex.image) return null;
-        const { width: w, height: h } = tex.image as { width: number; height: number };
+        const { width: fullW, height: fullH } = tex.image as { width: number; height: number };
+        const k = maxEdge ? Math.min(1, maxEdge / Math.max(fullW, fullH)) : 1;
+        const w = Math.max(1, Math.round(fullW * k)), h = Math.max(1, Math.round(fullH * k));
         const data = this.readTextureFloat(tex, w, h);
         return data ? { width: w, height: h, data } : null;
     }
@@ -1115,8 +1119,9 @@ export class FractalEngine {
                 uniform sampler2D uMap;
                 varying vec2 vUv;
                 void main() {
-                    // No tonemap, no gamma — preserve linear HDR values.
-                    gl_FragColor = vec4(texture2D(uMap, vUv).rgb, 1.0);
+                    // No tonemap, no gamma — preserve linear HDR values, and alpha: the accumulated
+                    // render's is depth. No blending (below), or it would weigh the colour.
+                    gl_FragColor = texture2D(uMap, vUv);
                 }
             `,
             depthTest: false,

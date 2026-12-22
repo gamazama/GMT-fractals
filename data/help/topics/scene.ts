@@ -7,7 +7,7 @@ export const SCENE_TOPICS: Record<string, HelpSection> = {
         category: 'UI',
         title: 'Scene Panel',
         content: `
-The **Scene** tab: the camera's lens, the fog, the water, and the finish of the picture.
+The **Scene** tab: the camera's lens, the fog, the floor and the water, and the finish of the picture.
 
 - **Camera Blur**: depth of field.
 - **Projection** and **Field of View**: the lens.
@@ -17,9 +17,10 @@ The **Scene** tab: the camera's lens, the fog, the water, and the finish of the 
 - **Exposure** and **Tone Mapping**: how bright the picture is, and how its brightest parts are held.
 - **Color Correction**: saturation, black and white points, gamma.
 - **Effects**: Bloom, Chromatic Aberration and Droste.
+- **Ground Plane**: a floor that takes the fractal's shadow.
 - **Water Plane**, once it is turned on.
 
-The ground, the sky and the background are not here: they are the **Environment**, the square at the left of the light bar.
+The sky and the background are not here: they are the **Environment**, the square at the left of the light bar.
 `
     },
     'scene.background': {
@@ -97,6 +98,29 @@ Real fog, in **path tracing only**. Your lights and the sky shine through it, so
 - Direct ignores Physical Fog. **Distance Fog** and **Color Haze** work there.
 `
     },
+    'scene.groundPlane': {
+        id: 'scene.groundPlane',
+        category: 'UI',
+        title: 'Ground Plane',
+        parentId: 'panel.scene',
+        content: `
+A flat, endless floor under the fractal that takes its shadow, in Direct and in path tracing.
+
+![A sponge without the Ground Plane (left) and with it (right).](help/ground-plane.webp#480x238)
+
+Turn it on and it places itself under the lowest part of the fractal in view. If the fractal fills the view there is no lowest part to find, so raise it by hand.
+
+- **Height**: raise it until the fractal stands on it.
+- **Color**: the floor's own colour. The gradient does not touch it.
+- **Roughness** (default 0.6): low is polished, high is matte.
+
+To see the shadow you need a light that casts one, or the **Environment** in path tracing. In Direct, **Ambient Occlusion** darkens the floor where the fractal touches it, and **Reflections** set to **Raymarched** shows the fractal in a polished floor.
+
+- It is level with the **Environment**: turn that and the floor tilts with it.
+- It is not there from below: put the camera under it and it disappears.
+- A light under the floor that casts shadows does not reach what is above.
+`
+    },
     'water.settings': {
         id: 'water.settings',
         category: 'UI',
@@ -108,7 +132,7 @@ An endless sheet of water with moving waves. In Advanced mode, turn on **Water P
 - **Height (Y)**: the water's level. If you cannot see it, raise it toward the fractal.
 - **Water Color**: its colour. Dark blues and greens look most like water.
 - **Roughness**: 0 is a mirror, 1 is matte.
-- **Wave Height**: 0 is perfectly flat, which also makes a good studio floor.
+- **Wave Height**: 0 is perfectly flat. For a plain floor use the **Ground Plane**, which is much faster.
 - **Wave Speed** and **Wave Freq**: how fast the waves move, and how close together they are.
 
 In Direct, set **Reflections** to **Raymarched** in the Viewport Quality menu to see the fractal in the water. Path tracing always shows it.

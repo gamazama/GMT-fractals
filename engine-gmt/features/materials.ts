@@ -17,8 +17,12 @@ export interface MaterialState {
     coatColor: THREE.Color;
     /** Thin Film: interference colours on the reflection (soap, oil, anodised metal), 0 none. */
     film: number;
-    /** Nanometres. */
+    /** Nanometres: where the film is thinnest, when a layer varies it. */
     filmThickness: number;
+    /** What varies the thickness over the surface: 0 nothing, 1-3 the brightness of that colour layer. */
+    filmSource: number;
+    /** Nanometres added where that layer is white. */
+    filmVariation: number;
     filmIor: number;
     rim: number;
     rimExponent: number;
@@ -58,6 +62,11 @@ export interface MaterialState {
 }
 
 const MATERIAL_LOGIC = `
+    // The Thin Film's thickness here, nm: uFilmBy.w, and what the picked colour layer's brightness adds
+    // (.xyz: Layers 1-3; UniformManager, grep uFilmBy; all 0 without a film; no
+    // condition here, by design: material_eval.ts, g_filmNm).
+    const vec3 filmLum = vec3(0.2126, 0.7152, 0.0722);
+    g_filmNm = uFilmBy.w + dot(uFilmBy.xyz, vec3(dot(col1, filmLum), dot(col2, filmLum), noiseVal * 0.5 + 0.5));
     roughness = clamp(uRoughness, 0.02, 1.0);
     vec3 emitSource = albedo; 
     if (abs(uEmissionMode - 1.0) < 0.1) emitSource = col1;
@@ -233,6 +242,39 @@ export const MaterialFeature: FeatureDefinition = {
             parentId: 'film',
             condition: { gt: 0.0 },
             description: 'In nanometres. It sets which colours appear; past about 1000 they fade together.',
+            helpId: 'mat.film',
+        },
+        // @see docs/adr/0156-thin-film-interference-on-the-reflection.md
+        filmSource: {
+            type: 'float',
+            default: 0.0,
+            label: 'Vary By',
+            shortId: 'tfs',
+            uniform: 'uFilmSource',
+            min: 0.0, max: 3.0, step: 1.0,
+            group: 'surface',
+            parentId: 'film',
+            condition: { gt: 0.0 },
+            options: [
+                { label: 'Nothing', value: 0.0 },
+                { label: 'Layer 1', value: 1.0 },
+                { label: 'Layer 2', value: 2.0 },
+                { label: 'Layer 3', value: 3.0 },
+            ],
+            description: 'Makes the film thicker where this colour layer is bright, for rainbow bands across the surface.',
+            helpId: 'mat.film',
+        },
+        filmVariation: {
+            type: 'float',
+            default: 600.0,
+            label: 'Variation',
+            shortId: 'tfv',
+            uniform: 'uFilmVariation',
+            min: 0.0, max: 2000.0, step: 1.0,
+            group: 'surface',
+            parentId: 'film',
+            condition: [{ param: 'film', gt: 0.0 }, { param: 'filmSource', gt: 0.5 }],
+            description: 'How much thicker, in nanometres, where the layer is white. More gives more bands.',
             helpId: 'mat.film',
         },
         filmIor: {
@@ -577,6 +619,10 @@ export const MaterialFeature: FeatureDefinition = {
     // environment's frame, like the ground: the Sky (rgb premultiplied, a = how much it covers
     // the ground) and, in path tracing, the Sun lights (stored / uEnvSunsScale to fit half floats).
     extraUniforms: [
+        // The Thin Film's thickness and what varies it, worked out per frame (UniformManager, grep uFilmBy).
+        { name: 'uFilmBy', type: 'vec4', default: new THREE.Vector4(0, 0, 0, 0) },
+        { name: 'uLayer2Mode', type: 'float', default: 0 },
+        { name: 'uLayer3Amount', type: 'float', default: 0 },
         // The BACKDROP's scale, Strength x Visible with Strength 0 read as 1: derived every frame
         // by UniformManager.syncFrame through envBackdropScale (features/envLevels.ts), the one
         // place that rule is written. Read by the backdrop pass (chunks/envPasses.ts).

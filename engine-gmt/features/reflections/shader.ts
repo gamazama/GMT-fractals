@@ -135,6 +135,7 @@ vec4 traceReflectionRay(vec3 ro, vec3 rd, float dPrimary, out float reflFade) {
     float candT = -1.0;      // ray parameter at that closest approach
 
     float hitT = -1.0;       // resolved hit parameter — single exit point below
+    float groundT = groundRay(ro, rd);   // the Ground Plane (features/ground_plane.ts)
 
     for(int i=0; i<${MAX_REFL_STEPS}; i++) {
         if (i >= limit) break;
@@ -189,7 +190,7 @@ ${refineBlock}
         primed = true;
         t += stepW;
 
-        if(t > MAX_DIST) break;
+        if(t > min(MAX_DIST, groundT)) break;
     }
 
     // Budget exhausted (or ray left the scene) without a hit. A binary MISS here
@@ -208,6 +209,11 @@ ${refineBlock}
         f = clamp(f, 0.0, 1.0);
         reflFade = f * f;
         if (reflFade > 0.001) hitT = candT;
+    }
+
+    if (groundT < 1.0e9 && (hitT < 0.0 || groundT < hitT || reflFade < 1.0)) {
+        reflFade = 1.0;
+        return vec4(groundT, 0.0, 0.0, MATERIAL_GROUND);
     }
 
     if (hitT > 0.0) {

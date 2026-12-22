@@ -201,8 +201,13 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, shadowsC
     // in the loop that uses this, so there it is set before NEE. Text emitted at one place per build.
     // @see docs/adr/0150-the-coat-a-clear-layer-over-the-material.md
     const bsdfState = `
-            F0 = mix(vec3(0.04) * uSpecular, albedo, uReflection);  // 0.04 = standard dielectric F0 (4% reflectance at normal incidence)
-            if (uFilm > 0.0) F0 = mix(F0, thinFilmF0(F0, NdotV), uFilm);
+            // The Ground Plane has no Metallic or Coat (material_eval.ts, grep surfMetal); the film's
+            // thickness comes off the roughness it rode on.
+            float metallic = surfMetal(n), coat = surfCoat(n);
+            float filmNm = floor(roughness * 0.5);
+            roughness -= 2.0 * filmNm;
+            F0 = mix(vec3(0.04) * uSpecular, albedo, metallic);  // 0.04 = standard dielectric F0 (4% reflectance at normal incidence)
+            if (uFilm > 0.0) F0 = mix(F0, thinFilmF0(F0, NdotV, surfFilmNm(n, filmNm)), uFilm);
 
             // GGX alpha. The BRDF's masking is exact Smith G2 = G1(V)·G1(L)
             // (sampleGGXVNDFG1): the same BRDF the bounce sampler's weight assumes.
@@ -230,11 +235,11 @@ export const getPathTracerGLSL = (isMobile: boolean, maxLights: number, shadowsC
             vec3 specAlbedo, coatMs, coatAlbV;
             ggxLobeEnergyFrom(ebBase, F0, msComp, specAlbedo);
             ggxLobeEnergyFrom(ebCoat, vec3(coatF0), coatMs, coatAlbV);
-            diffuseLayer = (vec3(1.0) - specAlbedo) * (1.0 - uReflection);   // what the base's reflection leaves the matte base
+            diffuseLayer = (vec3(1.0) - specAlbedo) * (1.0 - metallic);   // what the base's reflection leaves the matte base
 
-            float coatAlb = uCoat * coatAlbV.x;    // the share of the light the coat reflects
-            coatLobe = uCoat * coatMs.x;     // its GGX lobe's scale
-            vec3 coatPass = (1.0 - coatAlb) * mix(vec3(1.0), uCoatColor, uCoat);
+            float coatAlb = coat * coatAlbV.x;    // the share of the light the coat reflects
+            coatLobe = coat * coatMs.x;     // its GGX lobe's scale
+            vec3 coatPass = (1.0 - coatAlb) * mix(vec3(1.0), uCoatColor, coat);
             // Folded into the base's two lobe weights here, once: msComp and diffuseLayer carry
             // what the coat passes from now on (see bsdfState's note on where this runs).
             vec3 specAlbedoPass = specAlbedo * coatPass;
@@ -749,7 +754,7 @@ void neeVisibility(NEERay a, NEERay b, float surfEps, out bool visA, out bool vi
     float t = 0.0;
     float rLastDE = 0.0;
     float rLastStep = 0.0;
-    float rSF = 1.0;
+    float rSF = uShadowFirstStep;   // 1, or less for the Ground Plane's far points (features/ground_plane.ts)
     bool  primed = false;
     int   i = 0;
     for (int k = 0; k < ${2 * MAX_SHADOW_STEPS}; k++) {
@@ -769,7 +774,7 @@ ${hardMarchStepGLSL('r.ro + r.rd * t', 'r.epsRate', 'done = true; vis = false;',
             t = 0.0;
             rLastDE = 0.0;
             rLastStep = 0.0;
-            rSF = 1.0;
+            rSF = uShadowFirstStep;
             primed = false;
             i = 0;
         }
@@ -845,6 +850,7 @@ bool tracePTBounce(
     out int lightHit
 ) {
     bool hit = traceSceneLean(ro, rd, d, result, glow, traceSeed, volumetric, fogScatter);
+    hit = groundHit(ro, rd, hit, d, result);   // the Ground Plane (features/ground_plane.ts)
     if (sphereIdx >= 0 && (!hit || tLight < d)) {
         // Light closer than fractal — overwrite distance so fog/volumetric
         // accumulators see the correct path length to the light surface.
@@ -901,16 +907,12 @@ float cameraFlight(vec3 ro, vec3 rd, float tEnd) {
     // inspect what the previous iter's trace saw. Unconditional declaration
     // keeps the loop shape stable; compiler DCEs writes when the gate is off.
     int   lightHit = ${medium ? 'camScatters ? -2 : -1;   // -2: the camera ray scatters in the fog at d_init' : '-1;'}
-    // Surface state from the bounce that EMITTED the ray now potentially hitting
-    // a light — needed by BSDF-side MIS, which weights against the BSDF PDF
-    // evaluated at the previous bounce's surface, not the light's surface.
-    vec3  n_prev = vec3(0.0, 1.0, 0.0);
-    vec3  viewDir_prev = vec3(0.0, 0.0, 1.0);
-    float roughness_prev = 1.0;
-    float probSpec_prev = 0.0;
-    float coatRough_prev = 1.0;
-    float coatShare_prev = 0.0;${M(`
-    bool  inMediumPrev = false;   // that vertex was in the fog: its pdf is the phase function's`)}
+    // The density the ray now in flight was drawn with, for BSDF-side MIS where it lands (the !hit exit).
+    // Worked out where the direction is picked, from the surface at hand: carrying that surface to the
+    // exit instead (normal, view, roughness and lobe shares, ten numbers live across both marches) left
+    // programs one small edit away from a form NVIDIA's driver runs 50-65% slower.
+    // @see docs/adr/0155-the-path-tracer-carries-its-pdf-not-the-surface.md
+    float pdfPrev = 0.0;
 
     // How many lights the path tracer samples (loop-invariant, uniforms only); the
     // next-iter !hit branch's MIS reuses it. Every light, up to MAX_LIGHTS, as Direct
@@ -1022,7 +1024,7 @@ ${M(`
             // double-shade corners. Saves ~5 DE_Dist taps per primary pixel.
             float ao = 1.0;
 
-            if (bounce == 0 && uRim > 0.01) {
+            if (bounce == 0 && surfRim(n) > 0.01) {
                 float NdotV_rim = max(0.0, dot(n, -currentRd));
                 float rimFactor = pow(1.0 - NdotV_rim, uRimExponent) * uRim;
                 emission += uRimColor * rimFactor;
@@ -1034,6 +1036,10 @@ ${M(`
             // sharp-specular caustic-style paths NEE can never catch don't dominate
             // variance. Bounce 0 unaffected; bounce N gets +0.1*N floor.
             roughness = max(roughness, 0.1 * float(bounce));
+            // The film's thickness rides on the roughness, in whole nanometres, over NEE's march to where the
+            // BSDF is set (bsdfState); 0 without a film. Carried by itself, metallonian ran 50% slower
+            // (24.6 to 36.8 ms/draw in shader-bench). @see docs/adr/0155
+            roughness += 2.0 * floor(g_filmNm);
             float emissionMult = (bounce == 0) ? 1.0 : uPTEmissionMult;
             radiance += (emission * ao * emissionMult) * throughput;
 
@@ -1102,8 +1108,9 @@ ${bsdfState}
             if (uEnvStrength > 0.001 || uEnvSunsOn > 0.5) {
                 vec2 envSeed = envSample;
                 envDir = sampleEnvDirection(envSeed, pdf_env_nee);
-                envNdotL = max(0.0, dot(n, envDir));${M(`
-                if (inMedium) envNdotL = 1.0;   // the phase function has no cosine`)}
+                // Under the Ground Plane's horizon the sky is behind it (its up is 0 when it is off).
+                envNdotL = dot(uGroundPlane.xyz, envDir) < 0.0 ? 0.0 : max(0.0, dot(n, envDir));${M(`
+                if (inMedium) envNdotL = dot(uGroundPlane.xyz, envDir) < 0.0 ? 0.0 : 1.0;   // the phase function has no cosine`)}
                 envOpen = envNdotL > 0.001 && pdf_env_nee > 1.0e-10;
                 if (envOpen) {
                     // Cheap geometry-only visibility (was a full tracePTBounce that
@@ -1233,15 +1240,8 @@ ${neeLightContrib}
                 currentRo = p_ray + n * (biasEps * 2.0);${M(`
                 if (inMedium) currentRo = p_ray;   // no surface to step off`)}
 
-                // Snapshot for BSDF-side MIS at the next iter's light-hit branch.
-                // Cheap unconditional writes — compiler DCEs when the gate is off.
-                n_prev = n;
-                viewDir_prev = viewDir;
-                roughness_prev = roughness;
-                probSpec_prev = probSpec;
-                coatRough_prev = coatRough;
-                coatShare_prev = coatShare;${M(`
-                inMediumPrev = inMedium;`)}
+                pdfPrev = pdfBSDF(n, viewDir, currentRd, roughness, probSpec, coatRough, coatShare);${M(`
+                if (inMedium) pdfPrev = hgPhase(dot(-viewDir, currentRd), uVolAnisotropy);`)}
             }
         }
 
@@ -1270,14 +1270,13 @@ ${neeLightContrib}
             // with the per-bounce NEE block above. Bounce 0's primary-ray sky
             // has no surface BSDF source — pass through unweighted AND
             // unclamped (it's the literal scene backdrop, not a path-traced
-            // contribution). Indirect bounces (≥1) read the previous surface's
-            // snapshotted BSDF state and get firefly-clamped — that's where
+            // contribution). Indirect bounces (≥1) carry the density they
+            // were drawn with (pdfPrev) and get firefly-clamped — that's where
             // shiny multi-bounce chains catch sun discs.
             if (bounce == 0) {
                 radiance += env * throughput;
             } else {
-                float pdf_bsdf = pdfBSDF(n_prev, viewDir_prev, currentRd, roughness_prev, probSpec_prev, coatRough_prev, coatShare_prev);${M(`
-                if (inMediumPrev) pdf_bsdf = hgPhase(dot(-viewDir_prev, currentRd), uVolAnisotropy);`)}
+                float pdf_bsdf = pdfPrev;
                 #ifdef PT_ENV_MIS
                 float pdfOther = pdfEnvSample(currentRd);
                 #else

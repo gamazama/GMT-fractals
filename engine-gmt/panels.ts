@@ -232,6 +232,10 @@ export const GmtPanels: PanelManifest = [
             { type: 'compilable', id: 'volumetric',
               labelFn: (s) => ((s as { renderMode?: string }).renderMode === 'PathTracing' ? undefined : 'Physical Fog (path tracing only)') },
 
+            // --- Ground plane: a floor for the fractal's shadow (features/ground_plane.ts) ---
+            { type: 'feature', id: 'groundPlane', groupFilter: 'main' },
+            { type: 'separator' },
+
             // --- Water plane (only when enabled) ---
             { type: 'section', label: 'Water Plane', showIf: 'waterPlane.waterEnabled' },
             { type: 'feature', id: 'waterPlane', groupFilter: 'main',     showIf: 'waterPlane.waterEnabled' },
