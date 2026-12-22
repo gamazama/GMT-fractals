@@ -6,7 +6,6 @@ paths:
   - "gradient-explorer/**"
   - "demo/**"
   - "deep-zoom/**"
-  - "speed-test/**"
 ---
 
 # Sibling apps
@@ -20,7 +19,6 @@ breaks one of them, the change is too GMT-specific.
 | `fractal-toy/` | [`docs/modules/fractal-toy/index.md`](../../docs/modules/fractal-toy/index.md) |
 | `mesh-export/` | [`docs/modules/mesh-export/index.md`](../../docs/modules/mesh-export/index.md) |
 | `gradient-explorer/` | [`docs/modules/gradient-explorer/app.md`](../../docs/modules/gradient-explorer/app.md) |
-| `speed-test/` | JSDoc of `speed-test/runner.ts`: the REAL app-gmt booted inside the page and timed by its own GPU timer, on storage of its own (`isolate.ts`). A change to `app-gmt/main.tsx`'s boot, `framePerf` or the presets' ids reaches it; no smoke does, so run the page once. |
 | `demo/` | [`demo/README.md`](../../demo/README.md) — minimal three-file add-on contract |
 | `deep-zoom/` | JSDoc of `deep-zoom/host/DeepZoomHost.ts` (the one interface to the renderer), `deep-zoom/renderer/index.ts` (the module's options and pitfalls) and `deep-zoom/main.tsx` (boot order); the plan is `plans/deep-zoom-shell/`. `deep-zoom-prototype/` is the dev-only embedded-page prototype, removed when the shell matches it — never edit it to match. |
 

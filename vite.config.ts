@@ -166,8 +166,6 @@ export default defineConfig({
         // Deep Zoom, the gmt-shell (deep-zoom/). The prototype it replaces,
         // deep-zoom-prototype.html, is dev-only and has no input here on purpose.
         'deep-zoom': path.resolve(__dirname, 'deep-zoom.html'),
-        // How fast GMT runs on the visitor's device: the real app under a card (speed-test/).
-        'speed-test': path.resolve(__dirname, 'speed-test.html'),
       },
       output: {
         // FORCED vendor chunks. Only for libraries that are (a) big, (b) genuinely shared
