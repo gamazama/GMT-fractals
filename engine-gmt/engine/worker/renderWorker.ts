@@ -19,7 +19,7 @@ import { handleHistogramReadback } from './WorkerHistogram';
 import { WorkerDepthReadback } from './WorkerDepthReadback';
 import { BloomPass } from '../BloomPass';
 import { createFullscreenPass, type FullscreenPass } from '../utils/FullscreenQuad';
-import { handleRenderTick as runRenderTick, gateRetryDelayMs } from './handleRenderTick';
+import { handleRenderTick as runRenderTick, gateRetryDelayMs, drawnSoFar } from './handleRenderTick';
 import { getAdaptiveResizeCount } from '../managers/UniformManager';
 import { framePerf } from './framePerf';
 
@@ -67,11 +67,10 @@ function getShadowState(): WorkerShadowState {
         centerIsSky: engine.centerIsSky,
         accumulationCount: engine.pipeline?.accumulationCount ?? 0,
         convergenceValue: engine.pipeline?.getLastConvergenceResult() ?? 1.0,
-        // Delivered-frame counter — drives the topbar's render-rate readout
-        // (sampled as a delta on the main thread). Bumped once per non-skipped
-        // tick; gate-skipped frames don't advance it, so it tracks the real
-        // render cadence, not the dispatch rate.
+        // Ticks answered, drawn or not (gate-skipped ones are not). A sign of
+        // life; the readouts' rate comes from `drawn`.
         frameCount: _tickCount,
+        drawn: drawnSoFar(),
         fboResizes: getAdaptiveResizeCount(),
         sceneOffset: {
             x: offset.x, y: offset.y, z: offset.z,
@@ -514,8 +513,9 @@ self.onmessage = (e: MessageEvent<MainToWorkerMessage>) => {
                 // VALUE in the new tick is already correct (engine.sceneOffset
                 // is updated synchronously by queueOffsetSync), so we just
                 // need to preserve the flag.
-                _pendingTick = _pendingTick?.syncOffset && !msg.syncOffset
-                    ? { ...msg, syncOffset: true }
+                // `resumed` likewise: it belongs to whichever tick renders next.
+                _pendingTick = _pendingTick
+                    ? { ...msg, syncOffset: msg.syncOffset || _pendingTick.syncOffset, resumed: msg.resumed || _pendingTick.resumed }
                     : msg;
                 if (!_tickScheduled) {
                     _tickScheduled = true;

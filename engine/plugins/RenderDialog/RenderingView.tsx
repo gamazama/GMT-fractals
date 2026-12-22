@@ -13,12 +13,12 @@ import { PlayIcon, StopIcon, CheckIcon, TrashIcon } from '../../../components/Ic
 import { VIDEO_FORMATS } from '../../../data/constants';
 import { formatTimeWithUnits } from '../../../components/timeline/exportHelpers';
 import type { RenderDialogConfig } from './types';
-import { useEngineStore } from '../../../store/engineStore';
+import { useFrameReadouts } from '../../../store/frameReadouts';
 
-/** The frame's samples so far, live: the store's accumulationCount carries the export's
+/** The frame's samples so far, live: the readouts' accumulationCount carries the export's
  *  count during a render (WorkerProxy, EXPORT_HEARTBEAT; about once a second). */
 const FrameSamples: React.FC<{ total: number }> = ({ total }) => {
-    const done = useEngineStore((s) => s.accumulationCount);
+    const done = useFrameReadouts((s) => s.accumulationCount);
     return <>{done > 0 && done < total ? `${done} / ${total}` : total}</>;
 };
 

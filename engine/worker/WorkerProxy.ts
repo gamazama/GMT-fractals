@@ -72,7 +72,6 @@ export class WorkerProxy implements AccumulationController {
     private _onCompileTime: ((duration: number) => void) | null = null;
     private _onShaderCode: ((code: string) => void) | null = null;
     private _onBootedCallback: (() => void) | null = null;
-    private _onWorkerFrame: (() => void) | null = null;
     private _onCrash: ((reason: string) => void) | null = null;
 
     /**
@@ -151,7 +150,6 @@ export class WorkerProxy implements AccumulationController {
     set onShaderCode(cb: ((code: string) => void) | null) { this._onShaderCode = cb; }
     set onBooted(cb: (() => void) | null) { this._onBootedCallback = cb; }
     set onCrash(cb: ((reason: string) => void) | null) { this._onCrash = cb; }
-    registerFrameCounter(cb: (() => void) | null) { this._onWorkerFrame = cb; }
 
     // ─── Messaging (no-op in stub) ─────────────────────────────────────
 

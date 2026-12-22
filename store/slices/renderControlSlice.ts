@@ -23,13 +23,14 @@
 import { StateCreator } from 'zustand';
 import { EngineStoreState, EngineActions } from '../../types';
 import { FractalEvents } from '../../engine/FractalEvents';
+import { useFrameReadouts } from '../frameReadouts';
 
 export type RenderControlSlice = Pick<EngineStoreState,
     'aaLevel' | 'msaaSamples' | 'aaMode' | 'accumulation' | 'previewMode' | 'renderMode' |
     'isExporting' | 'adaptiveSuppressed' | 'renderRegion' | 'previewRegion' |
     'isBucketRendering' | 'bucketSize' |
     'outputWidth' | 'outputHeight' | 'tileCols' | 'tileRows' | 'matchViewportAspect' |
-    'isPaused' | 'sampleCap' | 'accumulationCount' | 'samplesPerBucket' | 'activeRenderSampleCap'
+    'isPaused' | 'sampleCap' | 'samplesPerBucket' | 'activeRenderSampleCap'
 > & Pick<EngineActions,
     'setAALevel' | 'setMSAASamples' | 'setAAMode' | 'setAccumulation' | 'setPreviewMode' | 'setRenderMode' |
     'setIsExporting' | 'setAdaptiveSuppressed' | 'setRenderRegion' | 'setPreviewRegion' |
@@ -54,7 +55,6 @@ export const createRenderControlSlice: StateCreator<
 
     isPaused: false,
     sampleCap: 64,
-    accumulationCount: 0,
     activeRenderSampleCap: null,
 
     isExporting: false,
@@ -106,10 +106,7 @@ export const createRenderControlSlice: StateCreator<
     setIsPaused: (v) => set({ isPaused: v }),
     setSampleCap: (v) => set({ sampleCap: v }),
     setActiveRenderSampleCap: (v) => set({ activeRenderSampleCap: v }),
-    reportAccumulation: (count) => {
-        if (get().accumulationCount === count) return;
-        set({ accumulationCount: count });
-    },
+    reportAccumulation: (count) => useFrameReadouts.setState({ accumulationCount: count }),
 
     // Region crop: changing the render region is a quality change —
     // accumulator resets so the new region starts fresh.

@@ -19,6 +19,7 @@
  */
 
 import { useEngineStore } from '../../store/engineStore';
+import { useFrameReadouts } from '../../store/frameReadouts';
 
 // Canonical config type lives in types/viewport.ts so types/store.ts
 // can reference it without importing this React module. Re-exported
@@ -134,10 +135,10 @@ export const viewport = {
         useEngineStore.getState().reportFps(fps);
     },
 
-    /** Report the actual rendered-frame rate (worker FRAME_READY cadence) for
-     *  the FPS readout. Display-only — does not drive adaptive resolution. */
-    reportRenderFps(fps: number): void {
-        useEngineStore.getState().reportRenderFps(fps);
+    /** Report how fast the renderer draws, and the samples a second it adds if
+     *  it knows them. Display-only — does not drive adaptive resolution. */
+    reportRenderFps(fps: number, sampleRate?: number): void {
+        useEngineStore.getState().reportRenderFps(fps, sampleRate);
     },
 
     /** Hold the adaptive loop at its current quality for the next
@@ -184,11 +185,11 @@ export const useViewportSize = () => {
 };
 
 /** Subscribe to the current FPS values. `fps`/`fpsSmoothed` are the main-thread
- *  RAF rate ("UI fps"); `renderFps` is the worker's actual delivered-frame rate. */
+ *  RAF rate ("UI fps"); `renderFps` is how fast the renderer draws. */
 export const useViewportFps = () => {
-    const fps = useEngineStore((s) => s.fps);
-    const fpsSmoothed = useEngineStore((s) => s.fpsSmoothed);
-    const renderFps = useEngineStore((s) => s.renderFps);
+    const fps = useFrameReadouts((s) => s.fps);
+    const fpsSmoothed = useFrameReadouts((s) => s.fpsSmoothed);
+    const renderFps = useFrameReadouts((s) => s.renderFps);
     return { fps, fpsSmoothed, renderFps };
 };
 

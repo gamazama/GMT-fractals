@@ -121,7 +121,6 @@ export interface EngineStoreState extends FeatureStateMap {
    *  video export is. Whoever takes the accumulator sets it and clears it in a
    *  `finally`. */
   activeRenderSampleCap: number | null;
-  accumulationCount: number; // Current sample count reported by the render loop
   
   isUserInteracting: boolean; // Global flag for slider/gizmo interaction
 
@@ -190,9 +189,6 @@ export interface EngineStoreState extends FeatureStateMap {
   // adaptiveConfig.targetFps and isUserInteracting. See
   // docs/10_Viewport.md.
   qualityFraction: number;
-  fps: number;               // last-sample main-thread RAF rate ("UI fps") — adaptive-loop input
-  fpsSmoothed: number;       // exponential smoothing of `fps`
-  renderFps: number;         // actual rendered-frame rate (worker FRAME_READY cadence); 0 = idle/converged, -1 = app reports none
   adaptiveConfig: ViewportAdaptiveConfig;
   renderRegion: { minX: number, minY: number, maxX: number, maxY: number } | null;
   // Preview Region — export-resolution preview of a canvas slice. See docs/44_Preview_Region_Plan.md.
@@ -375,9 +371,10 @@ export interface EngineActions extends FeatureSetters, FeatureCustomActions {
     // and ramps qualityFraction based on target FPS + interaction state
     // + grace period. See engine/plugins/Viewport.ts.
     reportFps: (fps: number) => void;
-    /** Report the actual rendered-frame rate (worker FRAME_READY cadence).
-     *  Display-only — does NOT drive the adaptive loop (reportFps does). */
-    reportRenderFps: (fps: number) => void;
+    /** Report how fast the renderer draws, and the samples a second it adds if
+     *  it knows them. Display-only, in store/frameReadouts.ts — does NOT drive
+     *  the adaptive loop (reportFps does). */
+    reportRenderFps: (fps: number, sampleRate?: number) => void;
     holdAdaptive: (durationMs?: number) => void;
     setAdaptiveConfig: (cfg: Partial<EngineStoreState['adaptiveConfig']>) => void;
 

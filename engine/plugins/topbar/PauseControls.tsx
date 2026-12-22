@@ -22,6 +22,7 @@
 import React, { useRef, useState } from 'react';
 import { useEngineStore, selectIsGlobalInteraction } from '../../../store/engineStore';
 import { useAnimationStore } from '../../../store/animationStore';
+import { useFrameReadouts } from '../../../store/frameReadouts';
 import { PlayIcon, PauseIcon } from '../../../components/Icons';
 import { Popover } from '../../../components/Popover';
 import Slider from '../../../components/Slider';
@@ -30,7 +31,7 @@ import { topbar } from '../TopBar';
 export const PauseControls: React.FC = () => {
     const isPaused       = useEngineStore((s) => s.isPaused);
     const sampleCap      = useEngineStore((s) => s.sampleCap);
-    const accumCount     = useEngineStore((s) => s.accumulationCount);
+    const accumCount     = useFrameReadouts((s) => s.accumulationCount);
     const setIsPaused    = useEngineStore((s) => s.setIsPaused);
     const setSampleCap   = useEngineStore((s) => s.setSampleCap);
     // Sample budget of whichever render owns the accumulator. Non-null only while

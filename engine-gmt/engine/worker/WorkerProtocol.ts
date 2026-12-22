@@ -44,6 +44,10 @@ export interface WorkerShadowState {
     /** Read-only diagnostic (present-path workstream): cumulative adaptive
      *  render-target resizes. Optional — only the engine-backed shadow sets it. */
     fboResizes?: number;
+    /** Running totals of what was drawn (handleRenderTick.ts, grep `_drawn`): frames, the ms they
+     *  took, the whole-picture samples they add up to. `busy`: the last tick drew, so a frame is
+     *  still to be counted. Absent from an export's frames. */
+    drawn?: { frames: number; ms: number; samples: number; busy: boolean };
 }
 
 // ─── Main Thread → Worker ───────────────────────────────────────────────
@@ -66,8 +70,9 @@ export type MainToWorkerMessage =
      *  geometry pre/post/world rotation, camera position/rotation, and the
      *  light array. Same dict `EXPORT_RENDER_FRAME` carries, so the live
      *  preview and a render export resolve those targets identically.
+     *  `resumed` marks the first tick after a stretch in which none was asked for.
      *  @see docs/adr/0107-live-modulation-transport.md */
-    | { type: 'RENDER_TICK'; camera: SerializedCamera; offset: SerializedOffset; delta: number; timestamp: number; renderState: Partial<EngineRenderState>; syncOffset?: boolean; modulations?: Record<string, number> }
+    | { type: 'RENDER_TICK'; camera: SerializedCamera; offset: SerializedOffset; delta: number; timestamp: number; renderState: Partial<EngineRenderState>; syncOffset?: boolean; resumed?: boolean; modulations?: Record<string, number> }
     | { type: 'RESET_ACCUM' }
     | { type: 'OFFSET_SET'; offset: SerializedOffset; noAccumReset?: boolean }
     | { type: 'OFFSET_SHIFT'; x: number; y: number; z: number }

@@ -158,7 +158,6 @@ export class WorkerProxy implements AccumulationController {
     // reports failure. Exposed via checkHalfFloatAlphaSupport().
     private _halfFloatAlphaSupport: boolean = true;
     private _lastGeneratedFrag: string = '';
-    private _onWorkerFrame: (() => void) | null = null;
     private _pendingTimeouts: Map<string, ReturnType<typeof setTimeout>> = new Map();
     private _exportStartTimer: ReturnType<typeof setTimeout> | null = null;
     private _exportFinishTimer: ReturnType<typeof setTimeout> | null = null;
@@ -340,7 +339,6 @@ export class WorkerProxy implements AccumulationController {
     set onCompiling(cb: ((status: boolean | string) => void) | null) { this._onCompiling = cb; }
     set onCompileTime(cb: ((duration: number) => void) | null) { this._onCompileTime = cb; }
     set onShaderCode(cb: ((code: string) => void) | null) { this._onShaderCode = cb; }
-    registerFrameCounter(cb: (() => void) | null) { this._onWorkerFrame = cb; }
 
     private _handleWorkerMessage(msg: WorkerToMainMessage) {
         switch (msg.type) {
@@ -362,8 +360,6 @@ export class WorkerProxy implements AccumulationController {
                         this._localOffset = { ...msg.state.sceneOffset };
                     }
                 }
-                // Count every worker frame for FPS display
-                if (this._onWorkerFrame) this._onWorkerFrame();
                 break;
             case 'COMPILING': {
                 this._shadow.isCompiling = !!msg.status;
@@ -765,6 +761,8 @@ export class WorkerProxy implements AccumulationController {
     get fboResizes() { return this._shadow.fboResizes ?? 0; }
     get convergenceValue() { return this._shadow.convergenceValue; }
     get frameCount() { return this._shadow.frameCount; }
+    /** Running totals of what the worker drew (WorkerProtocol); undefined while it is booting or exporting. */
+    get drawn() { return this._shadow.drawn; }
     get lastCompileDuration() { return this._shadow.lastCompileDuration; }
     get lastMeasuredDistance() { return this._shadow.lastMeasuredDistance; }
     set lastMeasuredDistance(v: number) { this._shadow.lastMeasuredDistance = v; }
@@ -1106,16 +1104,17 @@ export class WorkerProxy implements AccumulationController {
      *   where `AnimationSystem` fills the dict. GmtRendererTickDriver's
      *   `runTicks()` precedes its dispatch block, so this holds.
      */
-    sendRenderTick(camera: SerializedCamera, offset: SerializedOffset, delta: number, renderState: Partial<EngineRenderState>) {
+    /** `resumed`: no frame was asked for just before this one, so the wait is not part of the frame rate. */
+    sendRenderTick(camera: SerializedCamera, offset: SerializedOffset, delta: number, renderState: Partial<EngineRenderState>, resumed: boolean) {
         const modulations = this.modulations;
         // If an offset sync is queued (from orbit absorb), embed it in this tick
         // so camera and offset arrive atomically — no 1-frame mismatch.
         if (this._pendingOffsetSync) {
             const syncOffset = this._pendingOffsetSync;
             this._pendingOffsetSync = null;
-            this.post({ type: 'RENDER_TICK', camera, offset: syncOffset, delta, timestamp: performance.now(), renderState, syncOffset: true, modulations });
+            this.post({ type: 'RENDER_TICK', camera, offset: syncOffset, delta, timestamp: performance.now(), renderState, syncOffset: true, modulations, resumed });
         } else {
-            this.post({ type: 'RENDER_TICK', camera, offset, delta, timestamp: performance.now(), renderState, modulations });
+            this.post({ type: 'RENDER_TICK', camera, offset, delta, timestamp: performance.now(), renderState, modulations, resumed });
         }
     }
 

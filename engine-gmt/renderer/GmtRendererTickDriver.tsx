@@ -57,7 +57,6 @@ registerTick('snapshotDisplayCamera', TICK_PHASE.SNAPSHOT, () => {
 //      - 'animationTick'         ANIMATE   (features/animation/AnimationSystem)
 //      - 'lightGizmoTick'        OVERLAY   (features/lighting/LightGizmo)
 //      - 'drawingOverlayTick'    OVERLAY   (features/drawing/DrawingOverlay)
-//      - 'fpsCounterTick'        UI        (features/debug/FpsCounter)
 //      - 'lowFpsTick'             UI       (components/viewport/LowFpsWarning)
 //      - 'trackRowTick'          UI        (features/animation/TrackRow)
 
@@ -100,7 +99,7 @@ export const GmtRendererTickDriver: React.FC<GmtRendererTickDriverProps> = ({ on
     // Convergence-stop state (see the gate in useFrame): the last camera we
     // dispatched (for change detection). `lastInvalidateRef` is bumped by the wake
     // subscription below on any output-changing event so a settled loop re-arms.
-    const convergeRef = useRef<{ lastCam: SerializedCamera | null }>({ lastCam: null });
+    const convergeRef = useRef<{ lastCam: SerializedCamera | null; asking: boolean }>({ lastCam: null, asking: false });
     const lastInvalidateRef = useRef(0);
 
     // Register R3F camera + canvas for DOM overlays (light gizmos, etc.)
@@ -312,7 +311,8 @@ export const GmtRendererTickDriver: React.FC<GmtRendererTickDriverProps> = ({ on
 
     // Performance throttle: when FPS < 20, yield 1 frame/sec to let React
     // render UI (keeps the app responsive during heavy compile/bucket-render).
-    const throttleRef = React.useRef({ lastYield: 0, fps: 60, renderFps: 0, frames: 0, lastSample: 0, lastFrameCount: 0 });
+    const throttleRef = React.useRef({ lastYield: 0, fps: 60, frames: 0, lastSample: 0,
+        renderFps: 0, sampleRate: 0, drawnAt: 0, drawn: { frames: 0, ms: 0, samples: 0 } });
 
     useFrame((_state, delta) => {
         if (!isReady) return;
@@ -342,20 +342,28 @@ export const GmtRendererTickDriver: React.FC<GmtRendererTickDriverProps> = ({ on
             t.lastSample = now;
             viewport.reportFps(t.fps);
 
-            // Render fps — the worker's TRUE delivered-frame rate, from its
-            // FRAME_READY-mirrored frame counter. Decoupled from UI fps: with the
-            // frames-in-flight gate the main thread runs at 60 while the worker may
-            // render far slower, so this is the honest "how fast is the fractal
-            // updating" number the topbar shows by default.
-            const fc = proxy.frameCount;
-            // A negative delta means the worker restarted (GPU crash / recompile) and
-            // its frameCount reset to 0 — report 0 this window and re-baseline, rather
-            // than emitting a large negative rate that lingers until the count climbs
-            // back past the old high-water mark.
-            const dframes = fc - t.lastFrameCount;
-            t.lastFrameCount = fc;
-            t.renderFps = dframes >= 0 ? dframes * 1000 / dt : 0;
-            viewport.reportRenderFps(t.renderFps);
+            // Render fps and samples/s — what the worker drew since the last look, over
+            // the time it took (handleRenderTick, grep `_drawn`). Decoupled from UI fps:
+            // the page runs at 60 while the worker may draw far slower.
+            const drawn = proxy.drawn, wasFps = t.renderFps, wasSamples = t.sampleRate;
+            const frames = drawn ? drawn.frames - t.drawn.frames : 0;
+            const ms = drawn ? drawn.ms - t.drawn.ms : 0;
+            if (drawn && frames > 0 && ms > 0) {
+                t.renderFps = frames * 1000 / ms;
+                t.sampleRate = (drawn.samples - t.drawn.samples) * 1000 / ms;
+                t.drawnAt = now;
+            } else if (drawn?.busy && frames === 0 && convergeRef.current.asking) {
+                // One frame takes longer than this window: the last rate stands until
+                // the frame is overdue by it, then falls with the wait.
+                const k = Math.min(1, 1000 / (now - t.drawnAt) / t.renderFps || 0);
+                t.renderFps *= k; t.sampleRate *= k;
+            } else {
+                t.renderFps = t.sampleRate = 0; // nothing drawn, or a new worker counting from 0
+            }
+            if (drawn) t.drawn = drawn;
+            // Shown as the mean of two windows, or it flickers by a frame or two at a steady rate.
+            const both = (rate: number, was: number) => (rate > 0 && was > 0 ? (rate + was) / 2 : rate);
+            viewport.reportRenderFps(both(t.renderFps, wasFps), both(t.sampleRate, wasSamples));
 
             reportAccumulationToStore(useEngineStore, proxy);
         }
@@ -484,7 +492,7 @@ export const GmtRendererTickDriver: React.FC<GmtRendererTickDriverProps> = ({ on
             // rate. Post-gate the main loop runs at 60 while the worker may render
             // far slower, so feeding t.fps would make the band loop think there's
             // headroom and shed bands when it should be adding them. renderFps is
-            // the worker's true delivered-frame rate. (The worker's adaptive
+            // the rate the worker draws at. (The worker's adaptive
             // RESOLUTION self-measures via its own call frequency — only this
             // relayed-value consumer needed repointing.)
             fps: t.renderFps,
@@ -532,9 +540,11 @@ export const GmtRendererTickDriver: React.FC<GmtRendererTickDriverProps> = ({ on
             || interactionBlock.interacting || interactionBlock.isSceneAnimating
             || (now - lastInvalidateRef.current) < 500;
         if (wantsRender) {
-            proxy.sendRenderTick(serializedCamera, serializedOffset, clampedDelta, renderState);
+            // A page that did not run for a second was hidden: that wait is no frame time either.
+            proxy.sendRenderTick(serializedCamera, serializedOffset, clampedDelta, renderState, !cv.asking || delta > 1);
             cv.lastCam = serializedCamera;
         }
+        cv.asking = wantsRender;
     }, 1);
 
     return null;

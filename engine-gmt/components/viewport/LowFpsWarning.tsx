@@ -1,7 +1,7 @@
 /**
  * LowFpsWarning — says when the picture cannot keep up while it moves, and offers what helps.
  *
- * WHAT IS MEASURED: the frames the render worker delivered (`proxy.frameCount`) while the scene was
+ * WHAT IS MEASURED: the frames the render worker drew (`proxy.drawn`) while the scene was
  * moving: a gesture, playback, an LFO or audio, with the accumulation held at its first sample.
  * Not the page's own refresh (`fpsSmoothed`), which stays near 60 however slow the fractal is. A
  * still picture is never judged: it refines in bands, or in full frames with Adaptive Resolution
@@ -45,7 +45,7 @@ const gmtState = () => useEngineStore.getState() as ReturnType<typeof useEngineS
 /** The rate that raised the warning, or null. `dismissed` lasts until the page is reloaded. */
 const useLowFps = create<{ fps: number | null; dismissed: boolean }>(() => ({ fps: null, dismissed: false }));
 
-const reading = { at: 0, frames: 0, moving: false };
+const reading = { at: 0, frames: 0, ms: 0, moving: false };
 let rates: number[] = [];
 
 /** Measure again from nothing: something that changes the speed did. */
@@ -65,11 +65,11 @@ export const lowFpsTick = (): void => {
     const now = performance.now();
     const elapsed = now - reading.at;
     if (elapsed < READING_MS) return;
-    const frames = getProxy().frameCount, moving = isMoving();
-    // Moving at both ends, and no gap in the ticks (a hidden tab) or in the count (a new worker).
-    const valid = moving && reading.moving && elapsed < 4 * READING_MS && frames >= reading.frames;
-    if (valid) rates = [...rates, (frames - reading.frames) * 1000 / elapsed].slice(-WINDOWS);
-    reading.at = now; reading.frames = frames; reading.moving = moving;
+    const { frames, ms } = getProxy().drawn ?? reading, moving = isMoving();
+    // Moving at both ends, something drawn between them, and no gap in the ticks (a hidden tab).
+    const valid = moving && reading.moving && elapsed < 4 * READING_MS && frames > reading.frames && ms > reading.ms;
+    if (valid) rates = [...rates, (frames - reading.frames) * 1000 / (ms - reading.ms)].slice(-WINDOWS);
+    reading.at = now; reading.frames = frames; reading.ms = ms; reading.moving = moving;
     if (!valid || rates.length < WINDOWS) return;
 
     const fps = rates.reduce((a, b) => a + b, 0) / WINDOWS;

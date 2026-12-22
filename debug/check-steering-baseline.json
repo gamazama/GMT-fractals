@@ -122,7 +122,7 @@
       "engine/plugins/WhatsNew.tsx": 1,
       "engine/plugins/navigation/core/VirtualSpace.ts": 4,
       "engine/plugins/topbar/BucketRenderPanel.tsx": 1,
-      "engine/plugins/topbar/FpsCounter.tsx": 4,
+      "engine/plugins/topbar/FpsCounter.tsx": 2,
       "engine/plugins/tutorial/runner.ts": 5,
       "engine/store/installStateLibrary.ts": 10,
       "engine/typedSlices.ts": 3,

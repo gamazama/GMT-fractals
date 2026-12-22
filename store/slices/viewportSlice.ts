@@ -2,7 +2,8 @@
  * viewportSlice — viewport state + adaptive-quality loop.
  *
  * State fields: canvasPixelSize, dpr, resolutionMode, fixedResolution,
- * qualityFraction, fps, fpsSmoothed, adaptiveConfig.
+ * qualityFraction, adaptiveConfig. The rates it measures (fps, fpsSmoothed)
+ * go to store/frameReadouts.ts.
  *
  * reportFps does NOT implement the adaptive loop — it delegates to
  * `tickAdaptiveResolution` in engine/AdaptiveResolution.ts, the same
@@ -50,6 +51,7 @@
 import { StateCreator } from 'zustand';
 import { EngineStoreState, EngineActions } from '../../types';
 import { FractalEvents } from '../../engine/FractalEvents';
+import { useFrameReadouts } from '../frameReadouts';
 import { isMouseOverCanvas } from '../../engine/worker/ViewportRefs';
 import {
     type AdaptiveResolutionState,
@@ -78,7 +80,7 @@ const defaultDpr = () => {
 
 export type ViewportSlice = Pick<EngineStoreState,
     'canvasPixelSize' | 'dpr' | 'resolutionMode' | 'fixedResolution' | 'renderScale' |
-    'qualityFraction' | 'fps' | 'fpsSmoothed' | 'renderFps' | 'adaptiveConfig'
+    'qualityFraction' | 'adaptiveConfig'
 > & Pick<EngineActions,
     'setCanvasPixelSize' | 'setDpr' | 'setResolutionMode' | 'setFixedResolution' | 'setRenderScale' |
     'reportFps' | 'reportRenderFps' | 'holdAdaptive' | 'setAdaptiveConfig'
@@ -123,9 +125,6 @@ export const createViewportSlice: StateCreator<
     renderScale: 1.0,
 
     qualityFraction: 1.0,
-    fps: 60,
-    fpsSmoothed: 60,
-    renderFps: -1, // -1 = app reports no worker render-rate (FpsCounter falls back to UI fps)
     adaptiveConfig: { ...DEFAULT_ADAPTIVE },
 
     setCanvasPixelSize: (w, h) => set({ canvasPixelSize: [w, h] }),
@@ -136,13 +135,9 @@ export const createViewportSlice: StateCreator<
 
     setAdaptiveConfig: (cfg) => set((s) => ({ adaptiveConfig: { ...s.adaptiveConfig, ...cfg } })),
 
-    // Display-only render-rate readout. The renderer's tick driver reports the
-    // worker's true delivered-frame rate here (≠ the main-thread RAF rate that
-    // reportFps feeds the adaptive loop). Skips no-op writes to avoid churn.
-    reportRenderFps: (renderFps) => {
-        if (get().renderFps === renderFps) return;
-        set({ renderFps });
-    },
+    // Display-only: what the renderer draws (≠ the main-thread RAF rate that
+    // reportFps feeds the adaptive loop).
+    reportRenderFps: (renderFps, sampleRate = -1) => useFrameReadouts.setState({ renderFps, sampleRate }),
 
     holdAdaptive: (durationMs) => {
         const now = performance.now();
@@ -184,7 +179,7 @@ export const createViewportSlice: StateCreator<
         // earned partial accumulation when the user moves the mouse off
         // the canvas mid-render. sampleCap=0 (Infinite) falls back to
         // the FPS-derived default inside the module.
-        const accumCount = state.accumulationCount ?? 0;
+        const accumCount = useFrameReadouts.getState().accumulationCount;
         const accumThreshold = state.sampleCap > 0
             ? Math.max(2, Math.floor(state.sampleCap * 0.5))
             : undefined;
@@ -220,15 +215,11 @@ export const createViewportSlice: StateCreator<
         const SAMPLE_MS = 500;
         const sampleDue = now - _lastStateUpdateMs >= SAMPLE_MS;
 
-        if (nextQ !== current) {
-            // Quality crossed threshold — write immediately (even mid-window).
-            const smoothed = state.fpsSmoothed * 0.5 + fps * 0.5;
-            set({ qualityFraction: nextQ, fps, fpsSmoothed: smoothed });
-            if (sampleDue) _lastStateUpdateMs = now;
-        } else if (sampleDue) {
-            const smoothed = state.fpsSmoothed * 0.5 + fps * 0.5;
-            set({ fps, fpsSmoothed: smoothed });
-            _lastStateUpdateMs = now;
+        // Quality crossed threshold — write immediately (even mid-window).
+        if (nextQ !== current) set({ qualityFraction: nextQ });
+        if (nextQ !== current || sampleDue) {
+            useFrameReadouts.setState((r) => ({ fps, fpsSmoothed: r.fpsSmoothed * 0.5 + fps * 0.5 }));
         }
+        if (sampleDue) _lastStateUpdateMs = now;
     },
 });
