@@ -55,3 +55,6 @@ How this file is kept:
    still picture clears up (several samples a frame, ADR-0161); sliders with My Gradients open; the FPS and SPS
    readings; the Gradient panel's list; a Map's Copy, Paste and Delete; My Gradients on a Map, with Undo; Copy and
    Paste Gradient; a Bump Map's strength in both modes. (2026-12-23)
+
+9. **A scene of yours crashes Chrome with no recovery.** You asked to be asked about it in the morning: which scene,
+   what happens, and when. Not looked into yet. (2026-12-23)
