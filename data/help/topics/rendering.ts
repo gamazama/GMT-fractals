@@ -115,7 +115,7 @@ Render images at arbitrary resolutions — far beyond what the GPU can draw in a
 - **Export**: renders at the configured Output Size and saves PNG(s) to disk. With a tile grid > 1×1, each tile saves as its own file. The button shows the file count when tiling is active (e.g. *Export 4×*).
 
 ## Quality Settings
-- **Samples** (default 64): samples per pixel. Every tile renders to exactly this count — higher = less noise, slower. This is the single quality control; it also sets Refine and Preview Region density. (Every bucket renders the same number of samples, so high-resolution renders stay seamless across tile boundaries.)
+- **Samples** (default 64, or 256 when path tracing): samples per pixel. Every tile renders to exactly this count — higher = less noise, slower. This is the single quality control; it also sets Refine and Preview Region density. (Every bucket renders the same number of samples, so high-resolution renders stay seamless across tile boundaries.)
 
 ## Output Size
 - **Preset**: HD / FHD / QHD / 4K / 5K / 8K UHD, ultrawide (UWQHD, 5K2K), squares, portrait/vertical, skybox, and A0–A3 print sizes at 300 DPI. The list is shared with the Quality > Resolution dropdown.
@@ -276,7 +276,7 @@ A metal is as bright as what it reflects: with a dark environment it looks black
         title: 'Reflectivity',
         parentId: 'panel.render',
         content: `
-How strongly a surface that is not metal reflects (0 to 2, default 0.3). Raise it for wet or varnished, lower it for dry and dusty. At **Metallic** 1 the surface's colour sets the reflection instead.
+How strongly a surface that is not metal reflects (0 to 2, default 0.3). 0.5 is water, 1 is plastic or glass, 2 is sapphire; lower it for dry and dusty. At **Metallic** 1 the surface's colour sets the reflection instead, and this does nothing, except in the **Fastest** quality preset, where it still scales the reflection.
 `
     },
     'mat.roughness': {

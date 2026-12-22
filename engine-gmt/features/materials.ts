@@ -99,7 +99,7 @@ export const MaterialFeature: FeatureDefinition = {
     groups: {
         surface: {
             label: 'Surface',
-            description: 'Direct-light shading on the fractal surface.',
+            description: 'What the surface is made of, for every light and both render modes.',
             helpId: 'mat.surface',
         },
         env: {
@@ -134,7 +134,7 @@ export const MaterialFeature: FeatureDefinition = {
             uniform: 'uReflection',
             min: 0.0, max: 1.0, step: 0.01,
             group: 'surface',
-            description: 'Tints highlights with the surface colour as the surface gets more metallic.',
+            description: '0 is plastic or stone. 1 is metal: no colour of its own, only reflections tinted by it.',
             helpId: 'mat.metallic',
         },
         specular: {
@@ -145,7 +145,7 @@ export const MaterialFeature: FeatureDefinition = {
             uniform: 'uSpecular',
             min: 0.0, max: 2.0, step: 0.01,
             group: 'surface',
-            description: 'Brightness of direct-light specular highlights.',
+            description: 'How much a surface that is not metal reflects. 0.5 is water, 1 is plastic or glass.',
             helpId: 'mat.specular',
         },
         roughness: {
