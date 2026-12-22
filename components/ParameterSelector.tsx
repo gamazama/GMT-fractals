@@ -207,7 +207,7 @@ function buildItems(catId: string, activeFormula: string, storeState: any): Pick
         }
 
         if (config.type === 'float' || config.type === 'int') {
-            let label = config.label;
+            let label = config.trackLabel ?? config.label;
             if (catId === 'coreMath' && formulaDef) {
                 const pDef = formulaDef.parameters.find(p => p?.id === key);
                 if (pDef) {
@@ -306,7 +306,7 @@ export const ParameterSelector: React.FC<ParameterSelectorProps> = ({ value, onC
                              label = `${param.label}${axisLabel}`;
                          }
                      } else {
-                         label = `${feat.name}: ${param.label}${axisLabel}`;
+                         label = param.trackLabel ?? `${feat.name}: ${param.label}${axisLabel}`;
                      }
                  } else {
                      label = `${feat.name}: ${pid}`;

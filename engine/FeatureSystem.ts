@@ -204,6 +204,10 @@ export interface ParamConfig {
         'label' | 'min' | 'max' | 'step' | 'mode' | 'scale' | 'linkable' | 'options' | 'description'
     >> | undefined;
 
+    /** The param's name where it stands without its panel section: the modulation target list and its timeline
+     *  track. For labels a feature repeats ('Phase' in every layer). Default: `label`. */
+    trackLabel?: string;
+
     /** Dynamic visibility computed from slice state. Return false to hide. Checked after `condition`. */
     dynamicVisible?: (sliceState: any) => boolean;
 
@@ -217,6 +221,11 @@ export interface ParamConfig {
     // 'uniform' (Default): Updates a GLSL uniform (Instant)
     // 'compile': Triggers a shader rebuild (Slow)
     onUpdate?: 'uniform' | 'compile';
+
+    /** With `onUpdate: 'compile'`: a panel applies the user's pick at once, and the program rebuilds behind
+     *  the picture. Without it AutoFeaturePanel queues the change in the Shader Compiler panel instead, for
+     *  switches worth collecting before one long compile. For a choice whose values mostly compile nothing. */
+    compilesAtOnce?: boolean;
 
     // Estimated compile time contribution in ms when this param is enabled/active.
     // For boolean params: cost when true. For dropdowns: use ParamOption.estCompileMs instead.
@@ -336,6 +345,13 @@ export interface FeatureDefinition {
         live: Record<string, any>,
         store: Record<string, any>,
     ) => boolean;
+
+    /**
+     * Return `true` when the slice says nothing a scene needs: it is then left out of saves and share
+     * links, which carry every other slice in full. It must be what a load of a scene without it gives
+     * (every param at its default counts for nothing), as `applyPresetState` resets an absent slice.
+     */
+    omitFromPreset?: (slice: Record<string, any>) => boolean;
 
     // --- UI Configuration ---
     tabConfig?: FeatureTabConfig;           // Registers a panel tab for this feature

@@ -24,7 +24,8 @@
  * A user's edit runs the app's handlers for that param right after the
  * setter (store/userEditRegistry.ts, grep runUserEditHandlers), inside the
  * control's interaction bracket so their changes share the edit's undo
- * entry. Not on the `onChangeOverride` / compile routes (pending state).
+ * entry. Not on the `onChangeOverride` / compile routes (pending state);
+ * a compile param marked `compilesAtOnce` takes the ordinary route.
  *
  * `hints` and `keyframes` (added for the GE v2 unified shell, plans/ge-v2-unified-shell-plan.md
  * §4 Phase A) are ADDITIVE: omitting them reproduces today's behaviour exactly (Hint boxes
@@ -286,7 +287,7 @@ export const AutoFeaturePanel: React.FC<AutoFeaturePanelProps> = ({
         // Route compile-time params to the Shader Compiler panel instead of
         // updating store directly. Composed params don't carry `onUpdate:
         // 'compile'` today, but the per-scalar dispatch handles it if they ever do.
-        if (config?.onUpdate === 'compile') {
+        if (config?.onUpdate === 'compile' && !config.compilesAtOnce) {
             useEngineStore.getState().movePanel('ShaderCompiler', 'left');
             setTimeout(() => {
                 for (const [k, v] of Object.entries(updates)) {
@@ -459,7 +460,7 @@ export const AutoFeaturePanel: React.FC<AutoFeaturePanelProps> = ({
         
         if (config.type === 'float' || config.type === 'int') {
             // Compile indicator for options dropdowns with onUpdate: 'compile'
-            const compileIndicator = config.onUpdate === 'compile' ? (
+            const compileIndicator = config.onUpdate === 'compile' && !config.compilesAtOnce ? (
                 <span className="ml-1.5" title="Compile-time setting — changes queue to Engine Panel">
                     <StatusDot status="active" />
                 </span>
@@ -552,7 +553,7 @@ export const AutoFeaturePanel: React.FC<AutoFeaturePanelProps> = ({
             const isHighlighted = val !== config.default || !!config.condition;
             // Conditional params: skip entry animation to prevent grey-box on re-mount (CSS animation restart issue)
             const conditionalClass = config.condition ? '!animate-none !overflow-visible' : '';
-            return <div><Slider label={config.label} value={val} min={config.min ?? 0} max={effectiveMax} step={config.step ?? 0.01} onChange={(v) => handleUpdate(key, v)} highlight={isHighlighted} trackId={trackId} liveValue={liveValue} defaultValue={config.default} mapping={mapping} overrideInputText={overrideText} mapTextInput={config.scale === 'pi'} disabled={isParamDisabled} labelSuffix={withReading(compileIndicator)} className={conditionalClass} /></div>;
+            return <div><Slider label={config.label} value={val} min={config.min ?? 0} max={effectiveMax} step={config.step ?? 0.01} onChange={(v) => handleUpdate(key, v)} highlight={isHighlighted} trackId={trackId} trackLabel={config.trackLabel} liveValue={liveValue} defaultValue={config.default} mapping={mapping} overrideInputText={overrideText} mapTextInput={config.scale === 'pi'} disabled={isParamDisabled} labelSuffix={withReading(compileIndicator)} className={conditionalClass} /></div>;
         }
 
         // Vec2/3/4 all share the same binding derivation + live-value

@@ -197,6 +197,8 @@ export const DraggableNumber: React.FC<DraggableNumberProps> = (props) => {
 
 interface SliderProps extends Omit<BaseSliderProps, 'onContextMenu' | 'headerRight' | 'footer' | 'overrideText'> {
     trackId?: string;
+    /** The name of its timeline track, where `label` alone would not say whose it is. */
+    trackLabel?: string;
     onKeyToggle?: () => void;
     defaultValue?: number;
     overrideInputText?: string;
@@ -221,7 +223,7 @@ const Slider: React.FC<SliderProps> = ({
 }) => {
     const { openContextMenu, handleInteractionStart, handleInteractionEnd } = useStoreCallbacks();
     const slider = useInteractionGesture(INTERACTION_SOURCES.slider);
-    const { status, setKey, deleteKey, deleteTrack, autoKeyOnChange, autoKeyOnDragStart } = useTrackAnimation(trackId, props.value ?? 0, props.label);
+    const { status, setKey, deleteKey, deleteTrack, autoKeyOnChange, autoKeyOnDragStart } = useTrackAnimation(trackId, props.value ?? 0, props.trackLabel ?? props.label);
 
     const helpIds = [];
     if (trackId) helpIds.push(trackId);

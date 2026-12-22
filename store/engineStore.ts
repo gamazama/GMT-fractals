@@ -493,7 +493,7 @@ const storeFactory: StateCreator<
         // Feature state — generic iteration over the registry.
         for (const feat of featureRegistry.getAll()) {
             const sliceState = (s as any)[feat.id];
-            if (sliceState) {
+            if (sliceState && !feat.omitFromPreset?.(sliceState)) {
                 if (!p.features) p.features = {};
                 p.features![feat.id] = sanitizeFeatureState(sliceState);
             }
