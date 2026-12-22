@@ -1,4 +1,5 @@
 
+import * as THREE from 'three';
 import { FeatureDefinition } from '../FeatureSystem';
 
 export interface PostEffectsState {
@@ -6,6 +7,8 @@ export interface PostEffectsState {
     bloomThreshold: number;
     bloomRadius: number;
     caStrength: number;
+    caCenter: THREE.Vector2;
+    caRotation: number;
 }
 
 export const PostEffectsFeature: FeatureDefinition = {
@@ -61,22 +64,59 @@ export const PostEffectsFeature: FeatureDefinition = {
             uniform: 'uCAStrength',
             min: 0.0, max: 10.0, step: 0.01,
             group: 'lens',
+            helpId: 'effect.chromatic',
             noAccumReset: true,
             format: (v) => {
                 const n = v as number;
                 if (n === 0) return '0.0 (off)';
                 return n.toFixed(3);
             }
+        },
+        // The point the colours split away from: 0 is the middle of the picture, 1 its edge.
+        caCenter: {
+            type: 'vec2',
+            default: new THREE.Vector2(0, 0),
+            label: 'Center',
+            shortId: 'cc',
+            uniform: 'uCACenter',
+            min: -2.0, max: 2.0, step: 0.01,
+            group: 'lens',
+            parentId: 'caStrength',
+            condition: { gt: 0.0 },
+            helpId: 'effect.chromatic',
+            description: 'The point the colors split away from. 0 is the middle of the picture, 1 its edge.',
+            noAccumReset: true
+        },
+        caRotation: {
+            type: 'float',
+            default: 0.0,
+            label: 'Rotation',
+            shortId: 'cr',
+            uniform: 'uCARotation',
+            min: -180.0, max: 180.0, step: 1.0,
+            group: 'lens',
+            parentId: 'caStrength',
+            condition: { gt: 0.0 },
+            helpId: 'effect.chromatic',
+            description: 'Turns the direction of the split, in degrees. 0 is outward, 90 is around the center, 180 swaps red and blue.',
+            noAccumReset: true
         }
     },
     postShader: {
         uniforms: `uniform sampler2D uBloomTexture;`,
         functions: `
-            // Barrel distortion — models how real lenses bend light more at edges
-            vec2 caBarrelDistort(vec2 coord, float amt) {
-                vec2 cc = coord - 0.5;
-                float dist = dot(cc, cc);
-                return coord + cc * dist * amt;
+            // Barrel distortion — models how real lenses bend light more at edges: the shift, per
+            // unit of strength, grows with the cube of the distance from Center, and is the same at
+            // the farthest corner wherever Center is. Rotation turns it in pixels, so 90 degrees
+            // runs round the center on a picture of any shape.
+            vec2 caShift(vec2 coord) {
+                vec2 cc = coord - 0.5 - 0.5 * uCACenter;
+                vec2 corner = 0.5 + 0.5 * abs(uCACenter);
+                float k = 0.5 / dot(corner, corner);
+                vec2 shift = cc * dot(cc, cc) * k * sqrt(k);
+                float a = radians(uCARotation), c = cos(a), s = sin(a);
+                vec2 px = shift * uResolution;
+                return vec2(c * px.x - s * px.y, s * px.x + c * px.y) / uResolution;
             }
 
             // Attempt to approximate visible spectrum as RGB
@@ -96,13 +136,15 @@ export const PostEffectsFeature: FeatureDefinition = {
                 const int CA_SAMPLES = 12;
                 float caMaxDistort = uCAStrength * 0.15;
 
+                vec2 caDir = caShift(sampleUV);
+
                 vec3 caSum = vec3(0.0);
                 vec3 caWSum = vec3(0.0);
                 for (int i = 0; i < CA_SAMPLES; i++) {
                     float t = float(i) / float(CA_SAMPLES - 1);
                     vec3 w = caSpectrum(t);
                     caWSum += w;
-                    caSum += w * texture(map, caBarrelDistort(sampleUV, caMaxDistort * (t - 0.5))).rgb;
+                    caSum += w * texture(map, sampleUV + caDir * caMaxDistort * (t - 0.5)).rgb;
                 }
                 col = caSum / caWSum;
             }

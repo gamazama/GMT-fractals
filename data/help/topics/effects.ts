@@ -47,6 +47,9 @@ Simulates the color fringing that occurs in real camera lenses, where red, green
 
 The effect separates color channels at the edges of the frame, creating rainbow fringing that increases toward the corners — just like a wide-angle lens.
 
+- **Center**: the point the colors split away from. It stays sharp. 0 is the middle of the picture, 1 its edge; past the edge, the whole picture splits one way.
+- **Rotation**: turns the direction of the split. At 0 it goes outward, at 90 it runs around the center like a spin, at 180 red and blue swap sides.
+
 ## Tips
 - Subtle amounts (low intensity) add a photographic quality.
 - Higher amounts create a stylized, glitchy look.
