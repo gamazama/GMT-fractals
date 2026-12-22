@@ -365,6 +365,6 @@ ${getLoopOpen(stochasticShadows, `
         LoSpec += lit * (spec * specW);
     }
 
-    return Lo * (diffuseTerm * (vec3(1.0) - F0)) + LoSpec * F0 * uSpecular;
+    return Lo * (diffuseTerm * (vec3(1.0) - F0)) + LoSpec * F0 * SPEC_SCALE;   // Reflectivity, not on metal (features/lighting)
 }
 `;

@@ -161,7 +161,7 @@ Each light has its own **Cast Shadows** switch, and its **Size** sets how soft i
 
 - **ON / OFF**: all shadows at once.
 - **Opacity** (0 to 1, default 1): how dark shadows are. Lower lets some light through.
-- **Quality (Steps)** (16 to 512, default 128): raise it if shadows have holes or stop short. Higher is slower.
+- **Max Shadow Steps** (Advanced mode, 16 to 512, default 256): how far a shadow ray may go before it gives up. Raise it if light leaks into shadows, most likely at a low Step Size. Scenes that don't need more steps run at the same speed.
 - **Bias** (Advanced mode): moves the start of the shadow off the surface. Raise it a little if surfaces show dark speckles. Too much and shadows come loose from what casts them.
 
 ## In Direct

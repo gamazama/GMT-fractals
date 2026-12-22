@@ -157,7 +157,7 @@ export const reflRaymarchShading = (coneAA: boolean) => `
                 // and the lobe's multiple-scattering compensation. @see docs/adr/0148
                 reflF = fresnelSchlick(HdotV, F0) * ggxMsComp;
 #else
-                reflF = (F0 + (max(vec3(1.0 - reflRough), F0) - F0) * pow(1.0 - HdotV, 5.0)) * uSpecular;
+                reflF = (F0 + (max(vec3(1.0 - reflRough), F0) - F0) * pow(1.0 - HdotV, 5.0)) * SPEC_SCALE;
 #endif
             }
         }

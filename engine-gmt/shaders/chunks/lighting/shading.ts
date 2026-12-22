@@ -105,12 +105,8 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     vec3 albedo, n, emission;
     float roughness;
 
-    // 1. Primary Surface — 3-tap forward-difference (GetFastNormal). With
-    // shadows dominating cost on the corrected bench, this is statistically
-    // tied with 4-tap tetra (within run-to-run noise) but ~5% theoretically
-    // cheaper on math-only scenes. Visually indistinguishable for default
-    // Mandelbulb. Audit Tier 1 #2.
-    getSurfaceMaterial(p_ray, p_fractal, result, d, albedo, n, emission, roughness, false);
+    // 1. Primary Surface (the last argument: the camera's own hit, where the bumps apply)
+    getSurfaceMaterial(p_ray, p_fractal, result, d, albedo, n, emission, roughness, true);
 
     vec3 v = normalize(-rd);
 
@@ -144,9 +140,10 @@ vec3 calculateShading(vec3 ro, vec3 rd, float d, vec4 result, float stochasticSe
     vec3 F0 = mix(vec3(0.04), albedo, surfMetal(n));
     // Schlick-Roughness: clamps grazing Fresnel so rough surfaces don't over-reflect
     // (distinct from per-light Schlick in PBR which uses HdotV for specular response).
-    // The Legacy and Fast models scale the reflection by Specular after the fact.
+    // The Legacy and Fast models scale the reflection by Specular after the fact, Fast not on metal
+    // (SPEC_SCALE: features/lighting/index.ts), as the other two integrators.
     vec3 F = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - NdotV, 5.0);
-    vec3 Fspec = F * uSpecular;
+    vec3 Fspec = F * SPEC_SCALE;
 #endif
 
     // 5. Reflection, in two parts (step 8 treats them apart):

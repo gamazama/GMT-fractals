@@ -355,9 +355,9 @@ const lesson3: TutorialLesson = {
 const lesson4: TutorialLesson = {
     id: 4,
     title: 'Shadows',
-    subtitle: 'Light size, shadow steps & jitter',
-    // The Mandelbulb in Direct (Jitter is Direct's: path tracing has no such button), its shadow steps
-    // low enough to see the fault, and Light 1 the only one with a shadow. All in one scene load:
+    subtitle: 'Light size & jitter',
+    // The Mandelbulb in Direct (Jitter is Direct's: path tracing has no such button), and Light 1 the
+    // only one with a shadow. All in one scene load:
     // `seedMandelbulb` loads a formula's own preset a moment later, over whatever is set here.
     onStart: (store: Store) => {
         const preset = mandelbulbPreset();
@@ -365,7 +365,7 @@ const lesson4: TutorialLesson = {
         const f = preset.features as Record<string, Record<string, unknown>>;
         f.lighting = {
             ...f.lighting, renderMode: 0,
-            shadows: true, shadowsCompile: true, shadowIntensity: 1, shadowSteps: 32, areaLights: false,
+            shadows: true, shadowsCompile: true, shadowIntensity: 1, areaLights: false,
         };
         preset.lights = preset.lights?.map((l, i) => i === 0
             ? { ...l, visible: true, castShadow: true, radius: 0.12, hideSphere: true }
@@ -390,16 +390,6 @@ const lesson4: TutorialLesson = {
             highlightTargets: [ANCHOR.lightOrbs, ANCHOR.lightSize],
             position: BESIDE_LIGHT_POPUP,
             trigger: { kind: 'value', path: 'lighting.lights.0.radius', compare: 'lte', value: 0.0001, waitForRelease: true },
-        },
-        {
-            id: 'l4-steps',
-            text: 'The shadow is not complete yet: a crisp shadow needs more steps to find everything in its way.',
-            subtext: 'Raise Quality (Steps) in the shadow panel, to 200 or more. More steps are slower, so stop when the shadow looks whole.',
-            highlightTargets: [ANCHOR.shadowSteps],
-            position: { target: ANCHOR.shadowPanel },
-            onEnter: (store: Store) => { store.setShadowPanelOpen(true); },
-            trigger: { kind: 'value', path: 'lighting.shadowSteps', compare: 'gte', value: 200, waitForRelease: true, settleMs: 300 },
-            allowManual: true,
         },
         {
             id: 'l4-size-soft',

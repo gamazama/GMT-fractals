@@ -117,17 +117,11 @@ void getSurfaceMaterial(vec3 p_ray_in, vec3 p_fractal_in, vec4 result, float d, 
     // @see docs/adr/0075-pt-single-normal-estimator.md
     n = GetNormal(p_ray, highQuality ? eps : eps * 1.5);
 #else
-    // Direct: highQuality is a COMPILE-TIME CONSTANT at every call site (false
-    // in calculateShading + raymarched reflections), so fxc already DCEs the
-    // unused branch → only one estimator is inlined (4 taps). Kept exactly as-is
-    // — byte-identical, no win to take here (measured ~0).
-    if (highQuality) {
-        n = GetNormal(p_ray, eps);
-    } else {
-        // Boost epsilon slightly for fast normals to avoid noise
-        // FIX: Removed invalid 'd' argument. FastNormal calculates relative to 0.0 surface.
-        n = GetFastNormal(p_ray, eps * 1.5);
-    }
+    // Direct: the forward difference (4 taps) at every hit, its epsilon a little wider against noise.
+    // highQuality is a constant per call here (the camera's hit true, a reflection's false) and
+    // gates the bumps only: when it picked the normal too, taking the cheap one at the camera's hit
+    // turned both bumps off in Direct (2026-05-02 to 2026-12-22).
+    n = GetFastNormal(p_ray, eps * 1.5);
 #endif
     
     // --- Layer 3: Procedural Noise & Bump Mapping ---

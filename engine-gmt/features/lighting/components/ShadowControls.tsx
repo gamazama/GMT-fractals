@@ -14,7 +14,8 @@ const ShadowSettingsPopup = () => {
     // ptStochasticShadows, which got stuck false across formula switches.)
     const jitterAvailable = useEngineStore(s => s.lighting?.shadowsCompile !== false);
     // Shadow Jitter is Direct mode's (ADR-0154): in path tracing a light's Size gives soft shadows
-    // and Size 0 crisp ones, so the button would do nothing there and is hidden.
+    // and Size 0 crisp ones, so the button would do nothing there and is hidden. So is HQ, which
+    // picks between Direct's two estimates.
     const pathTracing = useEngineStore(s => (s.lighting?.renderMode ?? 0) >= 0.5);
     const areaLights = useEngineStore(s => s.lighting?.areaLights);
     // Soft-shadow quality is a RUNTIME uniform now (shadowAlgorithm: <0.5 = HQ
@@ -32,7 +33,7 @@ const ShadowSettingsPopup = () => {
                 <div className="flex items-center justify-between border-b border-line/10 pb-2 px-3">
                     <SectionLabel>Shadows</SectionLabel>
                     <div className="flex items-center gap-1.5">
-                        {jitterAvailable && (
+                        {jitterAvailable && !pathTracing && (
                             <button
                                 onClick={() => {
                                     handleInteractionStart('param');

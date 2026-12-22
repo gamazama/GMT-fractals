@@ -44,7 +44,6 @@ export const ANCHOR = {
     lightSize: 'light-size',
     shadowPanel: 'shadow-panel',
     shadowAreaBtn: 'shadow-area-btn',
-    shadowSteps: 'param:shadowSteps',
 
     // Per-light gizmo (suffix with index 0..2)
     lightGizmoLabel: (i: number) => `light-gizmo-label-${i}`,

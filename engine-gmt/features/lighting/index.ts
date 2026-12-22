@@ -367,13 +367,17 @@ export const LightingFeature: FeatureDefinition = {
             helpId: 'shadows',
         },
         shadowSteps: {
-            type: 'int', default: 128, label: 'Quality (Steps)', shortId: 'st',
+            type: 'int', default: 256, label: 'Max Shadow Steps', shortId: 'st',
             min: 16, max: 512, step: 16,
             group: 'shadows',
+            // A cap, not a quality: rays that arrive sooner cost the same under any cap. Timed 2026-12-22,
+            // 128 / 256 / 512: level on default scenes; at Step Size 0.2 128 leaks light into the shadows,
+            // 256 costs 16% and does not. A scene that carries its own number keeps it.
+            isAdvanced: true,
             condition: { bool: true },
             uniform: 'uShadowSteps',
             ui: 'numeric',
-            description: 'Quality vs Performance.',
+            description: 'How far a shadow ray may go before it gives up. Raise it if light leaks into shadows.',
             helpId: 'shadows',
         },
         shadowBias: {
@@ -504,6 +508,7 @@ export const LightingFeature: FeatureDefinition = {
             builder.addIntegrator(useCookTorrance ? LIGHTING_SHARED : LIGHTING_SHARED_CORE);
             // shading.ts and the reflections take the path tracer's material split under it (ADR-0148).
             if (useCookTorrance) builder.addDefine('SPECULAR_COOK_TORRANCE', '1');
+            else builder.addDefine('SPEC_SCALE', state?.specularModel === 2.0 ? 'mix(uSpecular, 1.0, uReflection)' : 'uSpecular');
             builder.addUniform('uEnvSunsOct', 'sampler2D');   // backingOnly; shading.ts sunsHighlight reads it
             builder.setRenderMode('Direct');
             builder.addIntegrator(useCookTorrance ? getLightingPBRFull(stochasticShadows)
