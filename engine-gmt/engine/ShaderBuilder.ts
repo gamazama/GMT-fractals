@@ -51,6 +51,7 @@ import { getTraceGLSL } from '../shaders/chunks/trace';
 import { COLORING } from '../shaders/chunks/coloring';
 import { getPostGLSL } from '../shaders/chunks/post';
 import { getShadingGLSL } from '../shaders/chunks/lighting/shading';
+import { pinUniformsGLSL } from '../shaders/chunks/opaque_loop';
 import { BLUE_NOISE } from '../shaders/chunks/blue_noise';
 import { PATH_MEDIUM_STEP_WEIGHT } from '../shaders/chunks/pathtracer';
 
@@ -344,7 +345,8 @@ export class ShaderBuilder {
     }
 
     /** Position 16: Code injected inside applyPostProcessing(). All post-processing is feature-injected.
-     *  Variables in scope: col (modifiable), d, rd (primary ray direction — per-direction fog via
+     *  It runs before the integrator, on the veil (main.ts, grep THE VEIL): dim and add, never read the picture.
+     *  Variables in scope: veil (modifiable), d, rd (primary ray direction — per-direction fog via
      *  fogRadiance(dir), ADR-0097), glow, volumetric, fogScatter.
      *  Injection order follows feature registration: Atmosphere (fog+glow) → Volumetric (scatter) → others.
      *  Used for: fog, glow, volumetric scatter, custom atmosphere effects. */
@@ -371,10 +373,10 @@ export class ShaderBuilder {
         this.shadingReflectionCode.push(code);
     }
 
-    /** Position 17: Compositing code injected inside renderPixel(), after the integrator runs
-     *  and BEFORE applyPostProcessing — composited surfaces must fix up d / volumetric so the
+    /** Position 17: Compositing code injected inside renderPixel(), before the integrator (on the veil:
+     *  main.ts, grep THE VEIL) and before applyPostProcessing — composited surfaces must fix up d / volumetric so the
      *  post-process fog sees the depth of what is actually visible.
-     *  Variables in scope: ro, rd, col, d, hit, volumetric, stochasticSeed.
+     *  Variables in scope: ro, rd, veil, d, hit, volumetric, stochasticSeed.
      *  Used for: light sphere compositing, overlay effects. */
     addCompositeLogic(code: string) {
         this.compositeLogic.push(code);
@@ -745,6 +747,7 @@ void main() {
         return `
 ${defines}
 ${uniforms}
+${isPathTracing ? pinUniformsGLSL(uniforms) : ''}
 ${headers}
 ${math}
 ${BLUE_NOISE}

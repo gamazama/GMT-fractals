@@ -47,10 +47,10 @@ const COLOR_HAZE_BODY = `
     }
 `;
 
-/** Added to the picture after the integrator (post.ts applyPostProcessing). */
+/** Added over the picture (post.ts applyPostProcessing, the veil). */
 const COLOR_HAZE_POST = `
     // --- COLOR HAZE ---
-    col += fogScatter;
+    veil.rgb += fogScatter;
 `;
 
 export interface ColorHazeState {

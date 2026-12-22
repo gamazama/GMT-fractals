@@ -5,7 +5,7 @@ import { ATMOSPHERE_VOLUME_BODY, ATMOSPHERE_VOLUME_FINALIZE } from './shader';
 
 // ---------------------------------------------------------------------------
 // POST-PROCESSING GLSL — injected via addPostProcessLogic()
-// Variables in scope: col, d, glow, volumetric, fogScatter
+// Variables in scope: veil (main.ts, grep THE VEIL), d, rd, glow, volumetric, fogScatter
 // ---------------------------------------------------------------------------
 
 /** Distance fog + volumetric density fog. Always injected (fog is independent of glow toggle). */
@@ -20,7 +20,7 @@ const FOG_POST_PROCESS = `
     // Volumetric fog absorption
     if (uFogDensity > 0.0001) {
         float volAlpha = clamp(volumetric * uFogIntensity, 0.0, 1.0);
-        col = mix(col, fogColor, volAlpha);
+        veil = mix(veil, vec4(fogColor, 0.0), volAlpha);
     }
 
     // Distance fog — geometry only. Miss pixels (the sky) are fogged ONCE at
@@ -28,7 +28,7 @@ const FOG_POST_PROCESS = `
     // old visibility-0 else-branch is gone with the flat-backdrop fallback
     // (ADR-0098 — the backdrop is always the sky now).
     if (d < MISS_DIST - 10.0) {
-        col = mix(col, fogColor, fogFactor);
+        veil = mix(veil, vec4(fogColor, 0.0), fogFactor);
     }
 `;
 
@@ -36,7 +36,7 @@ const FOG_POST_PROCESS = `
 const GLOW_POST_PROCESS = `
     // --- GLOW (Atmosphere Feature) ---
     if (uGlowIntensity > 0.0001) {
-        col += glow * uGlowIntensity;
+        veil.rgb += glow * uGlowIntensity;
     }
 `;
 

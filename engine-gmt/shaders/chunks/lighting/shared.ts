@@ -186,10 +186,10 @@ export const LIGHT_SPHERE_MISS_GLSL = `
 #endif
 `;
 
-// Primary ray compositing — injected via builder.addCompositeLogic()
+// Primary ray compositing — injected via builder.addCompositeLogic(), on the veil (main.ts, grep THE VEIL)
 export const getLightSphereCompositeGLSL = () => `
 #ifdef LIGHT_SPHERES
-void compositeLightSpheres(vec3 ro, vec3 rd, inout vec3 col, inout float d, bool hit, inout float volumetric, float seed) {
+void compositeLightSpheres(vec3 ro, vec3 rd, inout vec4 veil, inout float d, bool hit, inout float volumetric, float seed) {
     // Stochastic radius jitter: +-2% per frame, accumulation averages into smooth AA edges.
     // Applied in navigation too so the seed frame's edge matches the converged one;
     // 'seed' (stochasticSeed) is frozen while moving (stable blue noise), so the
@@ -204,7 +204,7 @@ void compositeLightSpheres(vec3 ro, vec3 rd, inout vec3 col, inout float d, bool
         if (lsHit.z > 0.5) {
             // Inside sphere: tint the entire view like a glowing fog volume
             float cover = lsHit.x * 0.6;
-            col = mix(col, lc, cover);
+            veil = mix(veil, vec4(lc, 0.0), cover);
             // The glow medium surrounds the camera (near field) — spare the tinted
             // fraction from the whole-path fog the post-process applies, same
             // rationale as the depth-tested branch below. d pulls toward the light
@@ -220,7 +220,7 @@ void compositeLightSpheres(vec3 ro, vec3 rd, inout vec3 col, inout float d, bool
             float lightD = disc > 0.0 ? max(0.001, -b - sqrt(disc)) : max(0.001, -b);
 
             if (!hit || lightD < d) {
-                col = mix(col, lc, lsHit.x);
+                veil = mix(veil, vec4(lc, 0.0), lsHit.x);
                 // Fog correctness: traceScene integrated fog density along its FULL
                 // march (to the geometry hit, or the miss exit ~MAX_DIST) — it never
                 // knew this emitter sits in front. Without a rescale, the volumetric

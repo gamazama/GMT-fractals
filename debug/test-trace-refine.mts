@@ -32,6 +32,7 @@ import { getTraceGLSL } from '../engine-gmt/shaders/chunks/trace.ts';
 import { DE_MASTER } from '../engine-gmt/shaders/chunks/de.ts';
 import { getPathTracerGLSL } from '../engine-gmt/shaders/chunks/pathtracer.ts';
 import { getFragmentMainGLSL } from '../engine-gmt/shaders/chunks/main.ts';
+import { pinUniformsGLSL } from '../engine-gmt/shaders/chunks/opaque_loop';
 import { emitFusedHybrid } from '../engine-gmt/utils/mb3d/emitFusedHybrid.ts';
 import { registry } from '../engine-gmt/engine/FractalRegistry.ts';
 import { AmazingBox } from '../engine-gmt/formulas/AmazingBox.ts';
@@ -267,7 +268,7 @@ const REFINE_MARKERS = ['uRefineSteps', 'dPrev', 'REFINE_HARD_CAP', 'damped-bise
 
   const mainOff = getFragmentMainGLSL(true, 8, '/*composite*/');
   ck('main: medium off === default-arg', mainOff === getFragmentMainGLSL(true, 8, '/*composite*/', false));
-  ck('main: medium off keeps the hit-only call', mainOff.includes('calculatePathTracedColor(ro, rd, d, result, stochasticSeed);') && !mainOff.includes('camFlight'));
+  ck('main: medium off keeps the hit-only call', mainOff.includes('if (hit) col = calculatePathTracedColor(ro, rd, dSurface, result, stochasticSeed);') && !mainOff.includes('camFlight'));
   // Physical Fog's dimming (ADR-0152): the camera march's step weight and main()'s composite in the fog
   // collapse to nothing without it; the medium declares its own Reach uniform.
   const W = { decl: 'float mediumTransmittance(vec3 o, vec3 w, float tEnd);', expr: 'mediumTransmittance(ro, rd, d)' };
@@ -279,12 +280,15 @@ const REFINE_MARKERS = ['uRefineSteps', 'dPrev', 'REFINE_HARD_CAP', 'damped-bise
     weighted.includes('float stepW = mediumTransmittance(ro, rd, d);') && weighted.indexOf(W.decl) < weighted.indexOf('bool traceScene('));
   ck('step weight: unset, no wrap', !getTraceGLSL({ enableGlow: true, volumeBodyCode: BODY }).includes('stepW'));
   ck('main: the composite sits in the fog only in the medium form, and only with a composite',
-    getFragmentMainGLSL(true, 8, '/*composite*/', true).includes('colUnderComposite')
-    && !getFragmentMainGLSL(true, 8, '', true).includes('colUnderComposite')
-    && !getFragmentMainGLSL(true, 8, '/*composite*/', false).includes('colUnderComposite'));
+    getFragmentMainGLSL(true, 8, '/*composite*/', true).includes('veil, mediumTransmittance(')
+    && !getFragmentMainGLSL(true, 8, '', true).includes('veil, mediumTransmittance(')
+    && !getFragmentMainGLSL(true, 8, '/*composite*/', false).includes('veil, mediumTransmittance('));
+  ck('main: the veil is worked out before the integrator', mainOff.indexOf('applyPostProcessing(veil') > 0 && mainOff.indexOf('applyPostProcessing(veil') < mainOff.indexOf('calculatePathTracedColor('));
+  ck('pinned uniforms: every scalar and vector uniform, once, and no array, matrix, bool, sampler or the zero itself',
+    /#define uA \(uA \+ g_zero\)\n#define uB \(uB \+ g_zeroI\)\n$/.test(pinUniformsGLSL('uniform float uA;\nuniform int uB; // x\nuniform float uC[8];\nuniform mat3 uD;\nuniform bool uE;\nuniform sampler2D uF;\nuniform int uOpaqueZero;\nuniform float uA;\n').trimEnd() + '\n'));
   ck('medium on declares its own Reach uniform', on.includes('uniform float uVolReach;'));
   ck('main: medium on hands misses to the path tracer',
-    getFragmentMainGLSL(true, 8, '/*composite*/', true).includes('col = calculatePathTracedColor(ro, rd, camFlight >= 0.0 ? camFlight : d, result, stochasticSeed, camFlight >= 0.0, hit, col);'));
+    getFragmentMainGLSL(true, 8, '/*composite*/', true).includes('col = calculatePathTracedColor(ro, rd, camFlight >= 0.0 ? camFlight : dSurface, result, stochasticSeed, camFlight >= 0.0, hit, col);'));
 }
 
 // ── Report ───────────────────────────────────────────────────────────────────

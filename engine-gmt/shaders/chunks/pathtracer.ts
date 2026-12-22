@@ -926,6 +926,7 @@ float cameraFlight(vec3 ro, vec3 rd, float tEnd) {
 
     for (int bounce = 0; bounce < 8; bounce++) {
         if (bounce >= ${loopLimit}) break;
+        PT_FRESH_ZERO(bounce);   // pinned uniforms (opaque_loop.ts): worked out where they are read, not held
 
         // This bounce's random numbers: each decision draws from its own QMC dimension,
         // qmcDim + the offset QMC_PT_PER_BOUNCE lists, through ONE qmc2 call site. In the
@@ -1152,6 +1153,7 @@ ${neeLightDecls}
 ${neeLightSetup}
                 }
                 bool lightVisible;
+                PT_FRESH_ZERO(bounce + 1);   // or the formula's sums at the surface are kept for this march
                 neeVisibility(lightRay, envRay, biasEps, lightVisible, envVisible);
 ${bsdfState}
                 if (activeCount > 0) {
@@ -1245,6 +1247,7 @@ ${neeLightContrib}
             }
         }
 
+        PT_FRESH_ZERO(bounce + 2);
         // The paths join: this bounce's ONE environment-light read (envLRead, above).
         vec3 envL = vec3(0.0);
         if (envLRead) envL = envLight(envLDir, envLRough, envLScale, envLSun);
@@ -1334,6 +1337,7 @@ ${neeLightContrib}
         vec3 bounceGlow = vec3(0.0);
         vec3 bounceScatter = vec3(0.0);
 
+        PT_FRESH_ZERO(bounce + 3);
         hit = tracePTBounce(currentRo, currentRd, d, result, bounceGlow, seed + float(bounce), bounceVol, bounceScatter, bounceLightT, bounceLightIdx, lightHit);
 
         // Absorption-only fog on bounce paths (Beer-Lambert with actual march distance).
@@ -1362,6 +1366,7 @@ ${neeLightContrib}
         // fireflies come from Le, not throughput, and are clamped at each
         // radiance-contribution site via clampByLuminance.
     }
+    g_zeroI = 0; g_zero = 0.0;
     return radiance;
 }
 `;

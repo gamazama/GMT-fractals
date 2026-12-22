@@ -6,36 +6,39 @@
  *  backdrop (col), which it returns before its bounce loop for a miss that gets through. One call
  *  site, as before. Off, the text is as before it existed. */
 /** With Physical Fog: what is composited over the path traced picture (light spheres) sits in the
- *  fog, so its change to col is dimmed by the fog in front of it, to the depth it left in d. No
+ *  fog, so its share of the veil is dimmed by the fog in front of it, to the depth it left in d. No
  *  composite, no text. @see docs/adr/0152-physical-fog-color-haze-and-distance-fog.md */
-const compositeInFog = (compositeCode: string) => compositeCode.trim().length === 0 ? `        ${compositeCode}` : `        vec3 colUnderComposite = col;
-        ${compositeCode}
-        col = colUnderComposite + (col - colUnderComposite) * mediumTransmittance(ro, rd, d);   // Physical Fog in front of it`;
+const compositeInFog = (compositeCode: string) => compositeCode.trim().length === 0 ? `    ${compositeCode}` : `    ${compositeCode}
+    veil = mix(vec4(0.0, 0.0, 0.0, 1.0), veil, mediumTransmittance(ro, rd, d));   // Physical Fog in front of it`;
 
 export const getFragmentMainGLSL = (enablePathTracing: boolean, maxLights: number, compositeCode: string = '', pathMedium: boolean = false) => {
 
     const shadingCall = enablePathTracing
-        ? 'col = calculatePathTracedColor(ro, rd, d, result, stochasticSeed);'
-        : 'col = calculateShading(ro, rd, d, result, stochasticSeed);';
+        ? 'col = calculatePathTracedColor(ro, rd, dSurface, result, stochasticSeed);'
+        : 'col = calculateShading(ro, rd, dSurface, result, stochasticSeed);';
 
     const integrator = pathMedium ? `
         // The path tracer's medium (ADR-0151): a miss that scatters in the fog is path traced too.
-        if (!hit && d < 0.001) d = MISS_DIST;
         float camFlight = hit ? -1.0 : cameraFlight(ro, rd, 1.0e30);   // a hit's is drawn in the path tracer
-        col = calculatePathTracedColor(ro, rd, camFlight >= 0.0 ? camFlight : d, result, stochasticSeed, camFlight >= 0.0, hit, col);
-
-        // --- FEATURE INJECTION: POST-INTEGRATOR COMPOSITING ---
-${compositeInFog(compositeCode)}
+        col = calculatePathTracedColor(ro, rd, camFlight >= 0.0 ? camFlight : dSurface, result, stochasticSeed, camFlight >= 0.0, hit, col);
     ` : `
-        if (hit) {
-            ${shadingCall}
-        } else {
-            if (d < 0.001) d = MISS_DIST;
-        }
-
-        // --- FEATURE INJECTION: POST-INTEGRATOR COMPOSITING ---
-        ${compositeCode}
+        if (hit) ${shadingCall}
     `;
+
+    const veil = `
+    // THE VEIL (ADR-0158): everything between the camera and the shaded picture (fog, glow, haze, light
+    // spheres) dims it by one factor and adds light, so it is worked out BEFORE the shading, as a vec4: rgb the
+    // light added, a the share of the picture let through. The shading then runs with those four numbers and the
+    // depth held for it, where it was the ray twice over, the glow, the haze and the fog: about 17.
+    // @see docs/adr/0158-fog-and-glow-are-worked-out-before-the-shading.md
+    vec4 veil = vec4(0.0, 0.0, 0.0, 1.0);
+    // --- FEATURE INJECTION: COMPOSITING ---
+${pathMedium ? compositeInFog(compositeCode) : `    ${compositeCode}`}
+    applyPostProcessing(veil, d, rd, glow, volumetric, fogScatter);
+    // Project hit point onto clean (un-jittered) ray for stable depth readback
+    // When DoF is off, roClean==ro and rdClean==rd so this equals d
+    outDepth = dot(ro + rd * d - roClean, rdClean);
+`;
 
     return `
 // ------------------------------------------------------------------
@@ -102,16 +105,18 @@ vec3 renderPixel(vec2 uvCoord, float seedOffset, out float outDepth) {
     bool hit = traceScene(ro, rd, d, result, glow, stochasticSeed, volumetric, fogScatter);
     hit = groundHit(ro, rd, hit, d, result);   // the Ground Plane (features/ground_plane.ts)
 
+    if (!hit && d < 0.001) d = MISS_DIST;
+    float dSurface = d;   // what is shaded; a light sphere in front of it moves d to itself
+
+${veil}
     ${integrator}
 
-    col = applyPostProcessing(col, d, rd, glow, volumetric, fogScatter);
-    // Project hit point onto clean (un-jittered) ray for stable depth readback
-    // When DoF is off, roClean==ro and rdClean==rd so this equals d
-    outDepth = dot(ro + rd * d - roClean, rdClean);
-    return col;
+    return col * veil.a + veil.rgb;
 }
 
 void main() {
+    // Read at the top, though it is held to the last line: read there instead, each pixel waits for the
+    // fetch with nothing else to do, and Direct's frame took 7 to 9% longer (Fastest, Balanced; ADR-0158).
     vec4 history = texture(uHistoryTexture, vUv); // texture() in GLSL 3
 
     // --- Region Check ---

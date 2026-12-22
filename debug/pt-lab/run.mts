@@ -322,6 +322,7 @@ const IN_PAGE = `(() => {
       const p = window.__gmtProxy, st = window.__store.getState();
       st.setSampleCap(n); if (fresh) p.resetAccumulation();
       const t0 = performance.now(); let stable = 0, last = -1, moved = t0;
+      p.setPerfProbe(false); p.setPerfProbe(true);   // the worker's GPU timer (framePerf.ts), history cleared
       while (true) {
         const c = p.accumulationCount;
         if (c !== last) moved = performance.now();
@@ -330,6 +331,12 @@ const IN_PAGE = `(() => {
         if (performance.now() - moved > 90000) throw new Error('render stalled at ' + c + '/' + n + ' samples (compiling: ' + p.isCompiling + ')');
         last = c; await new Promise(r => setTimeout(r, 20));
       }
+    },
+    // GPU ms a sample of the last accumulate(), or null if it ended inside the probe's first second. The time
+    // it took on the clock is rounded up to the screen's refresh: 16.7 and 33.3 ms, whatever the shader cost.
+    gpuMs() {
+      const v = window.__gmtProxy.perfHistory.filter(s => s.gpuTraceMs.n && s.traceArea > 0).map(s => s.gpuTraceMs.p50 / s.traceArea).sort((a, b) => a - b);
+      return v.length ? v[v.length >> 1] : null;
     },
     async capture() {
       const r = await window.__gmtProxy.captureLinear();
@@ -506,6 +513,7 @@ for (const s of scenes) {
         }
         writePfm(path.join(OUT, `${s.id}.gmt.pfm`), img!);
         const obj = regionStats(img!, ref, inside), sky = regionStats(img!, ref, outside);
+        ms = (await page.evaluate('window.__lab.gpuMs()') as number | null ?? ms / spp) * spp;
         const r = {
             ...s, spp, albedoEff: prep.albedoEff, convergence, msPerSample: ms / spp,
             files: { gmt: `${s.id}.gmt.pfm`, ref: `refs/${s.id}.ref.pfm`, mask: `refs/${s.id}.mask.pfm` },
@@ -527,7 +535,8 @@ for (const s of scenes) {
             const gmf = fs.readFileSync(path.join(CACHE, `${s.gallery}.gmf`), 'utf8');
             await loadScene(page, gmf, SET ? { features: SET } : null, meta.sky ? `${URL_ROOT}/cache/${s.gallery}${meta.sky}` : null, s.size);
         }
-        const msA = await page.evaluate(`window.__lab.accumulate(${spp}, true)`) as number;
+        const wallA = await page.evaluate(`window.__lab.accumulate(${spp}, true)`) as number;
+        const msA = (await page.evaluate('window.__lab.gpuMs()') as number | null ?? wallA / spp) * spp;
         const a = await capture(page);
         await page.evaluate(`window.__lab.accumulate(${spp}, true)`);
         const b = await capture(page);

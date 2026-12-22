@@ -1,5 +1,11 @@
 # ADR-0157: The Ground Plane is a ray test, not part of the distance
 
+> **Update 2026-12-22, later (cured; the decision stands, no compile switch):** ADR-0158 and ADR-0159 took the main
+> program back from the edge described below. In the real app's GPU timer, floor off, against fc1de73a (before the
+> film and the floor): boot 4.43 to 3.83 ms path traced, bonetower 14.05 to 13.33, metallonian 14.23 to 13.26,
+> kleinsideoutside 35.9 to 34.0; Direct's Full 1.44 to 1.48, Balanced 1.22 and Fastest 0.91 as they were. The 9% on
+> kleinsideoutside in the table was mostly the PT Lab rounding to the screen's refresh: it was 1.3%.
+
 > **Update 2026-12-22 (the cost was measured too narrowly; decision under review):** the table below timed
 > Direct in the Balanced preset only. In the **Full** preset (raymarched reflections) the boot scene goes from
 > 2.50 to 4.06 ms a frame with the floor off (+62%, 7d62bfad against 84c7130e, 1280 x 720). It is the material's

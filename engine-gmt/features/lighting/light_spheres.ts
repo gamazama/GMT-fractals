@@ -69,6 +69,6 @@ export const LightSpheresFeature: FeatureDefinition = {
         // Position 17 (Composite): Call site for primary ray sphere compositing.
         // volumetric is inout — the composite rescales the march's accumulated fog
         // density to the sphere's depth so post-process fog doesn't wipe the emitter.
-        builder.addCompositeLogic('compositeLightSpheres(ro, rd, col, d, hit, volumetric, stochasticSeed);');
+        builder.addCompositeLogic('compositeLightSpheres(ro, rd, veil, d, hit, volumetric, stochasticSeed);');
     }
 };

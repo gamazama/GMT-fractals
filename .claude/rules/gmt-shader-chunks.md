@@ -66,6 +66,12 @@ integrand as the final image — no cheaper motion path in `ray.ts`, `trace.ts` 
   bounce's `qmc2`), exclusive calls join at one call (`envLight`), and NEE's two marches
   share one loop (`neeVisibility`). Writing them back out as straight calls, or the
   uniform as 0, costs seconds of cold compile. `chunks/opaque_loop.ts`, ADR-0149.
+- **A path-tracing program reads every scalar and vector uniform as `(uX + g_zero)`** (`pinUniformsGLSL`),
+  or fxc holds 166 uniform-only sums in registers for the whole path and the card runs out (255 of 255).
+  Each stage of a bounce sets its own zero (grep `PT_FRESH_ZERO`). ADR-0159.
+- **Fog, glow and light spheres are worked out before the shading**, on `veil` (`main.ts`, grep `THE VEIL`):
+  dim and add, never read the picture. ADR-0158, which also says how to time a shader change: the real app at
+  the screen's rate, every preset.
 - **These are strings, so a typo is a runtime compile error, not a type error.**
   `typecheck` cannot see inside them.
 

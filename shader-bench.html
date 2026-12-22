@@ -333,6 +333,8 @@ void main() {
      *   uniforms:  { [name]: value }         // see setUniform() for value shapes
      *   warmupDraws: number                  // discard before measuring
      *   measureDraws: number                 // measured frame count
+     * It compares programs. It is not the app's frame time, and with many draws queued it reads up to four
+     * times too fast: for that, time the app (docs/adr/0158, "How to measure this").
      * }
      * Returns { timingsUs:[…], disjointBatches, captured: dataURL, adapter, missingUniforms }
      */
@@ -345,6 +347,14 @@ void main() {
             warmupDraws = 60,
             measureDraws = 240,
             accumFrames = 256,    // for the post-timing converged image
+            vary = 'none',        // which uniforms change per draw: 'none' | 'frame' (a still scene
+                                  // accumulating) | 'move' (the camera turning). A driver may build a
+                                  // faster program for uniforms that stay put, so 'none' is not the app.
+            pipeline = 64,        // draws in flight: lower it for heavy shaders (seconds of queued work
+                                  // and the browser drops the context)
+            measureMs = 0,        // > 0: measure for this long instead of measureDraws (stampsMs in the
+                                  // result: when each draw's time was read, from the first draw)
+            preheatMs = 0,        // GPU load of another program first, so the clock is up at draw 1
             envMapData = null,    // PNG/JPG/HDR URL (or data: URL); driver-supplied
             envSource = 0,        // 0 = texture, 1 = gradient (matches uEnvSource)
             useEnvMap = 0,        // 1 = use the texture, 0 = procedural sky fallback
@@ -479,10 +489,46 @@ void main() {
         const vao = gl.createVertexArray();
         gl.bindVertexArray(vao);
 
+        const loc = (n) => gl.getUniformLocation(prog, n);
+        const varyLocs = { frame: loc('uFrameCount'), jitter: loc('uJitter'), time: loc('uTime'), blend: loc('uBlendFactor'),
+                           bx: loc('uCamBasisX'), by: loc('uCamBasisY'), fw: loc('uCamForward') };
+        const rotY = (v, a) => [v[0] * Math.cos(a) + v[2] * Math.sin(a), v[1], v[2] * Math.cos(a) - v[0] * Math.sin(a)];
+        const applyVary = (i) => {
+            if (vary === 'none') return;
+            gl.uniform1i(varyLocs.frame, i);
+            gl.uniform1f(varyLocs.time, i / 60);
+            if (vary === 'frame') {
+                gl.uniform2f(varyLocs.jitter, ((i * 0.754877) % 1) - 0.5, ((i * 0.569840) % 1) - 0.5);
+                gl.uniform1f(varyLocs.blend, 1 / (i + 2));
+            } else {
+                const a = 0.02 * Math.sin(i / 40);
+                gl.uniform3fv(varyLocs.bx, rotY(uniforms.uCamBasisX, a));
+                gl.uniform3fv(varyLocs.by, rotY(uniforms.uCamBasisY, a));
+                gl.uniform3fv(varyLocs.fw, rotY(uniforms.uCamForward, a));
+            }
+        };
+
+        if (preheatMs > 0) {
+            const hot = buildProgram(VERT_SRC, `#version 300 es
+precision highp float; out vec4 c; uniform float k;
+void main() { float x = gl_FragCoord.x * 0.001; for (int i = 0; i < 3000; i++) x = sin(x * 1.7 + k + float(i)); c = vec4(x); }`).prog;
+            gl.useProgram(hot);
+            const end = performance.now() + preheatMs;
+            while (performance.now() < end) {
+                for (let i = 0; i < 4; i++) gl.drawArrays(gl.TRIANGLES, 0, 3);
+                const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); await waitSync(f, 5000); gl.deleteSync(f);
+            }
+            gl.useProgram(prog);
+        }
+
         // ─── Warmup ────────────────────────────────────────────────────
         log(`warmup: ${warmupDraws} draws`);
         for (let i = 0; i < warmupDraws; i++) {
+            applyVary(i);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (i % pipeline === pipeline - 1) {
+                const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); await waitSync(f, 5000); gl.deleteSync(f);
+            }
         }
         // Force a sync after warmup so the first measured draw isn't paying
         // for queued warmup work.
@@ -492,7 +538,8 @@ void main() {
         gl.deleteSync(sync);
 
         // ─── Measure ───────────────────────────────────────────────────
-        const timingsUs = [];
+        const timingsUs = [], stampsMs = [], measureT0 = performance.now();
+        const measuring = (i) => measureMs > 0 ? performance.now() - measureT0 < measureMs : i < measureDraws;
         let disjointBatches = 0;
 
         if (timerExt) {
@@ -501,10 +548,11 @@ void main() {
             // bursts ~16ms apart → boost-clock flutter → wide p5/p95). A deep
             // pipeline keeps many draws in flight so the GPU stays saturated at a
             // stable clock — much tighter variance on a quiet machine.
-            const PIPELINE = Math.min(64, measureDraws);
+            const PIPELINE = measureMs > 0 ? pipeline : Math.min(pipeline, measureDraws);
             const queries = [];
 
             const issueDraw = (i) => {
+                applyVary(warmupDraws + i);
                 const q = gl.createQuery();
                 gl.beginQuery(timerExt.TIME_ELAPSED_EXT, q);
                 gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -527,13 +575,14 @@ void main() {
                     disjointBatches += 1;
                 } else {
                     timingsUs.push(ns / 1000);  // ns → µs
+                    stampsMs.push(performance.now() - measureT0);
                 }
             };
 
             // Prime
-            for (let i = 0; i < Math.min(PIPELINE, measureDraws); i++) issueDraw(i);
+            for (let i = 0; i < PIPELINE; i++) issueDraw(i);
             // Steady state
-            for (let i = PIPELINE; i < measureDraws; i++) {
+            for (let i = PIPELINE; measuring(i); i++) {
                 await drainOne();
                 issueDraw(i);
             }
@@ -627,7 +676,7 @@ void main() {
         log(`done: ${timingsUs.length} samples, ${disjointBatches} disjoint`, 'ok');
 
         return {
-            timingsUs,
+            timingsUs, stampsMs,
             disjointBatches,
             captured,
             adapter: adapterInfo,
