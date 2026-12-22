@@ -35,11 +35,11 @@ import {
     evalShowIf,
     PanelDefinition,
     PanelItem,
-    PanelAccordionSection,
+    PanelListSection,
 } from '../engine/PanelManifest';
 import { SectionLabel } from './SectionLabel';
 import { CollapsibleSection } from './CollapsibleSection';
-import { Accordion, AccordionSection } from './Accordion';
+import { SectionList, type ListSection } from './SectionList';
 import { CompilableFeatureSection } from './CompilableFeatureSection';
 import { RuntimeSection } from './RuntimeSection';
 import { CompileDropdownSection } from './CompileDropdownSection';
@@ -81,7 +81,7 @@ const hasRenderedContentAfter = (node: Element, root: Element): boolean => {
 /** The opening lip baked into each SectionDivider must not appear when no
  *  section renders below it to open. A CSS `:last-child` rule can't capture
  *  this — it depends on runtime visibility and arbitrary nesting (group
- *  stacks, collapsibles, accordions), and "last lip" isn't even the right
+ *  stacks, collapsibles, section lists), and "last lip" isn't even the right
  *  target: a non-capping section (Chromatic Aberration at 0, Droste off)
  *  still renders content below an earlier lip, which must stay visible. Only
  *  the final lip can be trailing, so reset all lips then hide the last one
@@ -206,14 +206,14 @@ const renderItem = (
             );
             break;
 
-        case 'accordion': {
+        case 'section-list': {
             const visible = item.sections.filter((s) =>
                 evalShowIf(s.showIf, state as never),
             );
-            const sections: AccordionSection[] = visible.map((s, sIdx) =>
-                accordionSectionToProp(s, sIdx, index, state, widgetProps),
+            const sections: ListSection[] = visible.map((s, sIdx) =>
+                listSectionToProp(s, sIdx, index, state, widgetProps),
             );
-            node = <Accordion key={`accordion-${index}`} sections={sections} />;
+            node = <SectionList key={`section-list-${index}`} sections={sections} />;
             break;
         }
 
@@ -287,37 +287,24 @@ const renderItem = (
     return withHelpId(wrapped, item.helpId, `helpwrap-${index}`);
 };
 
-const accordionSectionToProp = (
-    s: PanelAccordionSection,
+const listSectionToProp = (
+    s: PanelListSection,
     sIdx: number,
     panelItemIdx: number,
     state: EngineState,
     widgetProps: WidgetProps,
-): AccordionSection => {
+): ListSection => {
     const isActive = evalShowIf(s.activePredicate, state as never);
     const headerRight = s.headerWidget
-        ? renderWidget(s.headerWidget, `accordion-${panelItemIdx}-${sIdx}-hdr`, widgetProps)
+        ? renderWidget(s.headerWidget, `section-list-${panelItemIdx}-${sIdx}-hdr`, widgetProps)
         : undefined;
-    const closedBadge =
-        !isActive && s.closedBadge ? (
-            <span className="text-[8px] text-fg-faint">{s.closedBadge}</span>
-        ) : undefined;
-    const defaultOpen =
-        typeof s.defaultOpen === 'boolean'
-            ? s.defaultOpen
-            : s.defaultOpen
-              ? evalShowIf(s.defaultOpen, state as never)
-              : undefined;
     return {
         id: s.id,
         label: s.label,
         helpId: s.helpId,
         dimmed: s.activePredicate !== undefined && !isActive,
-        defaultOpen,
-        group: s.group,
-        groupFallback: s.groupFallback,
         headerRight,
-        closedBadge,
+        badge: !isActive && s.offBadge ? <span className="text-[8px] text-fg-faint">{s.offBadge}</span> : undefined,
         children: (
             <>
                 {s.items.map((child, childIdx) =>

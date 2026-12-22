@@ -25,7 +25,7 @@
  *
  * RAMP MODE (ADR-0122, 2026-09-14). When the VALUE is a ramp gradient (`stops: []` + `ramp`) the
  * editor is a view of 256 texels with one way in: the bar paints the ramp, there are no knots, no
- * knot-track insertion, no selection marquee, no colour drop, no keyboard nudges, no clipboard,
+ * knot-track insertion, no selection marquee, no colour drop, no keyboard nudges,
  * no blend chooser (it is inert on a ramp), and an "Add stops" button sits where the blend chooser
  * was (full chrome: the header; strip chrome: the blend · output · menu row) and at the head of
  * the menu's Actions. A marquee begun on the bar still runs when the host set `marqueeEscape` —
@@ -77,6 +77,9 @@ import { ReduceStopsPopup } from './gradient/ReduceStopsPopup';
 /** Strip-chrome preview width in px — sampled per pixel, wider than any hero (see previewWide). */
 const STRIP_PREVIEW_W = 1536;
 import { stopOps } from '../utils/stopOps';
+import { copyText, pasteText } from '../utils/textClipboard';
+import { isRampString } from '../utils/gradientRamp';
+import { showToast } from '../engine/store/toastStore';
 import Slider from './Slider';
 import { z } from './ui';
 import EmbeddedColorPicker from './EmbeddedColorPicker';
@@ -913,24 +916,31 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
     }), [blendSpace, editAction, emitChange, dropColourAt]);
 
     const handleCopy = useCallback(() => {
-        const data = JSON.stringify({
+        void copyText(JSON.stringify({
             stops: knotsRef.current.map(({ position, color, bias, interpolation }) => ({ position, color, bias, interpolation })),
+            ...(rampValueRef.current ? { ramp: rampValueRef.current.ramp } : {}),
             colorSpace,
             blendSpace
-        });
-        navigator.clipboard.writeText(data);
+        }));
     }, [colorSpace, blendSpace]);
 
     const handlePaste = useCallback(async () => {
-        if (rampValueRef.current) return; // no paste over a ramp (the menu disables it too)
         try {
-            const text = await navigator.clipboard.readText();
-            const data = JSON.parse(text);
+            const data = JSON.parse(await pasteText());
+
+            if (data && isRampString(data.ramp) && Array.isArray(data.stops) && data.stops.length === 0) {
+                editAction(() => {
+                    emitConfig({ stops: [], ramp: data.ramp, colorSpace: data.colorSpace || 'srgb', blendSpace: data.blendSpace || 'oklab' });
+                    setSelectedIds(new Set());
+                });
+                return;
+            }
 
             // Engine-core normalisation: tolerates a legacy array OR a { stops }
             // wrapper, drops malformed entries, clamps + upper-cases hex, fills ids.
+            // One stop is a gradient too: a new scene's Layer 1 is a single white one.
             const parsed = stopOps.normalizePaste(data);
-            if (!parsed || parsed.length < 2) return;
+            if (!parsed) throw new Error('no stops');
 
             // colorSpace/blendSpace ride the wrapper (not the stop array). Preserve
             // the prior defaults: a bare-array paste blends rgb; an object paste
@@ -953,10 +963,10 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
                 emitChange(newKnots, newSpace, newBlend);
                 setSelectedIds(new Set());
             });
-        } catch (e) {
-            console.error(e);
+        } catch {
+            showToast('No gradient to paste. Copy one first with Copy Gradient.', 'warning');
         }
-    }, [emitChange, editAction]);
+    }, [emitChange, emitConfig, editAction]);
 
     // Single source of truth for BOTH menus: the header dropdown and the right-click
     // track context menu build their items from `buildGradientMenu`, so the dropdown is

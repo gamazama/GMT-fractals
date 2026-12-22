@@ -6,7 +6,7 @@
  * The editor has two modes, decided by the VALUE it is handed and nothing else:
  *   - a STOP gradient (or a legacy bare `GradientStop[]`) — exactly the editor it always was;
  *   - a RAMP gradient — the bar paints the texels, there are no knots, no knot hit-testing, no
- *     selection marquee, no paste, no blend-space chooser (blend is inert on a ramp), and an
+ *     selection marquee, no blend-space chooser (blend is inert on a ramp), and an
  *     "Add stops" action takes its place when the host can supply one.
  *
  * Every decision that mode makes is a pure function here, so a node harness can pin it without
@@ -29,7 +29,7 @@
  *     greyscale (full chrome).
  *
  * @invariant On a ramp value the editor offers no knots, no knot insertion, no selection marquee,
- *   no clipboard and no blend chooser; an empty-stop emit keeps the ramp; the bar paints the
+ *   and no blend chooser; an empty-stop emit keeps the ramp; the bar paints the
  *   texels in both chromes; Invert reverses the texels; and a stop value is untouched by all of
  *   it — proven by: npm run test:gradient-rampmode ("ramp: no knots, no insertion, no marquee",
  *   "an output-space emit on a ramp keeps the ramp", "strip chrome paints the zebra's texels",
@@ -59,8 +59,6 @@ export interface EditorAffordances {
   /** The imperative handle may select / insert / recolour a knot (`selectAt`, `dropColourAt`),
    *  the knot track accepts a dropped colour, and the keyboard nudges / deletes a selection. */
   knotEdits: boolean;
-  /** Copy Gradient / Paste Gradient. */
-  clipboard: boolean;
   /** The blend-space chooser has something to act on. */
   blendSpace: boolean;
   /** Double / Distribute / Delete / Bias Handles in the menu. */
@@ -77,14 +75,13 @@ export interface EditorAffordances {
  * down whatever the value is, and so do the menu's stop actions — they would rewrite the stops
  * under a painting the host has not applied yet (and could not be seen doing it). Add stops is
  * OFFERED even over a stop value: the host applies its tool's work first — a painting becomes a
- * ramp — and fits stops to it (owner, 2026-09-25). Copy and the blend space stay.
+ * ramp — and fits stops to it (owner, 2026-09-25). The blend space stays.
  */
 export const editorAffordances = (o: { isRamp: boolean; knotsStale: boolean; canAddStops: boolean; takenOver?: boolean }): EditorAffordances => ({
   knots: !o.isRamp && !o.knotsStale && !o.takenOver,
   addKnot: !o.isRamp && !o.knotsStale && !o.takenOver,
   selectMarquee: !o.isRamp && !o.takenOver,
   knotEdits: !o.isRamp && !o.takenOver,
-  clipboard: !o.isRamp,
   blendSpace: !o.isRamp,
   stopActions: !o.isRamp && !o.takenOver,
   addStops: (o.isRamp || !!o.takenOver) && o.canAddStops,

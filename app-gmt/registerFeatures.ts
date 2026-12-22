@@ -69,15 +69,18 @@ import { registerSendTarget } from '../store/sendTargetRegistry';
 import type { FavientDragPayload } from '../palette/core/favientDnd';
 import { applyGradientConfig, applyEnvGradient } from '../palette/core/gradientSeam';
 import { useEngineStore } from '../store/engineStore';
-import { requestAccordionOpen } from '../components/accordionReveal';
+import { requestSectionOpen } from '../components/sectionReveal';
+import { mapTarget, mapTargetLabel } from '../engine-gmt/components/panels/gradient/mapActions';
+import { MAP_TARGET } from '../engine-gmt/features/coloring/layerUniforms';
+import type { MapsState } from '../engine-gmt/features/gradientMaps';
 
 // Reveal a destination's editor: activate its panel tab, then (next frame, once the
-// tab's content has mounted) open its accordion section. `section` omitted → the editor
+// tab's content has mounted) open its section. `section` omitted → the editor
 // sits in a flat panel (env gradient in the Shader tab), so the tab switch is enough.
 const revealGradientSection = (panel: string, section?: string): void => {
   const setActiveTab = (useEngineStore.getState() as { setActiveTab?: (id: string) => void }).setActiveTab;
   setActiveTab?.(panel);
-  if (section) requestAnimationFrame(() => requestAccordionOpen(section));
+  if (section) requestAnimationFrame(() => requestSectionOpen(section));
 };
 
 registerSendTarget<FavientDragPayload>({
@@ -88,16 +91,20 @@ registerSendTarget<FavientDragPayload>({
 });
 registerSendTarget<FavientDragPayload>({
   id: 'coloring-2', label: 'Coloring · Layer 2', group: 'host',
+  detail: () => ((useEngineStore.getState() as { coloring?: { blendOpacity?: number } }).coloring?.blendOpacity ? '' : 'Off'),
   apply: (p) => { noteGradientApplied('coloring-2', p); applyGradientConfig(p.config, 2); },
   editsParam: { featureId: 'coloring', paramKey: 'gradient2' },
   reveal: () => revealGradientSection('Gradient', 'layer2'),
 });
 // Gradient Maps: their brightness is what most of them use, so the picked colours must be the read ones.
+// One that is off is turned on as a Color Map: off, it shows neither the gradient nor its editor.
 for (const k of [1, 2, 3, 4]) registerSendTarget<FavientDragPayload>({
-  id: `map-${k}`, label: `Gradient Map ${k}`, group: 'host',
+  id: `map-${k}`, label: `Map ${k}`, group: 'host',
+  detail: () => mapTargetLabel(k),
   apply: (p) => {
     noteGradientApplied(`map-${k}`, p);
-    (useEngineStore.getState() as { setMaps?: (patch: Record<string, unknown>) => void }).setMaps?.({ [`gradient${k}`]: { ...p.config, colorSpace: 'linear' } });
+    const { maps, setMaps } = useEngineStore.getState() as { maps?: MapsState; setMaps?: (patch: Record<string, unknown>) => void };
+    setMaps?.({ [`gradient${k}`]: { ...p.config, colorSpace: 'linear' }, ...(mapTarget(maps, k) ? {} : { [`target${k}`]: MAP_TARGET.color }) });
   },
   editsParam: { featureId: 'maps', paramKey: `gradient${k}` },
   reveal: () => revealGradientSection('Gradient', `map${k}`),

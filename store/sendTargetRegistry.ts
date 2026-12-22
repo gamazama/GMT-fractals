@@ -34,6 +34,9 @@ export interface SendTarget<P = unknown> {
     id: string;
     /** Menu label, e.g. "Generator · Slot A". */
     label: string;
+    /** What the destination does right now, shown after the label ("Map 1 · Roughness", "Map 2 ·
+     *  Off"). Read at paint: whoever shows it re-reads it when the host's state changes. */
+    detail?: () => string;
     /** Visual/semantic group: host destination vs intra-app mode destination. */
     group: 'host' | 'mode';
     /**
@@ -61,10 +64,10 @@ export interface SendTarget<P = unknown> {
     apply: (payload: P) => void;
     /**
      * Optional: reveal this destination's editor in the host UI (activate its panel
-     * tab, open its accordion section, scroll it into view). Called by the panel
+     * tab, open its section, scroll it into view). Called by the panel
      * AFTER `apply` so applying a favourite surfaces where it landed. The registry
-     * never interprets it — the host wires the actual panel/accordion navigation
-     * (app-gmt: setActiveTab + the accordion-reveal bus). Absent → apply is silent.
+     * never interprets it — the host wires the actual panel navigation
+     * (app-gmt: setActiveTab + the section-reveal bus). Absent → apply is silent.
      */
     reveal?: () => void;
     /**
@@ -110,6 +113,12 @@ export const registerSendTarget = <P>(target: SendTarget<P>): (() => void) =>
     _registry.register(target as SendTarget<unknown>);
 
 export const unregisterSendTarget = (id: string): void => _registry.unregister(id);
+
+/** A target's name as a list shows it: its label, and what it does now. */
+export const sendTargetText = (t: Pick<SendTarget, 'label' | 'detail'>): string => {
+    const detail = t.detail?.();
+    return detail ? `${t.label} · ${detail}` : t.label;
+};
 
 /** All registered targets, registration order (stable reference between
  *  mutations — safe as a `useSyncExternalStore` snapshot). */

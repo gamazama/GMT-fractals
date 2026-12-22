@@ -33,7 +33,7 @@ import {
   getFavientStudioAction,
   getFavientSelectMode,
 } from '../core/favientTargets';
-import { getSendTargets, subscribeSendTargets, type SendTarget } from '../../store/sendTargetRegistry';
+import { getSendTargets, sendTargetText, subscribeSendTargets, type SendTarget } from '../../store/sendTargetRegistry';
 import { setFavientDrag, beginCustomAvatarDrag, readFavientDrag, FAVIENT_DND_MIME, type FavientDragPayload } from '../core/favientDnd';
 import { useHeroPick, useActiveHeroMode, setHeroDrag, setHeroPick } from '../store/heroSelection';
 import { setSimilarityAnchor } from '../store/pickerSimilarity';
@@ -505,6 +505,8 @@ export const FavientsPanel: React.FC<FavientsPanelProps> = ({ hint, pickOnDrag =
   // (Esc) clears it (favourites have no persistent hero strip of their own).
   const favActive = useActiveHeroMode() === 'favients';
   const activeTarget = targets.find((t) => t.id === selectedTargetId) ?? targets[0];
+  // One string, so the panel redraws when a destination's own words change and at nothing else.
+  const targetTexts = useEngineStore(() => targets.map(sendTargetText).join('\n')).split('\n');
 
   const onApply = (fav: Favient) => {
     if (!activeTarget) {
@@ -513,10 +515,11 @@ export const FavientsPanel: React.FC<FavientsPanelProps> = ({ hint, pickOnDrag =
     }
     // `favId` says WHICH favourite landed: app-gmt remembers it so the Explorer button can open
     // the Gradient Explorer on this favourite, shown selected (app-gmt/explorerTrip.ts).
-    activeTarget.apply({ config: fav.config, name: fav.name, source: fav.source, favId: fav.id });
+    // One undo step: until 2026-12-22 it was none, and Undo took back the edit before it.
+    favEdit(() => activeTarget.apply({ config: fav.config, name: fav.name, source: fav.source, favId: fav.id }));
     // Surface WHERE it landed: activate the destination's panel tab + open its section.
     activeTarget.reveal?.();
-    flash(`${fav.name} → ${activeTarget.label}`);
+    flash(`${fav.name} → ${sendTargetText(activeTarget)}`);
   };
 
   // Select-mode click: PICK the favourite (→ enlarge + the shared dock of destinations).
@@ -697,7 +700,7 @@ export const FavientsPanel: React.FC<FavientsPanelProps> = ({ hint, pickOnDrag =
               <span className="text-[10px] uppercase tracking-wide text-fg-dim shrink-0">Destination</span>
               <GenericDropdown
                 value={activeTarget?.id ?? ''}
-                options={targets.map((t) => ({ label: t.label, value: t.id }))}
+                options={targets.map((t, i) => ({ label: targetTexts[i], value: t.id }))}
                 onChange={(v) => setSelectedTarget(v as string)}
                 fullWidth
               />

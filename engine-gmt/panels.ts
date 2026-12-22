@@ -13,7 +13,7 @@
  * original `features/ui.tsx` registration file).
  */
 
-import type { PanelManifest, PanelItem, PanelAccordionSection } from '../engine/PanelManifest';
+import type { PanelManifest, PanelItem, PanelListSection } from '../engine/PanelManifest';
 import { registry } from './engine/FractalRegistry';
 
 /**
@@ -56,7 +56,7 @@ export const ENVIRONMENT_ITEMS: PanelItem[] = [
  *   at the same order resolve in undefined registration sequence.
  * @assumption `items: [...]` is used everywhere — GMT does not use the
  *   `features:` shorthand because every panel needs at least one of
- *   groupFilter / whitelistParams / compilable / accordion / conditional.
+ *   groupFilter / whitelistParams / compilable / section-list / conditional.
  *   Sibling apps (fluid-toy, fractal-toy) DO use the shorthand.
  * @assumption Camera Manager: `id: 'Camera Manager'` is the canonical
  *   PanelId used by cameraSlice; `label: 'View Camera Manager'` is the
@@ -66,7 +66,7 @@ export const ENVIRONMENT_ITEMS: PanelItem[] = [
  *   the id stayed put because it is serialized into saved scenes.
  */
 /** One Gradient Map's section in the Gradient panel. */
-const gradientMapSection = (k: number): PanelAccordionSection => {
+const gradientMapSection = (k: number): PanelListSection => {
     const target = (map: number) => (s: unknown): boolean =>
         Number((s as { maps?: Record<string, unknown> }).maps?.[`target${map}`]) > 0.5;
     const reads = (...modes: number[]) => (s: unknown): boolean =>
@@ -74,10 +74,9 @@ const gradientMapSection = (k: number): PanelAccordionSection => {
     return {
         id: `map${k}`,
         label: `Map ${k}`,
-        group: 'coloring-layers',
         headerWidget: `gradient-preview-map${k}`,
         activePredicate: target(k),
-        closedBadge: 'off',
+        offBadge: 'off',
         showIf: (s) => k === 1 || target(k)(s) || target(k - 1)(s),
         helpId: 'grad.maps',
         items: [
@@ -366,15 +365,14 @@ export const GmtPanels: PanelManifest = [
         ],
     },
 
-    // Gradient — colour-map authoring. Mirrors GMT's ColoringPanel
-    // accordion: Layer 1 + Layer 2 are mutually exclusive (Layer 1 is
-    // the fallback), Noise is independent. Layer 1 has an internal
-    // Gradient/Image-Texture switch that swaps the body content.
+    // Gradient — colour-map authoring: a list of the colour layers, Noise
+    // and the Gradient Maps, with the picked one's settings under it. Layer 1
+    // has an internal Gradient/Image-Texture switch that swaps the content.
     //
-    // Body layout uses the engine Accordion primitive. Headers carry a
-    // bespoke gradient-strip preview (registered widgets) plus an "off"
-    // badge when the layer's mix is 0. The histogram-layer marker
-    // connector flips the histogram probe while a given layer is open.
+    // Rows carry a gradient strip (registered widgets) plus an "off" badge
+    // when the layer does nothing. The histogram-layer marker flips the
+    // histogram probe to the picked layer: there is one probe, so one
+    // section at a time.
     {
         id: 'Gradient',
         dock: 'right',
@@ -382,13 +380,11 @@ export const GmtPanels: PanelManifest = [
         helpId: 'panel.gradient',
         items: [
             {
-                type: 'accordion',
+                type: 'section-list',
                 sections: [
                     {
                         id: 'layer1',
                         label: 'Layer 1',
-                        group: 'coloring-layers',
-                        groupFallback: true,
                         headerWidget: 'gradient-preview-layer1',
                         helpId: 'panel.gradient',
                         items: [
@@ -420,10 +416,9 @@ export const GmtPanels: PanelManifest = [
                     {
                         id: 'layer2',
                         label: 'Layer 2',
-                        group: 'coloring-layers',
                         headerWidget: 'gradient-preview-layer2',
                         activePredicate: (s: any) => (s.coloring?.blendOpacity ?? 0) > 0,
-                        closedBadge: 'off',
+                        offBadge: 'off',
                         helpId: 'panel.gradient',
                         items: [
                             { type: 'widget', id: 'coloring-histogram-layer-marker', props: { layer: 1 } },
@@ -440,8 +435,7 @@ export const GmtPanels: PanelManifest = [
                         id: 'noise',
                         label: 'Noise',
                         activePredicate: (s: any) => (s.coloring?.layer3Strength ?? 0) > 0,
-                        closedBadge: 'off',
-                        defaultOpen: (s: any) => (s.coloring?.layer3Strength ?? 0) > 0,
+                        offBadge: 'off',
                         helpId: 'grad.noise',
                         items: [
                             { type: 'feature', id: 'coloring', groupFilter: 'noise' },
@@ -457,7 +451,7 @@ export const GmtPanels: PanelManifest = [
             // trapEnabled compile toggle goes through the CompileBar
             // instead of the Engine panel. Renamed from "Orbit Trap" so it
             // doesn't collide with the regular Orbit Trap mapping mode.
-            // Pulled out of the gradient accordion because accordion
+            // Pulled out of the gradient section list because its
             // sections have no compile machinery and stacking a
             // CompilableFeatureSection inside would double-header.
             {

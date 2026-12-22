@@ -2,7 +2,7 @@
  * Guard: the Stops editor's RAMP MODE and the render-only readers of a RAMP gradient (ADR-0122).
  *
  *   [1] affordances — on a ramp value the editor offers no knots, no knot insertion, no selection
- *       marquee, no knot edits (handle / drop / keyboard), no clipboard, no blend chooser, and
+ *       marquee, no knot edits (handle / drop / keyboard), no blend chooser, and
  *       Add stops only when a host can run it; a stop value gets exactly what it always had
  *       (`knotsStale` still hides knots and insertion, and nothing else).
  *   [2] emit — an edit that leaves no stops on a ramp value keeps the ramp (the output-space
@@ -74,16 +74,16 @@ console.log('[1] affordances');
 {
   const r = editorAffordances({ isRamp: true, knotsStale: false, canAddStops: true });
   check(!r.knots && !r.addKnot && !r.selectMarquee && !r.knotEdits, 'ramp: no knots, no insertion, no marquee');
-  check(!r.clipboard && !r.blendSpace && !r.stopActions && r.addStops, 'ramp: no clipboard / blend / stop actions; Add stops offered');
+  check(!r.blendSpace && !r.stopActions && r.addStops, 'ramp: no blend / stop actions; Add stops offered');
   check(!editorAffordances({ isRamp: true, knotsStale: false, canAddStops: false }).addStops, 'ramp with no fitter and no host action: no Add stops');
   const s = editorAffordances({ isRamp: false, knotsStale: false, canAddStops: true });
-  check(s.knots && s.addKnot && s.selectMarquee && s.knotEdits && s.clipboard && s.blendSpace && s.stopActions && !s.addStops, 'stops: everything as before, no Add stops');
+  check(s.knots && s.addKnot && s.selectMarquee && s.knotEdits && s.blendSpace && s.stopActions && !s.addStops, 'stops: everything as before, no Add stops');
   const st = editorAffordances({ isRamp: false, knotsStale: true, canAddStops: true });
   check(!st.knots && !st.addKnot && st.selectMarquee && st.knotEdits && st.blendSpace, 'stale stops: only knots + insertion hide (the pre-ADR rule)');
   // a host tool holding the strip (GE v2's Paint face, 2026-09-24): every knot gesture stands down,
-  // and so do the menu's stop actions (2026-09-25); copy and the blend space stay
+  // and so do the menu's stop actions (2026-09-25); the blend space stays
   const tk = editorAffordances({ isRamp: false, knotsStale: false, canAddStops: true, takenOver: true });
-  check(!tk.knots && !tk.addKnot && !tk.selectMarquee && !tk.knotEdits && !tk.stopActions && tk.clipboard && tk.blendSpace, 'taken over: no knots, insertion, marquee, knot edits or stop actions; copy and the blend space stay');
+  check(!tk.knots && !tk.addKnot && !tk.selectMarquee && !tk.knotEdits && !tk.stopActions && tk.blendSpace, 'taken over: no knots, insertion, marquee, knot edits or stop actions; the blend space stays');
   check(tk.addStops && !editorAffordances({ isRamp: false, knotsStale: false, canAddStops: false, takenOver: true }).addStops, 'taken over: Add stops is offered over a stop value (when there is a way to add them)');
   check(rampOfEditorValue(zebraCfg) === zebraCfg && rampOfEditorValue(stopCfg) === null && rampOfEditorValue(stops) === null && rampOfEditorValue({ stops: [] } as GradientConfig) === null,
     'the mode is read off the value: ramp config yes; stops, legacy array, `stops: []` without a ramp no');
@@ -176,10 +176,11 @@ const item = (items: ContextMenuItem[], label: string) => items.find((i) => i.la
   item(items, 'sRGB (Standard)')!.action();
   const out = calls.setConfig[2];
   check(calls.emit === 0 && out?.ramp === zebraCfg.ramp && out.colorSpace === 'srgb' && out.stops.length === 0, 'ramp: the output space keeps the ramp');
-  const off = ['Double Stops', 'Distribute Selected', 'Delete Selected', 'Copy Gradient', 'Paste Gradient', 'Bias Handles', 'OkLab', 'RGB'];
+  const off = ['Double Stops', 'Distribute Selected', 'Delete Selected', 'Bias Handles', 'OkLab', 'RGB'];
   const blendLabels = items.slice(items.findIndex((i) => i.isHeader && i.label === 'Blend Mode') + 1, items.findIndex((i) => i.isHeader && i.label === 'Output Mode'));
   check(off.filter((l) => item(items, l)).every((l) => item(items, l)!.disabled) && blendLabels.length > 0 && blendLabels.every((i) => i.disabled),
-    'ramp: stop-only items disabled (double, distribute, delete, clipboard, bias handles, every blend mode)');
+    'ramp: stop-only items disabled (double, distribute, delete, bias handles, every blend mode)');
+  check(['Copy Gradient', 'Paste Gradient'].every((l) => !item(items, l)!.disabled), 'ramp: it can be copied, and pasted over');
   check(!item(items, 'Reset Default')!.disabled, 'ramp: Reset Default stays (it replaces the ramp with a stop gradient)');
   check(!item(menuFor(zebraCfg, [], []).items, 'Add Stops'), 'ramp without an addStops: no Add Stops item');
 }
@@ -248,7 +249,7 @@ console.log('\n[6] wiring pin (text)');
   check(has('if (!affordances.selectMarquee && !Number.isFinite(marqueeEscape)) return;'), 'the bar marquee is gated on a ramp');
   check(has('editorBarSource({') && has('paintStripPixels(STRIP_PREVIEW_W, barSource') && has('barTexels256(barSource'), 'both chromes paint from editorBarSource');
   check(has('onChangeRef.current(editorEmitConfig('), 'emitChange emits through editorEmitConfig');
-  check(has('if (rampValueRef.current) return', 4), 'selectAt / dropColourAt / track press / paste refuse a ramp');
+  check(has('if (rampValueRef.current) return', 3), 'selectAt / dropColourAt / track press refuse a ramp');
   check(has('{isRamp ? addStopsButton : ', 1) && has('{isRamp || taken ? addStopsButton : ', 1), 'Add stops replaces the blend chooser in both chromes (and, in strip chrome, under a takeover)');
   const reg = readFileSync(new URL('../palette/registerPaletteUI.ts', import.meta.url), 'utf8');
   check(/setGradientStopFitter\(\(config\) => addStopsToConfig\(config,/.test(reg), 'registerPaletteUI fills the stop-fitter slot with addStopsToConfig');

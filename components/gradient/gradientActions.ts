@@ -19,7 +19,7 @@
  * builder reads the form off `config` and on a ramp: Invert reverses the TEXELS, the output space
  * rewrites the ramp config's `colorSpace` (never an empty stop list), "Add stops" leads the
  * Actions section when the editor can offer it, and every stop-only item — Double, Distribute,
- * Delete, Bias Handles, the clipboard, the blend modes — is present but disabled, so the menu
+ * Delete, Bias Handles, the blend modes — is present but disabled, so the menu
  * says what a ramp cannot do rather than silently doing nothing. The rules are in `rampMode.ts`
  * (`editorAffordances`); a stop gradient's menu is unchanged item for item.
  * Guard: `npm run test:gradient-rampmode`.
@@ -172,8 +172,8 @@ export const buildGradientMenu = (ctx: GradientMenuContext): ContextMenuItem[] =
         })()
       : []),
     { label: 'Clipboard', action: () => {}, isHeader: true },
-    { label: 'Copy Gradient', disabled: !can.clipboard, action: copy },
-    { label: 'Paste Gradient', disabled: !can.clipboard, action: paste },
+    { label: 'Copy Gradient', action: copy },
+    { label: 'Paste Gradient', disabled: !!held, title: held, action: paste },
 
     { label: 'View', action: () => {}, isHeader: true },
     {

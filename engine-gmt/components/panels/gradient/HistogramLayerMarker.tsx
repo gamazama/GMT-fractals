@@ -1,12 +1,12 @@
 /**
  * HistogramLayerMarker — connector widget that flips the histogram-layer
- * selector while it is mounted. Slot one inside each Layer accordion
- * body so the histogram probe targets the active layer.
+ * selector while it is mounted. Slot one inside each layer's
+ * section so the histogram probe targets the active layer.
  *
  * The original GMT ColoringPanel ran this from the parent's `useEffect`
  * gated on which layer tab was open. Moving it into a widget lets the
  * manifest express the same behaviour declaratively — the widget is
- * only mounted while its parent accordion section is open.
+ * only mounted while its parent section is the one picked.
  */
 
 import React, { useEffect } from 'react';

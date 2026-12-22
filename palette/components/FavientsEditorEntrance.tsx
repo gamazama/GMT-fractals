@@ -14,6 +14,11 @@
  * it ADDS the current gradient (dedup + auto-name, the same as the menu's "Send to
  * Favients") so a second click does something useful instead of a no-op on the
  * already-visible panel.
+ *
+ * The shelf's Destination FOLLOWS the editor on screen: one that comes up (a layer or a Map opened in
+ * the Gradient panel) points it at itself, so a favourite lands on the gradient being worked on, and
+ * one that goes (a popup closed) gives it back to the editor still there. A pick in the dropdown
+ * stands until then.
  */
 
 import React from 'react';
@@ -24,17 +29,27 @@ import { FavientsIcon, FAVIENTS_ACCENT } from './FavientsIcon';
 import { revealFavientsPanel, useFavientsPanelShown } from '../store/favientsPanelPersist';
 import { useFavientsStore } from '../store/favientsStore';
 
+/** The targets of the editors on screen, the newest last. */
+const onScreen: string[] = [];
+
 export const FavientsEditorEntrance: React.FC<{ config: GradientConfig; featureId?: string; paramKey?: string }> = ({ config, featureId, paramKey }) => {
   const panelShown = useFavientsPanelShown();
+  // THIS editor's send target, when one declares it edits this (featureId, paramKey).
+  const here = featureId && paramKey ? getSendTargets().find(
+    (t) => t.editsParam?.featureId === featureId && t.editsParam?.paramKey === paramKey,
+  )?.id : undefined;
+  React.useEffect(() => {
+    if (!here) return;
+    const shelf = useFavientsStore.getState;
+    onScreen.push(here); shelf().setSelectedTarget(here);
+    return () => {
+      onScreen.splice(onScreen.lastIndexOf(here), 1);
+      const left = onScreen[onScreen.length - 1];
+      if (left && shelf().selectedTargetId === here) shelf().setSelectedTarget(left);
+    };
+  }, [here]);
   const handleClick = (): void => {
-    // Point the shelf's "Destination" dropdown at THIS editor's send target, when one
-    // declares it edits this (featureId, paramKey) — so the star says "save/apply here".
-    if (featureId && paramKey) {
-      const target = getSendTargets().find(
-        (t) => t.editsParam?.featureId === featureId && t.editsParam?.paramKey === paramKey,
-      );
-      if (target) useFavientsStore.getState().setSelectedTarget(target.id);
-    }
+    if (here) useFavientsStore.getState().setSelectedTarget(here);
     if (panelShown) {
       // Shelf already on screen — add via the SAME bridge the menu's "Save to My Gradients"
       // uses, so dedup + auto-name + provenance stay defined in one place (registerPaletteUI).

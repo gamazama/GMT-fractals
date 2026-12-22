@@ -57,6 +57,7 @@
 import { create } from 'zustand';
 import { useEngineStore } from '../../store/engineStore';
 import { featureRegistry } from '../../engine/FeatureSystem';
+import { sendTargetText, type SendTarget } from '../../store/sendTargetRegistry';
 import { FractalEvents } from '../../engine/FractalEvents';
 import { generateGradientTextureBuffer, gradientDisplayRamp } from '../../utils/colorUtils';
 import type { GradientConfig, GradientStop } from '../../types';
@@ -149,9 +150,9 @@ export const previewGradient = (t: StudioTarget, config: GradientConfig | null):
 
 /** What the Studio calls the gradient it is on: the send target that edits it ("Coloring · Layer
  *  1"), else the param's own label, else its key. */
-export const targetLabel = (t: StudioTarget, sendTargets: { label: string; editsParam?: StudioTarget }[]): string => {
+export const targetLabel = (t: StudioTarget, sendTargets: Pick<SendTarget, 'label' | 'detail' | 'editsParam'>[]): string => {
   const st = sendTargets.find((s) => sameTarget(s.editsParam, t));
-  if (st) return st.label;
+  if (st) return sendTargetText(st);
   const def = featureRegistry.get(t.featureId);
   const p = def?.params?.[t.paramKey] as { label?: string } | undefined;
   return p?.label ? `${def?.name ?? t.featureId} · ${p.label}` : t.paramKey;

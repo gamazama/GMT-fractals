@@ -4,7 +4,8 @@
  * Phase are ordinary sliders under it, and the worker puts the three together.
  *
  * The range fits itself to the values when the Map is turned on and when its mapping changes: most
- * mappings' values fill a sliver of 0 to 1, and until the range fits the gradient shows one colour.
+ * mappings' values fill a sliver of 0 to 1, and until the range fits the gradient shows one colour. A
+ * range that came with the change (a pasted Map, an undo) is kept.
  */
 import React from 'react';
 import Histogram from '../../../../components/Histogram';
@@ -34,18 +35,19 @@ export const MapHistogram: React.FC<Props> = ({ sliceState, map: k = 1 }) => {
 
     // The reading that was there when the fit was asked for: the one after it is the new mapping's.
     const waiting = React.useRef<{ after: Float32Array | null } | null>(null);
-    const last = React.useRef({ on, mode });
+    const last = React.useRef({ on, mode }), lastRange = React.useRef(''), range = `${num('min')} ${num('max')}`;
     const fresh = on && num('min') === 0 && num('max') === 1;
     React.useEffect(() => {
         const was = last.current;
         last.current = { on, mode };
-        if (!on || (was.on && was.mode === mode && !fresh)) return;
+        if (!on || (was.on && was.mode === mode && !fresh) || (!fresh && range !== lastRange.current)) return;
         if (mode === MAPPING.surfaceColor) { store().setMaps({ [`min${k}`]: 0, [`max${k}`]: 1 }); return; }
         const t = setTimeout(() => { waiting.current = { after: store().histogramData }; store().refreshHistogram(); }, 150);
         return () => clearTimeout(t);
-        // `fresh` is read, not watched: a range dragged to 0 to 1 by hand is not a new Map.
+        // `fresh` and `range` are read, not watched: a range dragged to 0 to 1 by hand is not a new Map.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [on, mode, k]);
+    React.useEffect(() => { lastRange.current = range; });
     React.useEffect(() => {
         if (!waiting.current || !data || data === waiting.current.after) return;
         const bars = analyzeHistogram(data), fit = bars && calculateSmartLevels(bars.buckets, bars.min, bars.max);

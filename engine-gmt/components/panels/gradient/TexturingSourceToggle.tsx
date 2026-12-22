@@ -1,6 +1,6 @@
 /**
  * TexturingSourceToggle — Gradient vs Image Texture mode selector inside
- * the Layer 1 accordion section. Wraps the engine's ToggleSwitch with
+ * the Layer 1 section. Wraps the engine's ToggleSwitch with
  * GMT-specific labels and binds to texturing.active in the store.
  */
 

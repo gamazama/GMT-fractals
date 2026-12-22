@@ -160,6 +160,10 @@ A Map is one more gradient layer, with its own mapping and its own gradient. Ins
 
 Bump, Metallic, Reflectivity and Coat compile for a few seconds when you pick them. The others are instant.
 
+The ☰ on a Map's row can **copy**, **paste** or **delete** it. A copied Map can be pasted into any of the four. Deleting one also removes its keyframes, LFOs and audio links.
+
+A gradient picked in **My Gradients** goes to the layer or Map you have open. Send one to a Map that is off, and the Map comes on as **Color**.
+
 ### Good starting points
 - **Polished ridges, dusty crevices**: Roughness, mapping **Cavity**, gradient white to black.
 - **Glowing cracks**: Self-illumination, mapping **Orbit Trap**, black with one narrow bright stripe.

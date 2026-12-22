@@ -179,13 +179,11 @@ export type PanelItem =
           showIf?: ShowIfPredicate;
       })
     | (PanelItemHelp & {
-          /** A vertical accordion with optional exclusive groups.
-           *  Mirrors GMT's coloring-panel layer pattern (Layer 1 +
-           *  Layer 2 mutually exclusive, Noise independent) without
-           *  app-specific code. See engine/components/Accordion.tsx
-           *  for behavior details. */
-          type: 'accordion';
-          sections: PanelAccordionSection[];
+          /** Rows that stay in place, one of them picked, its items
+           *  under the list (components/SectionList.tsx): GMT's
+           *  gradient layers and Maps. */
+          type: 'section-list';
+          sections: PanelListSection[];
           showIf?: ShowIfPredicate;
       })
     | (PanelItemHelp & Partial<CompilablePanelConfig> & {
@@ -240,35 +238,23 @@ export type PanelItem =
           showIf?: ShowIfPredicate;
       });
 
-/** One section inside a `type: 'accordion'` PanelItem. */
-export interface PanelAccordionSection {
+/** One section of a `type: 'section-list'` PanelItem. */
+export interface PanelListSection {
     id: string;
     label: string;
     /** Help topic id for the section as a whole. Emitted as
      *  `data-help-id` on the section wrapper. */
     helpId?: string;
-    /** Items rendered when the section is open. */
+    /** Items shown while the section is the one picked. */
     items: PanelItem[];
     /** Optional widget id rendered on the right side of the header
      *  (gradient strip preview, color swatch, etc). The widget is
      *  pulled from componentRegistry; receives (state, actions). */
     headerWidget?: string;
-    /** Optional small text shown next to the (dimmed) label when the
-     *  section is collapsed and `activePredicate` resolves to false.
-     *  Mirrors GMT's "off" indicator on Layer 2 / Noise headers. */
-    closedBadge?: string;
-    /** When this resolves to false, the header label dims and the
-     *  closedBadge (if any) is shown next to it. */
+    /** When this resolves to false, the row's label dims and
+     *  `offBadge` (if any) is shown next to it: "off". */
     activePredicate?: ShowIfPredicate;
-    /** Independent default-open. Ignored when `group` is set.
-     *  Accepts a predicate so the initial-open state can depend on
-     *  store fields (e.g. open Noise only if its mix strength > 0). */
-    defaultOpen?: boolean | ShowIfPredicate;
-    /** Sections sharing this group toggle exclusively. */
-    group?: string;
-    /** Within a group, the section that stays open as a fallback
-     *  when others close. */
-    groupFallback?: boolean;
+    offBadge?: string;
     /** Per-section visibility predicate. */
     showIf?: ShowIfPredicate;
 }

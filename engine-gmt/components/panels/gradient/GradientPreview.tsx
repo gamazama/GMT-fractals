@@ -1,11 +1,12 @@
 /**
  * GradientPreview — thin colour strip rendered on the right side of an
- * accordion section header (Layer 1 / Layer 2 in the Gradient panel).
+ * section row (Layer 1 / Layer 2 in the Gradient panel).
  *
  * Registered variants:
  *   - 'gradient-preview-layer1' reads `coloring.gradient`
  *   - 'gradient-preview-layer2' reads `coloring.gradient2`
- *   - 'gradient-preview-map1' to 'map4' read `maps.gradient1` to 4, after the name of what the Map drives
+ *   - 'gradient-preview-map1' to 'map4' read `maps.gradient1` to 4, after the name of what the Map drives,
+ *     and carry the Map's menu (mapActions.ts: Copy, Paste, Delete)
  *
  * Built as separate widget ids rather than a parameterised one so the
  * manifest stays declarative — no per-widget `props` needed for this
@@ -16,7 +17,9 @@ import React, { useMemo } from 'react';
 import { useEngineStore } from '../../../../store/engineStore';
 import { getGradientCssString } from '../../../../utils/colorUtils';
 import { useGradientParamPreview } from '../../../../components/gradient/gradientParamPreview';
-import { MAP_TARGETS, type MapsState } from '../../../features/gradientMaps';
+import { MenuIcon } from '../../../../components/Icons';
+import type { MapsState } from '../../../features/gradientMaps';
+import { mapMenu, mapTarget, mapTargetLabel } from './mapActions';
 
 const Strip: React.FC<{ stops: any }> = ({ stops }) => {
     const bg = useMemo(() => {
@@ -44,16 +47,28 @@ export const GradientPreviewLayer2: React.FC = () => {
     return <Strip stops={preview ?? stops} />;
 };
 
-/** Nothing while the Map is off: the header says so itself. */
+/** The Map's menu alone while it is off: the header says so itself. */
 const MapPreview: React.FC<{ map: number }> = ({ map }) => {
     const maps = useEngineStore((s) => (s as { maps?: MapsState }).maps);
     const preview = useGradientParamPreview('maps', `gradient${map}`);
-    const target = Math.round(Number(maps?.[`target${map}`]) || 0);
-    if (!target) return null;
+    const openContextMenu = useEngineStore((s) => s.openContextMenu);
+    const openMenu = (e: React.MouseEvent<HTMLElement>) => {
+        e.preventDefault(); e.stopPropagation(); // the header under it opens and closes the section
+        const r = e.currentTarget.getBoundingClientRect();
+        openContextMenu(r.left, r.bottom + 4, mapMenu(map), ['grad.maps']);
+    };
     return (
         <>
-            <span className="text-[10px] text-fg-muted whitespace-nowrap">{MAP_TARGETS.find((t) => t.value === target)?.label}</span>
-            <Strip stops={preview ?? maps?.[`gradient${map}`]} />
+            {mapTarget(maps, map) ? (
+                <>
+                    <span className="text-[10px] text-fg-muted whitespace-nowrap">{mapTargetLabel(map)}</span>
+                    <Strip stops={preview ?? maps?.[`gradient${map}`]} />
+                </>
+            ) : <div className="flex-1" />}
+            <button type="button" title={`Copy, paste or delete Map ${map}`} onClick={openMenu}
+                className="shrink-0 px-1 text-fg-dim hover:text-fg [&>svg]:w-3 [&>svg]:h-3">
+                <MenuIcon />
+            </button>
         </>
     );
 };
