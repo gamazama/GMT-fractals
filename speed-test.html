@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <link rel="icon" type="image/png" href="/favicon.png" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+        <title>GMT · Speed Test</title>
+        <style>
+            html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; color: #fff; color-scheme: dark; }
+            /* GMT itself runs in #app and portals its floating surfaces into #app-layers, so all of it
+               stays under this page's own card whatever z-index it asks for. */
+            #app { position: absolute; inset: 0; isolation: isolate; overflow: hidden; }
+            #root { width: 100%; height: 100%; }
+            /* Its compile bar and notices: the card says what is going on. */
+            #app-layers { display: none; }
+            #speed-test { position: fixed; inset: 0; z-index: 1; }
+        </style>
+    </head>
+    <body>
+        <div id="app"><div id="root"></div><div id="app-layers"></div></div>
+        <div id="speed-test"></div>
+        <script type="module" src="/speed-test/main.tsx"></script>
+    </body>
+</html>
