@@ -46,15 +46,26 @@ export interface LightingActions {
 }
 
 /**
+ * An id no light in `lights` has. The counter behind `generateLightId` starts again every session
+ * and a scene brings its lights' ids with it, so a plain new id can be one the scene already uses:
+ * dragging in a new light then moved the first light with that id.
+ */
+function unusedLightId(lights: LightParams[]): string {
+    let id: string;
+    do id = generateLightId(); while (lights.some((l) => l.id === id));
+    return id;
+}
+
+/**
  * Backfills fields the TS interface requires but legacy formula defaults / GMF
  * saves may omit (`id`, `type`, `position`, `rotation`). Returns the original
  * reference when nothing needs filling, so `===` callers can short-circuit.
  */
-function normalizeLight(l: LightParams): LightParams {
+function normalizeLight(l: LightParams, lights: LightParams[]): LightParams {
     if (l.id && l.type && l.position && l.rotation) return l;
     return {
         ...l,
-        id: l.id ?? generateLightId(),
+        id: l.id ?? unusedLightId(lights),
         type: l.type ?? 'Point',
         position: l.position ?? { x: 0, y: 0, z: 0 },
         rotation: l.rotation ?? { x: 0, y: 0, z: 0 },
@@ -69,7 +80,7 @@ export function normalizeLights(lights: LightParams[]): LightParams[] {
     }
     if (firstBadIdx === -1) return lights;
     const out = lights.slice();
-    for (let i = firstBadIdx; i < out.length; i++) out[i] = normalizeLight(out[i]);
+    for (let i = firstBadIdx; i < out.length; i++) out[i] = normalizeLight(out[i], out);
     return out;
 }
 
@@ -83,7 +94,7 @@ export const getLightFromSlice = (slice: LightingState | undefined, i: number): 
             range: 0, intensityUnit: 'raw'
         };
     }
-    return normalizeLight(slice.lights[i]);
+    return normalizeLight(slice.lights[i], slice.lights);
 };
 
 // The rig a scene gets when it brings no lights of its own. Intensities are the
@@ -516,7 +527,7 @@ export const LightingFeature: FeatureDefinition = {
         addLight: (state: LightingState) => {
             if (state.lights.length >= MAX_LIGHTS) return {};
             const newLight: LightParams = {
-                id: generateLightId(),
+                id: unusedLightId(state.lights),
                 type: 'Point',
                 position: { x: 0, y: 0, z: 2.0 }, rotation: { x: 0, y: 0, z: 0 },
                 color: '#ffffff', intensity: 1.0, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true, radius: 0.0,
@@ -532,7 +543,7 @@ export const LightingFeature: FeatureDefinition = {
         },
         duplicateLight: (state: LightingState, index: number) => {
             if (index < 0 || index >= state.lights.length || state.lights.length >= MAX_LIGHTS) return {};
-            const clone = { ...state.lights[index], id: generateLightId() };
+            const clone = { ...state.lights[index], id: unusedLightId(state.lights) };
             const newLights = [...state.lights];
             newLights.splice(index + 1, 0, clone);
             return { lights: newLights };
