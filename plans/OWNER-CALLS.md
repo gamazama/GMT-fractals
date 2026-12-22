@@ -47,7 +47,7 @@ How this file is kept:
 
 7. **Old Direct scenes come out brighter, some washed out.** Ambient Occlusion no longer darkens the
    lights (ADR-0148, your call from the presets' sheet). On the 35 public gallery scenes it shows much more:
-   mandelorus-16 goes from 108 to 226 of 255. Sheet: `debug/scratch/prerelease/old-ao-gallery.png` (live, new,
+   mandelorus-16 goes from 108 to 226 of 255, and 669 of your 880 Direct saves have AO on. Sheet: `debug/scratch/prerelease/old-ao-gallery.png` (live, new,
    new with the old AO kept). Branch `old-scenes-ao` keeps the old AO for scenes made in Direct before this
    release, with no control for it; new scenes are not touched. It matches live in the scenes tried.
    Recommendation: take the branch. (2026-12-22)
