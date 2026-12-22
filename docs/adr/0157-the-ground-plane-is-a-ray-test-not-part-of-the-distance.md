@@ -1,5 +1,13 @@
 # ADR-0157: The Ground Plane is a ray test, not part of the distance
 
+> **Update 2026-12-22 (the cost was measured too narrowly; decision under review):** the table below timed
+> Direct in the Balanced preset only. In the **Full** preset (raymarched reflections) the boot scene goes from
+> 2.50 to 4.06 ms a frame with the floor off (+62%, 7d62bfad against 84c7130e, 1280 x 720). It is the material's
+> colour line (`uGroundPlaneColor`, features/ground_plane.ts): without it 2.44 ms. At the camera ray's hit alone
+> it is free (2.50), at the reflection's hit alone it is free (2.48), at both it costs all of it (4.10); a
+> constant colour is free (2.51), and no other way of writing the line helped. So the program sits at an edge
+> and anything more can push it over. Fastest and Balanced are within 3.4% of the live version.
+
 **Status:** Accepted, 2026-12-22. The owner, on the help pictures: "we dont normally have shadows on the ground
 plane, how did you do it? this would be an option users would like to have too. hopefully also free in fps/compile
 time."

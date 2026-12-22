@@ -48,7 +48,8 @@ How this file is kept:
 7. **Distance Fog does not follow the environment's Strength.** At Strength 0.5 a full fog is brighter than the
    sky behind it (grey level 127 to 181). The live version does the same with its Sky Visibility. Should the
    fog dim with Strength? Old scenes with both would change. Recommendation: yes, for new scenes only. (2026-12-22)
-8. **The Ground Plane is always compiled in, and one of the four scenes measured pays for it while it is off:**
-   kleinsideoutside path traces 9% slower (34.1 to 37.2 ms a sample); the other three are within 4% and Direct
-   within 3%. A compile switch would make it free when off, but turning the floor on would wait about 7 s in
-   path tracing. Recommendation: leave it. (2026-12-22, ADR-0157)
+8. **The Ground Plane slows two cases while it is off:** Direct in the Full preset, 2.50 to 4.06 ms a frame
+   (+62%), and kleinsideoutside path traced, 34.1 to 37.2 ms a sample (+9%). Fastest, Balanced and the other
+   three path-traced scenes are within 4%. Do not ship it like this. Recommendation: first make room in the
+   shader (the performance pass); if that does not cure it, a compile switch, and turning the floor on then
+   waits for a compile. (2026-12-22, ADR-0157)
