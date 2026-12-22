@@ -25,6 +25,10 @@ import { Uniforms } from '../engine/UniformNames';
 import { getProxy } from '../engine/worker/WorkerProxy';
 import { installAccumulationBindings } from '../../store/slices/installAccumulationBindings';
 
+/** The default sample count of each mode, for the viewport (`sampleCap`) and a still render
+ *  (`samplesPerBucket`). `direct` is the store's own default (renderControlSlice). */
+const SAMPLES = { direct: 64, pathTracing: 256 };
+
 export const bindGmtRenderer = (): (() => void) => {
     const unsubs: Array<() => void> = [];
 
@@ -59,6 +63,19 @@ export const bindGmtRenderer = (): (() => void) => {
             const modeValue = renderMode === 'PathTracing' ? 1.0 : 0.0;
             setLighting({ renderMode: modeValue });
         },
+    ));
+
+    // Samples a picture stops at: a path-traced one is still grainy where a Direct one is clean.
+    // A count the user chose stays: only one still at the mode's own default follows the switch.
+    unsubs.push(useEngineStore.subscribe(
+        (s) => (s as unknown as { lighting?: { renderMode?: number } }).lighting?.renderMode === 1,
+        (pathTracing) => {
+            const [from, to] = pathTracing ? [SAMPLES.direct, SAMPLES.pathTracing] : [SAMPLES.pathTracing, SAMPLES.direct];
+            const s = useEngineStore.getState();
+            if (s.sampleCap === from) s.setSampleCap(to);
+            if (s.samplesPerBucket === from) s.setSamplesPerBucket(to);
+        },
+        { fireImmediately: true },
     ));
 
     // renderRegion → GMT uniform-name events. Null region → (0,0)-(1,1)
