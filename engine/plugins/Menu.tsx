@@ -174,7 +174,10 @@ const _menus = new Map<string, MenuDef>();
 const _items = new Map<string, Map<string, MenuItem>>();
 const _insertCounter = new Map<string, number>();
 const _subscribers = new Set<() => void>();
-const _notify = () => _subscribers.forEach((fn) => fn());
+const _tell = () => _subscribers.forEach((fn) => fn());
+/** The registry changed: every anchor redraws. (A store change only tells, see installMenu.) */
+const _notify = () => { _registryRev++; _tell(); };
+let _registryRev = 0;
 
 const subscribe = (fn: () => void) => {
     _subscribers.add(fn);
@@ -290,9 +293,9 @@ export const menu = {
 let _installed = false;
 let _unsubStore: (() => void) | null = null;
 /**
- * @assumption `queueMicrotask(_notify)` defer is load-bearing — Zustand
+ * @assumption `queueMicrotask(_tell)` defer is load-bearing — Zustand
  *   fires subscribers synchronously during `setState`; immediate
- *   `_notify` calls `setState` on MenuAnchor's `useSyncExternalStore`
+ *   `_tell` calls `setState` on MenuAnchor's `useSyncExternalStore`
  *   while React is still committing, triggering "Cannot update a
  *   component while rendering" warning.
  */
@@ -302,21 +305,20 @@ export const installMenu = () => {
     // Pure API plugin — no auto-registered menus. Apps and other plugins
     // create menus via menu.register().
     //
-    // Bump the registry revision on every engine-store change too so
-    // toggle items' isActive() results re-render. Without this, a
-    // `type: 'toggle'` row's ON/OFF badge would stay stale until a menu
-    // re-registration bumped the internal rev.
+    // Tell on every engine-store change too, so an OPEN menu's toggle
+    // rows show the current ON/OFF. A closed anchor redraws only when its
+    // dot changes (MenuAnchor's snapshot).
     //
     // Defer the notify via queueMicrotask — Zustand fires the
     // subscriber synchronously during `setState`, so if setState
     // happens while React is rendering a different component,
-    // immediate `_notify()` calls `setState` on MenuAnchor's
+    // immediate `_tell()` calls `setState` on MenuAnchor's
     // useSyncExternalStore subscribers while it's still committing,
     // triggering React's "Cannot update a component while rendering
     // a different component" warning. Microtask batching moves the
     // notify to after the current render completes.
     _unsubStore = useEngineStore.subscribe(() => {
-        queueMicrotask(_notify);
+        queueMicrotask(_tell);
     });
 };
 export const uninstallMenu = () => {
@@ -342,13 +344,10 @@ interface MenuAnchorProps {
 }
 
 const MenuAnchor: React.FC<MenuAnchorProps> = ({ menuId }) => {
-    // Subscribe to both menu and item changes — the button label/items
-    // update live if other plugins register mid-session.
-    useSyncExternalStore(subscribe, () => {
-        // Combine maps into a cheap identity we can depend on: the
-        // registry is mutated in place, so we just count changes.
-        return _notifyRev;
-    }, () => _notifyRev);
+    const [open, setOpen] = useState(false);
+    // Open: anything may change a row. Closed: the registry (label, icon) or the dot.
+    const seen = () => (open ? _notifyRev : `${_registryRev} ${!!_menus.get(menuId)?.badge?.()}`);
+    useSyncExternalStore<number | string>(subscribe, seen, seen);
     // Subscribe to the active mobile menu so the button's highlight
     // updates when one menu opens another. Direct store selector — no
     // separate pubsub needed.
@@ -362,7 +361,6 @@ const MenuAnchor: React.FC<MenuAnchorProps> = ({ menuId }) => {
     const useSidePanel = isMobile && hasMobileHost;
 
     const def = _menus.get(menuId);
-    const [open, setOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
     const dropdownRef = useRef<HTMLDivElement>(null);
     const [triggerRect, setTriggerRect] = useState<DOMRect | null>(null);
@@ -464,10 +462,10 @@ const MenuAnchor: React.FC<MenuAnchorProps> = ({ menuId }) => {
     );
 };
 
-// Monotonic revision bumped every _notify() so useSyncExternalStore has
+// Monotonic revision bumped every _tell() so useSyncExternalStore has
 // a cheap, stable "has anything changed" snapshot.
 /**
- * @assumption `_bumpRev` MUST be the FIRST entry in `_subscribers`. `_notify`
+ * @assumption `_bumpRev` MUST be the FIRST entry in `_subscribers`. `_tell`
  *   iterates the Set in insertion order, and this `add` runs at module
  *   evaluation — before any component can mount and call `subscribe()`. So the
  *   revision is already incremented by the time React's `handleStoreChange`
@@ -620,9 +618,9 @@ interface MobileMenuHostProps {
 
 export const MobileMenuHost: React.FC<MobileMenuHostProps> = ({ width = 'w-72', className = '' }) => {
     const activeId = useEngineStore((s) => s.mobileActiveMenu);
-    // Re-render when item registrations change so live labels / when()
-    // predicates pick up state mutations while the panel is open.
-    useSyncExternalStore(subscribe, () => _notifyRev, () => _notifyRev);
+    // Live labels / when() predicates while the panel is open.
+    const seen = () => (activeId ? _notifyRev : 0);
+    useSyncExternalStore(subscribe, seen, seen);
 
     // Tell MenuAnchor a host exists so it routes to the side panel
     // instead of falling back to the popover. Counter (not bool) so

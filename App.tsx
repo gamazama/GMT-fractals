@@ -88,7 +88,7 @@ const App: React.FC = () => {
 
       {floatingPanels.map(p => (
           <DraggableWindow key={p.id} id={p.id} title={panelLabel(p.id)}>
-              <PanelRouter activeTab={p.id as PanelId} state={state} actions={state} onSwitchTab={(t) => state.togglePanel(t, true)} />
+              <PanelRouter activeTab={p.id as PanelId} onSwitchTab={(t) => state.togglePanel(t, true)} />
           </DraggableWindow>
       ))}
 

@@ -59,13 +59,15 @@ import { useTutorAnchor } from '../../engine/plugins/Tutorial';
 const MENU_BRIDGE = { w: 240, h: 480 };
 
 export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number | number[]) => void }> = ({ isMobileMode, vibrate }) => {
-    const state = useEngineStore() as any;
+    const lighting = useEngineStore((s: any) => s.lighting);
+    const draggedLightIndex = useEngineStore((s: any) => s.draggedLightIndex);
+    const showLightGizmo = useEngineStore((s: any) => s.showLightGizmo);
     const orbsAnchor = useTutorAnchor('light-orbs');
     const expandAnchor = useTutorAnchor('lights-expand');
     const shadowAnchor = useTutorAnchor('shadow-btn');
     const gizmoAnchor = useTutorAnchor('light-gizmo-btn');
-    const lighting = state.lighting;
-    const { openContextMenu, handleInteractionStart, handleInteractionEnd, setOpenLightPopupIndex, setShadowPanelOpen } = useEngineStore() as any;
+    const actions = useEngineStore.getState() as any; // the actions only: they never change
+    const { openContextMenu, handleInteractionStart, handleInteractionEnd, setOpenLightPopupIndex, setShadowPanelOpen } = actions;
     const showShadowMenu = useEngineStore((s: any) => s.shadowPanelOpen);
 
     const [hoveredLight, setHoveredLight] = useState<number | null>(null);
@@ -197,7 +199,7 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
 
     const handleLightContextMenu = (e: React.MouseEvent, index: number) => {
         e.preventDefault(); e.stopPropagation();
-        const light = getLightFromSlice(state.lighting, index);
+        const light = getLightFromSlice(lighting, index);
 
         const items = [
             { label: `Light ${index + 1}`, isHeader: true },
@@ -206,13 +208,13 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                 checked: light.visible,
                 action: () => {
                     handleInteractionStart('param');
-                    state.updateLight({ index, params: { visible: !light.visible } });
+                    actions.updateLight({ index, params: { visible: !light.visible } });
                     handleInteractionEnd();
                 }
             },
             ...buildCoreLightMenuItems(index, (params: any) => {
                 handleInteractionStart('param');
-                state.updateLight({ index, params });
+                actions.updateLight({ index, params });
                 handleInteractionEnd();
             }),
             ...buildLightActionItems(index),
@@ -222,12 +224,12 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
     };
 
     const handleLightInteraction = (i: number) => {
-        const light = getLightFromSlice(state.lighting, i);
+        const light = getLightFromSlice(lighting, i);
 
         if (!isMobileMode) {
             vibrate(5);
             handleInteractionStart('param');
-            state.updateLight({ index: i, params: { visible: !light.visible } });
+            actions.updateLight({ index: i, params: { visible: !light.visible } });
             handleInteractionEnd();
             return;
         }
@@ -235,7 +237,7 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
         if (!light.visible) {
             vibrate(10);
             handleInteractionStart('param');
-            state.updateLight({ index: i, params: { visible: true } });
+            actions.updateLight({ index: i, params: { visible: true } });
             handleInteractionEnd();
             setActiveMenuIndex(null);
         } else if (activeMenuIndex !== i) {
@@ -244,7 +246,7 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
         } else {
             vibrate([10, 30, 10]);
             handleInteractionStart('param');
-            state.updateLight({ index: i, params: { visible: false } });
+            actions.updateLight({ index: i, params: { visible: false } });
             handleInteractionEnd();
             setActiveMenuIndex(null);
         }
@@ -290,7 +292,7 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
         vibrate(5);
         beginLightDragUndo();
         const light = lights[i];
-        state.setDraggedLight(light?.id ?? null);
+        actions.setDraggedLight(light?.id ?? null);
         if (!isMobileMode) {
              setActiveMenuIndex(null);
              setHoveredLight(null);
@@ -305,14 +307,14 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
         // Snapshot BEFORE addLight so undo removes the new light entirely (not just
         // reverts it to the default spawn position).
         beginLightDragUndo();
-        state.addLight();
+        actions.addLight();
         const newLights = (useEngineStore.getState() as any).lighting?.lights ?? [];
         const newLight = newLights[newLights.length - 1];
         if (newLight) {
             // Its Size follows where it lands (newLightSizePatch; useInteractionManager places it).
-            state.updateLight({ index: newLights.length - 1, params: newLightSizePatch(newLight) });
+            actions.updateLight({ index: newLights.length - 1, params: newLightSizePatch(newLight) });
             markNewLightPlacing(newLight.id, true);
-            state.setDraggedLight(newLight.id);
+            actions.setDraggedLight(newLight.id);
         }
         if (!isMobileMode) {
             setActiveMenuIndex(null);
@@ -337,11 +339,11 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
         vibrate(5);
         const before = useEngineStore.getState().lighting?.lights?.length ?? 0;
         handleInteractionStart('param');
-        state.addLight();
+        actions.addLight();
         const after = useEngineStore.getState().lighting?.lights ?? [];
         if (after.length > before) {
             const index = after.length - 1;
-            state.updateLight({ index, params: newLightPatch(after[index], type) });
+            actions.updateLight({ index, params: newLightPatch(after[index], type) });
         }
         handleInteractionEnd();
     };
@@ -416,7 +418,7 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
         });
     };
 
-    const lights = state.lighting?.lights || [];
+    const lights = lighting?.lights || [];
 
     const renderSlot = (i: number) => {
         const l = lights[i];
@@ -440,7 +442,7 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                     />
                     {/* A light that is off has no settings to show (LightSettingsContent returns
                         null for it), so it gets no popup: the Popover's frame would be empty. */}
-                    {state.draggedLightIndex !== l.id && !detachedPanels[l.id] && l.visible && (hoveredLight === i || activeMenuIndex === i) && (
+                    {draggedLightIndex !== l.id && !detachedPanels[l.id] && l.visible && (hoveredLight === i || activeMenuIndex === i) && (
                         <>
                             {/* Transparent bridge covering the Popover's mt-3 gap so
                                 moving from the orb to the popup doesn't fire mouseleave */}
@@ -591,15 +593,15 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                     onClick={() => {
                         vibrate(5);
                         handleInteractionStart('param');
-                        state.setShowLightGizmo(!state.showLightGizmo);
+                        actions.setShowLightGizmo(!showLightGizmo);
                         handleInteractionEnd();
                     }}
                     onContextMenu={(e) => handleContextMenu(e, ['ui.viewport'])}
                     ref={gizmoAnchor}
                     title="Light gizmos"
                     aria-label="Light gizmos"
-                    aria-pressed={!!state.showLightGizmo}
-                    className={`p-2 rounded-full border transition-all duration-300 ${state.showLightGizmo ? 'bg-accent-500/20 border-accent-500 text-accent-300 shadow-[0_0_10px_rgb(var(--accent-glow)/0.2)]' : 'bg-transparent border-transparent text-fg-faint hover:text-fg-tertiary hover:bg-line/5'}`}
+                    aria-pressed={!!showLightGizmo}
+                    className={`p-2 rounded-full border transition-all duration-300 ${showLightGizmo ? 'bg-accent-500/20 border-accent-500 text-accent-300 shadow-[0_0_10px_rgb(var(--accent-glow)/0.2)]' : 'bg-transparent border-transparent text-fg-faint hover:text-fg-tertiary hover:bg-line/5'}`}
                 >
                     <GizmoIcon />
                 </button>

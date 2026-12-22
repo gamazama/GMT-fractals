@@ -196,8 +196,6 @@ export const FluidToyApp: React.FC = () => {
                         subscriptions, so a snapshot here is enough. */}
                     <PanelRouter
                         activeTab={p.id as PanelId}
-                        state={useEngineStore.getState()}
-                        actions={useEngineStore.getState()}
                         onSwitchTab={(t) => togglePanel(t, true)}
                     />
                 </DraggableWindow>

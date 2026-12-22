@@ -120,8 +120,6 @@ export const DeepZoomApp: React.FC = () => {
                         their own per-slice subscriptions. */}
                     <PanelRouter
                         activeTab={p.id as PanelId}
-                        state={useEngineStore.getState()}
-                        actions={useEngineStore.getState()}
                         onSwitchTab={(t) => togglePanel(t, true)}
                     />
                 </DraggableWindow>

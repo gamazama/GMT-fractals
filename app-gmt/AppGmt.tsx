@@ -226,8 +226,6 @@ export const AppGmt: React.FC = () => {
                         <DraggableWindow id={p.id} title={panelLabel(p.id)}>
                             <PanelRouter
                                 activeTab={p.id as PanelId}
-                                state={useEngineStore.getState()}
-                                actions={useEngineStore.getState()}
                                 onSwitchTab={(t) => useEngineStore.getState().togglePanel(t, true)}
                             />
                         </DraggableWindow>

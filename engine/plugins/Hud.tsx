@@ -23,13 +23,13 @@
  * Widgets within a slot stack vertically by ascending `order`.
  *
  * Visibility gating: each item can declare `when: () => boolean`. The
- * host re-reads the registry on every render (subscribed via
- * useSyncExternalStore) so predicates that source from Zustand stay
- * live — apps just pass `() => useStore.getState().someFlag`.
+ * host asks them at every engine-store change and redraws when an answer
+ * changes — apps just pass `() => useEngineStore.getState().someFlag`.
  */
 
 import React, { useSyncExternalStore } from 'react';
 import { createListRegistry } from '../../store/createListRegistry';
+import { useEngineStore } from '../../store/engineStore';
 
 export type HudSlot =
     | 'top-left' | 'top-center' | 'top-right'
@@ -120,6 +120,8 @@ const SLOT_ORDER: HudSlot[] = [
 export const HudHost: React.FC<HudHostProps> = ({ hidden = false, className = '', region = 'all' }) => {
     // getAll() is a stable snapshot (safe getSnapshot).
     const items = useSyncExternalStore(_registry.subscribe, _registry.getAll, _registry.getAll);
+    // Redraw when a `when:` predicate changes its answer, and at no other store write.
+    useEngineStore(() => items.map((i) => !i.when || i.when()).join());
 
     if (hidden) return null;
 

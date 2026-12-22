@@ -601,10 +601,14 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ state, actions }) => {
     );
 };
 
-const FlowEditor: React.FC<FlowEditorProps> = (props) => (
-    <ReactFlowProvider>
-        <FlowEditorInner {...props} />
-    </ReactFlowProvider>
-);
+const FlowEditor: React.FC = () => {
+    // GMT's view of the shared store (the Modular graph is a slice engine-core does not know).
+    const store = useEngineStore() as unknown as FractalState & FractalActions;
+    return (
+        <ReactFlowProvider>
+            <FlowEditorInner state={store} actions={store} />
+        </ReactFlowProvider>
+    );
+};
 
 export default FlowEditor;

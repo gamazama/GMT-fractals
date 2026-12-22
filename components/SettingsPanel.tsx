@@ -113,10 +113,16 @@ const SettingRow: React.FC<{ d: SettingDescriptor; onChanged: () => void }> = ({
     );
 };
 
-export const SettingsPanel: React.FC<Props> = ({ open, onClose, storage = true }) => {
+/** The window exists only while it is open: closed, it re-read every setting and all of the browser's
+ *  storage at each step of any slider (some settings signal on every store change). */
+export const SettingsPanel: React.FC<Props> = ({ open, ...rest }) => {
+    const [activeTab, setActiveTab] = useState<string | null>(null); // kept from one opening to the next
+    return open ? <OpenSettings {...rest} activeTab={activeTab} setActiveTab={setActiveTab} /> : null;
+};
+
+const OpenSettings: React.FC<Omit<Props, 'open'> & { activeTab: string | null; setActiveTab: (tab: string) => void }> = ({ onClose, storage = true, activeTab, setActiveTab }) => {
     const settings = useRegisteredSettings();
     const [tick, bump] = useReducer((n: number) => n + 1, 0);
-    const [activeTab, setActiveTab] = useState<string | null>(null);
     const [confirmClear, setConfirmClear] = useState(false);
 
     // Re-read pref values when any pref signals an external change.
@@ -169,15 +175,7 @@ export const SettingsPanel: React.FC<Props> = ({ open, onClose, storage = true }
     // pointer above 768 px wants this too. FloatingPanel's `sheet` (2026-09-24, L4): a
     // viewport-sized box at (0,0) used to be clamped to (8,8) — 8 px off the right edge —
     // and capped at 90vh.
-    //
-    // ABOVE the `!open` early return, and it must stay there: this is a HOOK, so calling it
-    // only on the open render makes React see hook #9 appear out of nowhere and throw
-    // "Rendered more hooks than during the previous render" — which the AppErrorBoundary
-    // catches as a full-app crash the first time anyone clicks the gear (shipped 2026-09-11,
-    // found 2026-09-12). Every hook in this component belongs before that return.
     const { isDeviceMobile: phone } = useMobileLayout();
-
-    if (!open) return null;
 
     const initialPos = typeof window !== 'undefined'
         ? { x: Math.max(20, window.innerWidth / 2 - 220), y: 64 }

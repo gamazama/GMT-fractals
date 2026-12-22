@@ -7,7 +7,11 @@ import { INTERACTION_SOURCES } from '../interaction/interactionSources';
 type DragMode = 'draw' | 'move' | 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | null;
 
 export const useRegionSelection = (containerRef: React.RefObject<HTMLElement>) => {
-    const { interactionMode, setInteractionMode, setRenderRegion, renderRegion } = useEngineStore();
+    // One field each: this hook runs in the app's root, so a whole-store subscription here
+    // redrew the entire interface at every step of any slider.
+    const interactionMode = useEngineStore((s) => s.interactionMode);
+    const renderRegion = useEngineStore((s) => s.renderRegion);
+    const { setInteractionMode, setRenderRegion } = useEngineStore.getState();
     const isSelectingRegion = interactionMode === 'selecting_region';
     // Region select / draw / move-resize is drawing-ish (NOT a focus/julia
     // picker) → session 'drawing' (ADR-0061 P3b). Destructure the stable

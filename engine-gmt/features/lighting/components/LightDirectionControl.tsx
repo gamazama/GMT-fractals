@@ -49,7 +49,7 @@ export const LightDirectionControl: React.FC<LightDirectionControlProps> = ({
     const [isDragging, setIsDragging] = useState(false);
     
     // Stores
-    const { handleInteractionStart, handleInteractionEnd } = useEngineStore();
+    const { handleInteractionStart, handleInteractionEnd } = useEngineStore.getState();
     // Session 'slider' for the direction pad (raw-pointer owner). The hook
     // supplies pointercancel/lostpointercapture release (ADR-0061 mitigation #1);
     // begin/end are co-located with the param-transaction boundary below. The

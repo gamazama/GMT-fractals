@@ -113,7 +113,8 @@ const Joystick = ({ onMove, label, active }: { onMove: (x: number, y: number) =>
 };
 
 const MobileControls: React.FC = () => {
-    const { cameraMode, setCameraMode } = useEngineStore();
+    const cameraMode = useEngineStore((s) => s.cameraMode);
+    const { setCameraMode } = useEngineStore.getState();
     const { isMobile } = useMobileLayout();
 
     const handleJoyMove = useCallback((x: number, y: number) => {

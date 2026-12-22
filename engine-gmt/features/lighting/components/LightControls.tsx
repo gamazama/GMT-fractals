@@ -190,7 +190,7 @@ export const LightSettingsContent = ({ index, onClose, detached = false, onHandl
     const light = useEngineStore(s => getLightFromSlice(s.lighting, index));
     const updateLight = useEngineStore(s => s.updateLight);
     const openContextMenu = useEngineStore(s => s.openContextMenu);
-    const { handleInteractionStart, handleInteractionEnd } = useEngineStore();
+    const { handleInteractionStart, handleInteractionEnd } = useEngineStore.getState();
     // Modulated reading for the detached-panel position editor. Without it the
     // widget is keyframeable (it has trackKeys) but blind to modulation — the
     // light moves and the control shows no live indicator.

@@ -49,8 +49,6 @@ import { BenchProfiler } from '../engine-gmt/utils/BenchProfiler';
 
 interface PanelRouterProps {
     activeTab: PanelId;
-    state: EngineState;
-    actions: EngineActions;
     onSwitchTab: (tab: PanelId) => void;
 }
 
@@ -320,21 +318,8 @@ const listSectionToProp = (
     };
 };
 
-const PanelRouterInner: React.FC<PanelRouterProps> = ({
-    activeTab,
-    state,
-    actions,
-    onSwitchTab,
-}) => {
+const PanelRouterInner: React.FC<PanelRouterProps> = ({ activeTab, onSwitchTab }) => {
     const def: PanelDefinition | undefined = getPanelDefinition(activeTab);
-    // Subscribe to store changes so item-level `showIf` predicates re-evaluate.
-    // (`state` prop is captured by the parent's render but item showIf reads
-    // are done via getState calls that won't re-trigger renders here without
-    // a subscription. The Dock-level subscription already covers most cases.)
-    useEngineStore((s) => s);
-
-    const contentRef = React.useRef<HTMLDivElement>(null);
-    useHideTrailingLip(contentRef);
 
     if (!def) {
         return (
@@ -346,7 +331,7 @@ const PanelRouterInner: React.FC<PanelRouterProps> = ({
 
     // Escape hatch — bespoke component owns its layout.
     if (def.component) {
-        const Component = componentRegistry.get(def.component) as React.FC<WidgetProps> | undefined;
+        const Component = componentRegistry.get(def.component) as React.FC | undefined;
         if (!Component) {
             console.warn(`[PanelRouter] panel "${def.id}" references unregistered component "${def.component}"`);
             return (
@@ -357,10 +342,20 @@ const PanelRouterInner: React.FC<PanelRouterProps> = ({
         }
         return (
             <div className="h-full" data-help-id={def.helpId}>
-                <Component state={state} actions={actions} onSwitchTab={onSwitchTab} />
+                <Component />
             </div>
         );
     }
+
+    return <PanelBody def={def} onSwitchTab={onSwitchTab} />;
+};
+
+/** A panel made of manifest items. It hears every change of the store, for the items' `showIf`; a
+ *  panel with a `component` of its own (above) does not, and reads what it shows itself. */
+const PanelBody: React.FC<{ def: PanelDefinition; onSwitchTab: (tab: PanelId) => void }> = ({ def, onSwitchTab }) => {
+    const state = useEngineStore((s) => s);
+    const contentRef = React.useRef<HTMLDivElement>(null);
+    useHideTrailingLip(contentRef);
 
     // Items wins over the legacy shorthand if explicitly set.
     const items: PanelItem[] = def.items && def.items.length > 0
@@ -375,7 +370,7 @@ const PanelRouterInner: React.FC<PanelRouterProps> = ({
         );
     }
 
-    const widgetProps: WidgetProps = { state, actions, onSwitchTab };
+    const widgetProps: WidgetProps = { state, actions: state, onSwitchTab };
     // Each section's SectionDivider carries the opening lip of the *next*
     // section (so lips only appear where a real cap closed a section). The
     // final lip in the column is hidden by the layout effect above.

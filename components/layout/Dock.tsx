@@ -47,6 +47,11 @@ export const Dock: React.FC<DockProps> = ({ side }) => {
     const leftDockSize = useEngineStore((s) => s.leftDockSize);
     const rightDockSize = useEngineStore((s) => s.rightDockSize);
 
+    // Which panels their `showIf` lets through now: a tab comes with Advanced mode or the Modular
+    // formula. One string, so this redraws when the answer changes and at no other store write.
+    useEngineStore((s) => (Object.values(s.panels) as PanelState[])
+        .filter((p) => evalShowIf(getPanelDefinition(p.id)?.showIf, s as never)).map((p) => p.id).join());
+
     const isMobile = checkIsMobile();
 
     // Tutorial anchor — only the right-dock root is targeted by lessons.
@@ -80,10 +85,7 @@ export const Dock: React.FC<DockProps> = ({ side }) => {
             if (location !== side) return false;
 
             const def = getPanelDefinition(p.id);
-            // evalShowIf needs a state snapshot for predicates that
-            // check coarse top-level fields (e.g. advancedMode). Read
-            // imperatively — subscribing to the full state would
-            // defeat the granular-selector point of this component.
+            // Read imperatively; the subscription above says when.
             if (def && !evalShowIf(def.showIf, useEngineStore.getState() as never)) return false;
 
             return true;
@@ -224,7 +226,7 @@ export const Dock: React.FC<DockProps> = ({ side }) => {
                         {(() => {
                             const def = getPanelDefinition(activeTabId);
                             const isBespoke = !!def?.component;
-                            const router = <PanelRouter activeTab={activeTabId} state={useEngineStore.getState()} actions={useEngineStore.getState() as any} onSwitchTab={togglePanel as any} />;
+                            const router = <PanelRouter activeTab={activeTabId} onSwitchTab={togglePanel as any} />;
                             return isBespoke
                                 ? <div className="h-full">{router}</div>
                                 : <ScrollSpaceReserver key={activeTabId}>{router}</ScrollSpaceReserver>;

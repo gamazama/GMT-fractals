@@ -49,7 +49,7 @@ export const LightGizmo: React.FC<FeatureComponentProps> = () => {
     const lights = useEngineStore(s => s.lighting?.lights || []);
     const setDraggedLight = useEngineStore(s => s.setDraggedLight);
     const draggedLightId = useEngineStore(s => s.draggedLightIndex);
-    const { handleInteractionStart, handleInteractionEnd } = useEngineStore();
+    const { handleInteractionStart, handleInteractionEnd } = useEngineStore.getState();
 
     // Drag state — kept minimal. No captured offset; we always read engine.sceneOffset
     // fresh so the store-back conversion stays in sync with the gizmo display.

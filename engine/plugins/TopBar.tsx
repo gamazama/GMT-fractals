@@ -99,11 +99,8 @@ export const TopBarHost: React.FC<TopBarHostProps> = ({ hidden = false, classNam
     // Subscribe to the module-level registry so registrations after mount
     // still propagate. getAll() is a stable snapshot (safe getSnapshot).
     const items = useSyncExternalStore(_registry.subscribe, _registry.getAll, _registry.getAll);
-    // Subscribe to mobile-state flags so `when:` predicates that read
-    // `isMobileSnapshot()` re-evaluate when the user toggles Force
-    // Mobile / Force Desktop or rotates / resizes across the breakpoint.
-    useEngineStore((s) => s.uiModePreference);
-    useEngineStore((s) => s.isDeviceMobile);
+    // Redraw when a `when:` predicate changes its answer, and at no other store write.
+    useEngineStore(() => items.map((i) => !i.when || i.when()).join());
 
     if (hidden) return null;
 

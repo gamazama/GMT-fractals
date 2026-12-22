@@ -30,7 +30,7 @@ export const SingleLightGizmo = React.forwardRef((props: SingleLightGizmoProps, 
     const containerRef = useRef<HTMLDivElement>(null);
 
     const updateLight = useEngineStore(s => s.updateLight);
-    const { handleInteractionStart, handleInteractionEnd } = useEngineStore();
+    const { handleInteractionStart, handleInteractionEnd } = useEngineStore.getState();
     const isFixed = useEngineStore(s => s.lighting?.lights?.[index]?.fixed ?? light.fixed);
 
     const toggleAnchor = () => {
