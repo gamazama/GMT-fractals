@@ -15,7 +15,8 @@ export interface TraceOptions {
      *  visibility marches already do (ADR-0093). A bounce starts at a surface, so `d` there is ~0
      *  and the old threshold resolved detail far finer than the camera ever saw: slower, and
      *  disagreeing with the shadow rays about where the surface is. For a camera ray |p| = d, so
-     *  the primary trace keeps `d` and its byte-identical source. */
+     *  the primary trace keeps `d` and its byte-identical source. Off under the numerical DE
+     *  (ShaderBuilder, grep traceLeanGLSL). */
     footprintFromCamera?: boolean;
     /** Kernel feature gates — the trace kernel reads `refine` (post-hit damped
      *  bisection, @see docs/adr/0084). When a gate is off, NO GLSL for it is

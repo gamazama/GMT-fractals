@@ -732,8 +732,11 @@ void main() {
         });
         // The lean PT trace deliberately takes NO kernel gates (no refine). It still
         // marches with the MB3D-faithful step — that's the unconditional marcher (ADR-0092).
+        // Under the numerical DE its cone grows from the bounce, not from the camera: that estimate reads
+        // too small near a surface, and against the camera's cone every bounce hit the surface it had just
+        // left, so a sky-lit scene lost its sky (one of the owner's saves, brightness 135 to 64, 2026-12-22).
         const traceLeanGLSL = isPathTracing
-            ? getTraceGLSL({ isMobile: this.isLite, precisionMode: this.precisionMode, functionName: 'traceSceneLean', footprintFromCamera: true })
+            ? getTraceGLSL({ isMobile: this.isLite, precisionMode: this.precisionMode, functionName: 'traceSceneLean', footprintFromCamera: !this.numericDE })
             : "";
         const mainGLSL = getFragmentMainGLSL(isPathTracing, this.maxLights, this.compositeLogic.join('\n'), isPathTracing && this.pathMediumClaimed);
         const rayGLSL = getRayGLSL(this.renderMode);
