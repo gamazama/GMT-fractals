@@ -58,7 +58,7 @@ registerTick('snapshotDisplayCamera', TICK_PHASE.SNAPSHOT, () => {
 //      - 'lightGizmoTick'        OVERLAY   (features/lighting/LightGizmo)
 //      - 'drawingOverlayTick'    OVERLAY   (features/drawing/DrawingOverlay)
 //      - 'fpsCounterTick'        UI        (features/debug/FpsCounter)
-//      - 'performanceMonitorTick' UI       (features/debug/PerformanceMonitor)
+//      - 'lowFpsTick'             UI       (components/viewport/LowFpsWarning)
 //      - 'trackRowTick'          UI        (features/animation/TrackRow)
 
 // ── Component ────────────────────────────────────────────────────────

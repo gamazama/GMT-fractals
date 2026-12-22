@@ -297,14 +297,17 @@ This panel is for advanced users who want fine control over individual compile-t
     'ui.performance': {
         id: 'ui.performance',
         category: 'UI',
-        title: 'Performance Monitor',
+        title: 'Slow While Moving',
         content: `
-The system automatically detects sustained low framerates.
+A warning appears when the picture updates fewer than 15 times a second while it moves (10 when path tracing), after a few seconds of movement. A picture that stands still never raises it.
 
-- **Low FPS Warning**: Appears if the renderer struggles to maintain a usable frame rate.
-- **Suggestion Buttons**: One or more actions are offered depending on the situation — **Adaptive Resolution** (auto-adjusts resolution to target FPS), **Reset Scale**, **Reduce Quality**, or **Reduce Resolution** (reduces internal resolution by ~33%).
-- **Firefox Note**: On Firefox, a note explains that OffscreenCanvas has a known rendering overhead that reduces frame rate. This is a browser platform limitation, not a bug in GMT.
-- **Dismiss**: Ignores the warning for this session.
+It offers what helps in your scene:
+
+- **Turn on Adaptive Resolution**: draws fewer pixels while the picture moves, and all of them once it stops.
+- **Switch to a lighter quality**: the next preset down in **Viewport Quality** in the top bar. Not offered when path tracing, where the presets change little.
+- **Lower the resolution by a third**: sets a fixed picture size, for about half the work. Untick **Fixed** at the top left of the picture to go back.
+
+The warning goes away when the picture keeps up again. The **✕** hides it until GMT is reloaded.
 `
     }
 };

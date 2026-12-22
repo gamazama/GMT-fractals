@@ -4,7 +4,6 @@ import { Canvas } from '@react-three/fiber';
 import { useEngineStore } from '../store/engineStore';
 import HistogramProbe from './HistogramProbe';
 import { AnimationSystem } from '../engine/animation/AnimationSystem';
-import { PerformanceMonitor } from './PerformanceMonitor';
 import { useMobileLayout } from '../hooks/useMobileLayout';
 import { FixedResolutionControls } from '../engine/plugins/viewport/FixedResolutionControls';
 import { FeatureOverlays } from '../engine/plugins/viewport/FeatureOverlays';
@@ -18,7 +17,7 @@ import { setMouseOverCanvas } from '../engine/worker/ViewportRefs';
 //   - a flex-filled viewport area
 //   - fixed/free resolution mode
 //   - DOM + R3F overlays bound to feature registrations
-//   - composition overlay, compile indicator, animation system, perf monitor
+//   - composition overlay, compile indicator, animation system
 //   - histogram probes for color analysis
 //
 // Apps install their own render surface (canvas, worker-driven display, …)
@@ -127,7 +126,6 @@ export const ViewportArea: React.FC<ViewportAreaProps> = ({ onSceneReady }) => {
             {isFixed && <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ backgroundImage: 'linear-gradient(#333 1px, transparent 1px), linear-gradient(90deg, #333 1px, transparent 1px)', backgroundSize: '40px 40px' }} />}
 
             {!isCleanFeed && <CompilingIndicator />}
-            {!isCleanFeed && <PerformanceMonitor />}
             {!isCleanFeed && <AnimationSystem />}
 
             <div ref={canvasContainerRef} style={wrapperStyle} className="relative bg-surface group z-0">
