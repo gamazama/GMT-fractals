@@ -1,6 +1,6 @@
 {
   "name": "gmt-engine",
-  "version": "0.9.8.6a",
+  "version": "0.9.9-beta",
   "private": true,
   "type": "module",
   "scripts": {
