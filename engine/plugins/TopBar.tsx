@@ -24,11 +24,14 @@
  * hideDefaults is set. Plugins that want to contribute register on
  * their own install hook.
  *
- * <TopBarHost hidden={isBroadcastMode} /> — renders the slots as a
- * horizontal header.
+ * <TopBarHost hidden={isBroadcastMode} yields={['share-link', 'fps']} /> —
+ * renders the slots as a horizontal header. `yields` names the items that
+ * leave the bar, first to last, while the window is too narrow for all of
+ * them; without it the right slot's end (in GMT the File, System and Help
+ * menus) runs off the window, where nothing can reach it.
  */
 
-import React, { useSyncExternalStore } from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ProjectName } from './topbar/ProjectName';
 import { FpsCounter } from './topbar/FpsCounter';
 import { AdaptiveResolutionBadge } from './viewport/AdaptiveResolutionBadge';
@@ -93,29 +96,78 @@ interface TopBarHostProps {
     hidden?: boolean;
     /** Extra classes on the <header>. */
     className?: string;
+    /** Item ids that leave the bar while it is too narrow for all, first to last. Name what is also
+     *  reached another way (a menu, a panel, a key) before what is not. */
+    yields?: readonly string[];
 }
 
-export const TopBarHost: React.FC<TopBarHostProps> = ({ hidden = false, className = '' }) => {
+const NO_YIELDS: readonly string[] = [];
+/** The slots' gap-2, and the least space between two slots. */
+const GAP = 8;
+
+/** How many of `present` (the yielding items there are, in the order they leave) must be gone for the bar
+ *  to fit. It adds up widths, an absent item's as last seen, so its answer does not depend on how many are
+ *  gone now and it never swings between two. */
+const useYielding = (yields: readonly string[], present: string[]) => {
+    const headerRef = useRef<HTMLElement>(null);
+    const shown = useRef(new Map<string, HTMLElement>());
+    const widths = useRef(new Map<string, number>());
+    const [gone, setGone] = useState(0);
+    const key = present.join();
+    const fit = useCallback(() => {
+        const header = headerRef.current;
+        if (!header || yields.length === 0) return;
+        shown.current.forEach((el, id) => widths.current.set(id, el.offsetWidth));
+        const ids = key ? key.split(',') : [];
+        const width = (id: string) => { const w = widths.current.get(id) ?? 0; return w > 0 ? w + GAP : 0; };
+        const pad = getComputedStyle(header);
+        const room = header.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight) - 2 * GAP;
+        let need = 0;
+        for (const slot of Array.from(header.children)) need += (slot as HTMLElement).offsetWidth;
+        for (const id of ids) if (!shown.current.has(id)) need += width(id);
+        let n = 0;
+        while (need > room && n < ids.length) need -= width(ids[n++]);
+        setGone(n);
+    }, [yields, key]);
+    useLayoutEffect(() => {
+        const header = headerRef.current;
+        if (!header || yields.length === 0) return;
+        fit();
+        const seen = new ResizeObserver(fit);   // the window's width, and what the slots hold
+        seen.observe(header);
+        for (const slot of Array.from(header.children)) seen.observe(slot);
+        return () => seen.disconnect();
+    }, [fit, yields]);
+    const hold = (id: string) => (el: HTMLElement | null) => { if (el) shown.current.set(id, el); else shown.current.delete(id); };
+    return { headerRef, hold, gone: new Set(present.slice(0, gone)) };
+};
+
+export const TopBarHost: React.FC<TopBarHostProps> = ({ hidden = false, className = '', yields = NO_YIELDS }) => {
     // Subscribe to the module-level registry so registrations after mount
     // still propagate. getAll() is a stable snapshot (safe getSnapshot).
     const items = useSyncExternalStore(_registry.subscribe, _registry.getAll, _registry.getAll);
     // Redraw when a `when:` predicate changes its answer, and at no other store write.
     useEngineStore(() => items.map((i) => !i.when || i.when()).join());
 
+    const there = items.filter((i) => !i.when || i.when());
+    const { headerRef, hold, gone } = useYielding(hidden ? NO_YIELDS : yields, yields.filter((id) => there.some((i) => i.id === id)));
+
     if (hidden) return null;
 
     const slotItems = (slot: TopBarSlot) =>
-        items
-            .filter((i) => i.slot === slot && (!i.when || i.when()))
+        there
+            .filter((i) => i.slot === slot && !gone.has(i.id))
             .sort((a, b) => a.order - b.order);
 
     const renderItem = (item: TopBarItem) => {
         const Component = item.component;
-        return <Component key={item.id} />;
+        return yields.includes(item.id)
+            ? <div key={item.id} ref={hold(item.id)} className="flex items-center"><Component /></div>
+            : <Component key={item.id} />;
     };
 
     return (
-        <header className={`relative shrink-0 w-full h-14 z-[500] bg-surface border-b border-line/10 flex items-center justify-between px-6 select-none ${className}`}>
+        <header ref={headerRef} className={`relative shrink-0 w-full h-14 z-[500] bg-surface border-b border-line/10 flex items-center justify-between px-6 select-none ${className}`}>
             <div className="flex items-center gap-2">
                 {slotItems('left').map(renderItem)}
             </div>
