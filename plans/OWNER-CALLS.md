@@ -47,10 +47,13 @@ How this file is kept:
    control); Tutorials 3 and 4; the speed of Full and path tracing. Loaded on 2026-12-23 and not yet tried: how a
    still picture clears up (several samples a frame, ADR-0161); sliders with My Gradients open; the FPS and SPS
    readings; the Gradient panel's list; a Map's Copy, Paste and Delete; My Gradients on a Map, with Undo; Copy and
-   Paste Gradient; a Bump Map's strength in both modes. (2026-12-23)
+   Paste Gradient; a Bump Map's strength in both modes. (2026-12-23) Built on 2026-12-26: Direct's truer shading
+   (your deep views change most), Distance Fog on a dim or hidden sky (on the default scene it fades to black until
+   Visible goes up or you pick a Fog Color), the Water Plane, the tabs' scroll, a narrow window's top bar, a phone.
 
 7. **A scene of yours crashes Chrome with no recovery.** On hold until you can send it (2026-12-26): the file, what
-   happens and when, and whether the live app does it too. (2026-12-23)
+   happens and when, and whether the live app does it too. A guess to check first: `savefiles/pseudokleinian.png`
+   (your saves) holds a 71 MB HDR sky, 94 MB of scene text. Not opened, only its text read. (2026-12-23)
 8. **Tablets held upright get the "rotate your device" screen**, meant for phones. At 820 pixels wide the whole
    interface fits. Recommendation: show it only under 768 pixels. (2026-12-26)
 9. **The hints under the sliders are hard to read**, most of all in the grey boxes (Coat, Thin Film, Rim Light,
