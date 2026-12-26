@@ -15,7 +15,7 @@ const FOG_POST_PROCESS = `
     // Per-direction in-scatter (aerial perspective) — follows the sky by
     // default, blends to the custom Fog Color as uFogTint rises.
     // @see fogRadiance (env.ts), ADR-0097 (+ update #4).
-    vec3 fogColor = fogRadiance(rd, uEnvBackgroundStrength);
+    vec3 fogColor = fogRadiance(rd, uFogSeen);
 
     // Volumetric fog absorption
     if (uFogDensity > 0.0001) {
@@ -201,6 +201,12 @@ export const AtmosphereFeature: FeatureDefinition = {
             helpId: 'mat.glow',
         }
     },
+    extraUniforms: [
+        // The fog's mix of sky and custom colour, as the camera sees it and as it falls on a surface:
+        // UniformManager.syncFrame, every frame (grep THE FOG'S MIX).
+        { name: 'uFogSeen', type: 'vec4', default: new THREE.Vector4(0, 0, 0, 0) },
+        { name: 'uFogLit', type: 'vec4', default: new THREE.Vector4(0, 0, 0, 0) },
+    ],
     inject: (builder, config, variant) => {
         // OPTIMIZATION: Only inject for Main Render
         if (variant !== 'Main') return;

@@ -451,6 +451,19 @@ export class UniformManager {
                 const comp = ch === 0 ? 'x' : ch === 1 ? 'y' : 'z';
                 fogLinear[comp] = (-B - D) / (2 * A);
             }
+
+            // THE FOG'S MIX (env.ts fogRadiance): how much of the sky it takes (w) and the custom Fog
+            // Color's part (xyz), by Fog Tint. Seen by the camera, the sky's part is at the backdrop's
+            // scale, so a full fog is as bright as the sky it hides (the owner's call, 2026-12-26: it
+            // used to stay at Strength 1), and the custom colour is as picked. On the light that
+            // surfaces receive, both are at Strength. Over a Solid ground Fog Tint is hidden, so it is
+            // not read. Fog off: neither, and the shader does not look the sky up for it.
+            const num = (k: string) => Number(this.uniforms[k]?.value) || 0;
+            const on = num('uFogIntensity') > 0, strength = num('uEnvStrengthSlider');
+            const tint = !on || num('uEnvSource') > 1.5 ? 0 : num('uFogTint') > 0.999 ? 1 : num('uFogTint');
+            const sky = on ? 1 - tint : 0, col = fogLinear;
+            (this.uniforms['uFogSeen']?.value as THREE.Vector4 | undefined)?.set(col.x * tint, col.y * tint, col.z * tint, sky * num('uEnvBackgroundStrength'));
+            (this.uniforms['uFogLit']?.value as THREE.Vector4 | undefined)?.set(col.x * tint * strength, col.y * tint * strength, col.z * tint * strength, sky * strength);
         }
 
         if (lighting && Array.isArray(lighting.lights)) {

@@ -109,11 +109,11 @@ export const reflRaymarchShading = (coneAA: boolean) => `
         bool reflFogOn = uFogIntensity >= 0.001;
         // Env-LIGHTING fog target: the whole fog radiance at uEnvStrength, for the env fills
         // below (each a GetEnvMap * uEnvStrength term), as applyEnvFog does (shading.ts).
-        vec3 reflFogLit = reflFogOn ? fogRadiance(reflDir, 1.0) * uEnvStrength : vec3(0.0);
+        vec3 reflFogLit = reflFogOn ? fogRadiance(reflDir, uFogLit) : vec3(0.0);
         // The reflected-segment DISTANCE fog target, which a reflected surface fades toward like
         // the primary post-process distance fog: the reflected sky's brightness, but a custom Fog
-        // Color as picked. That is fogRadiance(reflDir, uEnvStrength), from the one sample above.
-        vec3 reflFogRad = reflFogLit + uFogColorLinear * (fogTint() * (1.0 - uEnvStrength));
+        // Color as picked.
+        vec3 reflFogRad = reflFogLit - uFogLit.rgb + uFogSeen.rgb;
         float reflFogW = (reflFogOn && uFogFar < 1000.0) ? uFogIntensity : 0.0;
 
         // Roughness regularization: floor the lobe width so near-mirror

@@ -22,14 +22,14 @@ export const getShadingGLSL = (reflectionCode: string = '') => {
 // per-direction (fogRadiance, ADR-0097), so a fogged sky keeps its gradient.
 //
 // 'env' is always surface-received IRRADIANCE — the sky sample already scaled by
-// uEnvStrength (every caller passes '... * uEnvStrength', or sampleMiss(...,
-// uEnvStrength)). So the WHOLE fog radiance is scaled by it here, the custom Fog Color
-// too (a visible fog keeps that colour as picked, env.ts): fog TINTS the received
+// uEnvStrength (every caller passes '... * uEnvStrength', or sampleMiss).
+// So the WHOLE fog radiance is scaled by it in uFogLit, the custom Fog Color
+// too (a visible fog keeps that colour as picked): fog TINTS the received
 // irradiance without adding light the environment never gave. Unscaled, a little fog
 // "switched the env light back on" with the dome dimmed (owner repro). @see docs/adr/0097
 vec3 applyEnvFog(vec3 env, vec3 dir) {
     if (uFogIntensity < 0.001 || uFogFar >= 1000.0) return env;
-    return mix(env, fogRadiance(dir, 1.0) * uEnvStrength, uFogIntensity);
+    return mix(env, fogRadiance(dir, uFogLit), uFogIntensity);
 }
 
 // The environment's light arriving on a surface facing n, over pi: Direct's ambient (Stage H). The
@@ -90,7 +90,7 @@ ${ENV_OCT_GLSL}
 // (callers replicate applyEnvFog's uFogIntensity/uFogFar gate).
 vec3 sampleMissEnvPre(vec3 ro, vec3 rd, float roughness, vec3 throughput, vec3 fogRad, float fogW) {
     g_missSelfFogCover = 0.0;
-    vec3 raw = sampleMiss(ro, rd, roughness, uEnvStrength, 1.0);
+    vec3 raw = sampleMiss(ro, rd, roughness);
     vec3 fogged = mix(raw, fogRad, fogW);
     return mix(fogged, raw, g_missSelfFogCover) * throughput;
 }

@@ -90,7 +90,7 @@ vec3 renderPixel(vec2 uvCoord, float seedOffset, out float outDepth) {
     // the fogged sky keeps its directional gradient instead of flattening, at the backdrop's scale.
     vec3 bgCol = mix(
         backdropAt(rd, uvCoord),
-        fogRadiance(rd, uEnvBackgroundStrength),
+        fogRadiance(rd, uFogSeen),
         clamp(uFogIntensity, 0.0, 1.0));
 
     vec3 col = bgCol;

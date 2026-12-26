@@ -238,35 +238,32 @@ vec3 GetEnvMap(vec3 dir, float roughness) {
     return envSampleCore(dir, roughness, true);
 }
 
-// The environment as a LIGHT (ADR-0144): ground and Sky scaled by envScale (Strength, or the
-// backdrop scale for a camera ray), plus the Sun lights scaled by sunScale — suns are lights, so
-// Strength does not dim them, and a camera ray sees them at Visible (features/envLevels.ts).
-// They are in the environment only in path tracing: Direct mode lights each Sun as a
-// directional light and draws no disc (UniformManager, grep SUN LIGHTS).
-vec3 envLight(vec3 dir, float roughness, float envScale, float sunScale) {
-    vec3 col = GetEnvMap(dir, roughness) * envScale;
+// The environment as a LIGHT (ADR-0144), for the path tracer's rays: ground and Sky at Strength,
+// plus the Sun lights, which are lights, so Strength does not dim them. Direct mode lights each Sun
+// as a directional light and keeps none in the environment (UniformManager, grep SUN LIGHTS).
 #ifdef RENDER_MODE_PATHTRACING
+vec3 envLight(vec3 dir) {
+    vec3 col = GetEnvMap(dir, 0.0) * uEnvStrength;
     if (uEnvSunsOn > 0.5) {
         float sunLod;
-        col += envOverlayTex(uEnvSuns, uEnvRotationMatrix * dir, roughness, true, sunLod).rgb * (uEnvSunsScale * sunScale);
+        col += envOverlayTex(uEnvSuns, uEnvRotationMatrix * dir, 0.0, true, sunLod).rgb * uEnvSunsScale;
     }
-#endif
     return col;
 }
+#endif
 
 // In-scattered fog radiance for a ray direction (ADR-0097; semantics inverted
 // per ADR-0097 update #4). Physically the fog IS the atmosphere lit by the sky,
 // so BY DEFAULT it tracks a heavily blurred env sample per direction — aerial
 // perspective: fog brightens toward the bright side of the sky, and for a
-// SOLID sky it is exactly the Sky colour. uFogTint ("Fog Tint") blends toward
-// the custom flat Fog Color instead (1 = fully custom — the pre-inversion
-// legacy look; migration v6 pins old scenes there).
+// SOLID sky it is exactly the Sky colour. "Fog Tint" blends toward the custom
+// flat Fog Color instead (1 = fully custom — the pre-inversion legacy look;
+// migration v6 pins old scenes there).
 //
-// envScale: how bright the sky is where this fog is seen, so a full fog is as bright as
-// the sky it hides (the owner's call, 2026-12-26: it used to stay at Strength 1). A camera
-// ray sees the sky at uEnvBackgroundStrength (Strength x Visible; Strength 0 reads as 1), a
-// reflection at uEnvStrength. The custom Fog Color is a colour as picked: nothing scales it.
-// Over a Solid ground there is no custom colour: Fog Tint is hidden there and is not read.
+// fogMix: a = how much of the sky it takes, rgb = the custom colour's part. Both are worked
+// out per frame for the two places a fog is met, uFogSeen and uFogLit (UniformManager, grep
+// THE FOG'S MIX): with the tint and the sky's scale worked out here instead, a frame took 3%
+// longer with the fog off, in both modes (GPU timer, 2026-12-26).
 //
 // NOT roughness 1.0: for image env maps GetEnvMap's terminal LOD blends to the
 // direction-INDEPENDENT solid-angle average (ADR-0069 avgMix window, the last
@@ -274,10 +271,8 @@ vec3 envLight(vec3 dir, float roughness, float envScale, float sunScale) {
 // blurriest mip BELOW that window instead (lod = uEnvMaxMip - 4, i.e.
 // roughness = 1 - 4/uEnvMaxMip): maximally soft but still directional.
 // Gradient/procedural env paths ignore the exact value and stay directional.
-float fogTint() { return uEnvSource > 1.5 ? 0.0 : uFogTint; }
-vec3 fogRadiance(vec3 dir, float envScale) {
-    float tint = fogTint();
-    if (tint > 0.999) return uFogColorLinear;
+vec3 fogRadiance(vec3 dir, vec4 fogMix) {
+    if (fogMix.a <= 0.0) return fogMix.rgb;
     float fogRough = clamp(1.0 - 4.0 / max(uEnvMaxMip, 5.0), 0.5, 1.0);
     // baseFilter=false: at fogRough ≥ 0.5 the lod<1 magnification branch is dead
     // at runtime — passing the constant lets fxc DCE the bicubic out of every
@@ -291,7 +286,7 @@ vec3 fogRadiance(vec3 dir, float envScale) {
     // AMBIENT light, never a sun-disc-bright emitter.
     float l = dot(envFog, vec3(0.2126, 0.7152, 0.0722));
     if (l > 1.0) envFog *= (2.0 - exp(-(l - 1.0))) / l;
-    return mix(envFog * envScale, uFogColorLinear, tint);
+    return envFog * fogMix.a + fogMix.rgb;
 }
 
 `;
