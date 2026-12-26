@@ -42,19 +42,20 @@ How this file is kept:
 
 ## Before the release
 
-6. **Distance Fog does not follow the environment's Strength.** At Strength 0.5 a full fog is brighter than the
-   sky behind it (grey level 127 to 181). The live version does the same with its Sky Visibility. Should the
-   fog dim with Strength? Old scenes with both would change. Recommendation: yes, for new scenes only. (2026-12-22)
-7. **Direct's surface normals lean a little toward +X +Y +Z.** On the boot Mandelbulb the average normal is 0.08 off
-   to one side, path tracing's 0.01: Direct takes one-sided samples. The tetrahedron path tracing uses takes the
-   same four samples and has no lean, but every Direct picture would change slightly. Recommendation: try it and
-   look at your saves side by side. (2026-12-22)
-8. **Still to try by hand** (your note, for the next round): Ambient Occlusion's Darken All Light on and off in Direct;
+6. **Still to try by hand** (your note, for the next round): Ambient Occlusion's Darken All Light on and off in Direct;
    Color Haze's Strength, which should rise gently from 0; the help pictures (right-click a light, shadow or fog
    control); Tutorials 3 and 4; the speed of Full and path tracing. Loaded on 2026-12-23 and not yet tried: how a
    still picture clears up (several samples a frame, ADR-0161); sliders with My Gradients open; the FPS and SPS
    readings; the Gradient panel's list; a Map's Copy, Paste and Delete; My Gradients on a Map, with Undo; Copy and
    Paste Gradient; a Bump Map's strength in both modes. (2026-12-23)
 
-9. **A scene of yours crashes Chrome with no recovery.** You asked to be asked about it in the morning: which scene,
-   what happens, and when. Not looked into yet. (2026-12-23)
+7. **A scene of yours crashes Chrome with no recovery.** On hold until you can send it (2026-12-26): the file, what
+   happens and when, and whether the live app does it too. (2026-12-23)
+8. **Tablets held upright get the "rotate your device" screen**, meant for phones. At 820 pixels wide the whole
+   interface fits. Recommendation: show it only under 768 pixels. (2026-12-26)
+9. **The hints under the sliders are hard to read**, most of all in the grey boxes (Coat, Thin Film, Rim Light,
+   Camera Blur, Distance Fog). Recommendation: one step brighter everywhere. (2026-12-26)
+10. **The first screen on a computer** shows the My Gradients window over the fractal's left side, and the lights'
+    handles. Recommendation: both off for a new visitor; whoever has used GMT before keeps what they had. (2026-12-26)
+11. **On a phone** the hints take about half of the panel, there is no way to add a light, and the menus name keyboard
+    shortcuts. Recommendation: hints off and no shortcut names on phones, and a + in the light bar. (2026-12-26)
