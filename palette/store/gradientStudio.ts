@@ -62,7 +62,7 @@ import { FractalEvents } from '../../engine/FractalEvents';
 import { generateGradientTextureBuffer, gradientDisplayRamp } from '../../utils/colorUtils';
 import type { GradientConfig, GradientStop } from '../../types';
 import type { RGB } from '../core/oklab';
-import { coerceGradientConfig } from '../core/editorConfig';
+import { coerceGradientConfig, flatAsTwoStops } from '../core/editorConfig';
 import { setGradientParamPreview } from '../../components/gradient/gradientParamPreview';
 import { runWorkingPipeline, channelsOfConfig, isIdentityAdjust } from '../core/workingPipeline';
 import type { Channels, GeneratorParams } from '../core/generatorPipeline';
@@ -118,7 +118,7 @@ export const readTargetRaw = (t: StudioTarget): GradientStop[] | GradientConfig 
 export const toStudioConfig = (raw: GradientStop[] | GradientConfig | undefined | null): GradientConfig | null => {
   if (!raw) return null;
   if (Array.isArray(raw)) return raw.length ? { stops: raw, colorSpace: 'srgb', blendSpace: 'oklab' } : null;
-  return coerceGradientConfig(raw);
+  return coerceGradientConfig(flatAsTwoStops(raw));
 };
 
 export const readTargetConfig = (t: StudioTarget): GradientConfig | null => toStudioConfig(readTargetRaw(t));
