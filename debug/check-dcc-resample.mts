@@ -81,7 +81,9 @@ for (const [name, a, b] of PAIRS) {
 // in with Vite's `?raw` because node cannot resolve `?raw` and exportFormats.ts is on the
 // node-run guards' import path; that makes drift possible, so it is checked.
 const gen = await import('./gen-dcc-templates.mjs');
-if (readFileSync(gen.OUT, 'utf8') !== gen.render())
+// Line endings aside: a Windows checkout has CRLF.
+const lf = (t: string) => t.replace(/\r\n/g, '\n');
+if (lf(readFileSync(gen.OUT, 'utf8')) !== lf(gen.render()))
   fails.push('[3] palette/core/dcc/templates.generated.ts has drifted from the .py - run `npm run gen:dcc`');
 
 for (const f of ['c4dImport.py', 'blenderImport.py']) {
