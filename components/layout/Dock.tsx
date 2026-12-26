@@ -1,5 +1,5 @@
 
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useLayoutEffect } from 'react';
 import { useEngineStore } from '../../store/engineStore';
 import { PanelRouter } from '../PanelRouter';
 import { ScrollSpaceReserver } from '../ScrollSpaceReserver';
@@ -104,6 +104,14 @@ export const Dock: React.FC<DockProps> = ({ side }) => {
         ? storedActiveTabId
         : (dockPanels[0]?.id ?? null);
 
+    // Each tab keeps its own scroll position, from its top the first time. They share one scroller, so
+    // without this a tab opened as far down as the one before it was scrolled.
+    const scrollerRef = useRef<HTMLDivElement>(null);
+    const scrollOf = useRef<Record<string, number>>({});
+    useLayoutEffect(() => {
+        if (scrollerRef.current && activeTabId) scrollerRef.current.scrollTop = scrollOf.current[activeTabId] ?? 0;
+    }, [activeTabId, isCollapsed]);
+
     const resizeRef = useRef<{ startX: number, startW: number } | null>(null);
 
     const handleResizeStart = (e: React.MouseEvent) => {
@@ -203,7 +211,8 @@ export const Dock: React.FC<DockProps> = ({ side }) => {
                 padding is owned by each panel's internal rows (AutoFeaturePanel
                 already applies px-3 on every param row), so compound padding
                 was wasting ~32px of dock width. */}
-            <div className={`flex-1 overflow-y-auto py-2 relative ${isMobile ? 'mobile-scroll' : 'custom-scroll dock-scroll'}`}>
+            <div ref={scrollerRef} onScroll={(e) => { if (activeTabId) scrollOf.current[activeTabId] = e.currentTarget.scrollTop; }}
+                className={`flex-1 overflow-y-auto py-2 relative ${isMobile ? 'mobile-scroll' : 'custom-scroll dock-scroll'}`}>
                 {activeTabId ? (
                      <BenchProfiler id={`Dock:${side}/PanelRouter:${activeTabId}`}>
                         {/* `ScrollSpaceReserver` keyed by activeTabId so it

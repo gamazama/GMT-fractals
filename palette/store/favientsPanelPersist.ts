@@ -165,7 +165,7 @@ export const toggleFavientsPanel = (): void => {
 /** Restore the panel at its remembered (or default) location + open-state. Call after
  *  the host's applyPanelManifest registered the `Favients` panel. */
 export const restoreFavientsPanel = (defaults: FavientsPanelDefaults, opts?: FavientsPersistOptions): void => {
-  const st = useEngineStore.getState() as unknown as StoreActions;
+  const st = useEngineStore.getState() as unknown as StoreActions & DockState;
   const key = opts?.storageKey ?? DEFAULT_LS;
   activeStorageKey = key; // remember it so the panel's viewMode persists per-host
   const saved = lsGetJson<Stored | null>(key, null);
@@ -186,8 +186,13 @@ export const restoreFavientsPanel = (defaults: FavientsPanelDefaults, opts?: Fav
   // its last floating position, regardless of where it starts.
   st.setFloatPosition?.(PANEL_ID, x, y);
   st.setFloatSize?.(PANEL_ID, w, h);
-  if (location === 'float') st.movePanel?.(PANEL_ID, 'float');
-  else st.movePanel?.(PANEL_ID, location, saved?.order ?? defaults.order ?? 0);
+  if (location !== 'float') {
+    // Docked, it is one tab among the dock's own, the last on a phone's first run, and the dock opens
+    // on the tab it had: moving a panel there makes it the active one, so phones opened on the shelf.
+    const active = location === 'left' ? st.activeLeftTab : st.activeRightTab;
+    st.movePanel?.(PANEL_ID, location, saved?.order ?? defaults.order ?? (isMobileBoot ? 90 : 0));
+    if (active && active !== PANEL_ID) { st.togglePanel?.(active, true); return; }
+  } else st.movePanel?.(PANEL_ID, 'float');
   st.togglePanel?.(PANEL_ID, open);
 };
 

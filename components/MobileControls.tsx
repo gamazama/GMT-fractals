@@ -135,10 +135,10 @@ const MobileControls: React.FC = () => {
     return (
         <div className="absolute inset-0 pointer-events-none z-[100] flex flex-col justify-between p-6 pb-10">
             {/* Top Row: Mode Toggle ONLY. 
-                pt-16 = 64px. TopBar is h-14 (56px). 
-                Resulting gap = 8px below the TopBar.
+                TopBar is h-14 (56px); this row's top is at 104px (the p-6 and pt-20), clear of the
+                viewport's Fixed button under the bar's left end (its bottom is at 91px).
             */}
-            <div className="flex justify-start pt-16">
+            <div className="flex justify-start pt-20">
                 <button 
                     onClick={() => {
                         if (navigator.vibrate) navigator.vibrate(20);
