@@ -45,9 +45,9 @@ export interface CompileSchedulerDeps {
     sceneCtrl:    SceneController;
     pipeline:     RenderPipeline;
     configManager: ConfigManager;
-    /** FractalEngine.pipelineRender — called between stages so the user
-     *  sees the preview material immediately. */
-    pipelineRender:    (r: THREE.WebGLRenderer) => void;
+    /** FractalEngine.tryOut — a new program's first draws: narrow strips, which build it and
+     *  tell what a whole sample will take, before a tick draws one. */
+    tryOut:            (r: THREE.WebGLRenderer) => Promise<void>;
     /** FractalEngine.resetAccumulation — TSAA buffer is invalidated when
      *  the shader changes. */
     resetAccumulation: () => void;
@@ -248,7 +248,7 @@ export class CompileScheduler {
             this.deps.resetAccumulation();
 
             if (needsCompile) {
-                this.deps.pipelineRender(renderer);
+                const tried = this.deps.tryOut(renderer);   // its first strip is drawn when this returns
 
                 // Mark compiled BEFORE yielding — a concurrent perform can
                 // start during the yields below and must see the updated
@@ -259,8 +259,7 @@ export class CompileScheduler {
                 this.deps.materials.shaderDirty = false;
                 this.lastDuration = (performance.now() - t0) / 1000;
 
-                await new Promise(resolve => setTimeout(resolve, 20));
-                this.deps.pipelineRender(renderer);
+                await tried;
                 if (useTwoStage) await new Promise(resolve => setTimeout(resolve, 50));
             }
 
@@ -356,12 +355,13 @@ export class CompileScheduler {
         this.deps.materials.shaderDirty = false;
         this.lastCompiledFormula = compiledFormulaKey;
         // first-draw / "unfold" timer (L7): ANGLE defers final D3D program/PSO
-        // realization to the first draw call. This post-swap pipelineRender is
+        // realization to the first draw call. The first of these strips is
         // that draw — isolate it so the protocol can attribute it separately
         // from gpu= (fxc translate+link). @see docs/policy/shader-compile-optimization.md §1.1
         const tFirstDrawStart = performance.now();
-        this.deps.pipelineRender(renderer);
+        const tried = this.deps.tryOut(renderer);
         const tFirstDrawEnd = performance.now();
+        await tried;
 
         const totalElapsed = performance.now() - t0;
         this.lastDuration = totalElapsed / 1000;

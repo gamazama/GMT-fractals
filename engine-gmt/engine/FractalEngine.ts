@@ -6,7 +6,7 @@ import { Uniforms } from './UniformNames';
 import { VirtualSpace } from './PrecisionMath';
 import { FractalEvents, FRACTAL_EVENTS } from './FractalEvents';
 import { RenderPipeline } from './RenderPipeline';
-import { BandPacer, BandScheduler } from './BandScheduler';
+import { BandPacer, BandScheduler, OFF_TICK_MS } from './BandScheduler';
 import { MaterialController } from './MaterialController';
 import { SceneController } from './SceneController';
 import { PickingController } from './controllers/PickingController';
@@ -199,6 +199,9 @@ export class FractalEngine {
     public tilingSuppressed: boolean = false;
     private bandScheduler = new BandScheduler();
     private _tilingActive = false;
+    /** The run of `tryOut` under way (0 = none), and the region it gives back. */
+    private _trying = 0;
+    private _tryRegion: [THREE.Vector2, THREE.Vector2] | null = null;
     private bandPacer = new BandPacer();
     /** performance.now() of the last tick that drew bands or samples; 0 = the tick before did not. */
     private _lastTiledAt = 0;
@@ -277,7 +280,7 @@ export class FractalEngine {
             sceneCtrl:         this.sceneCtrl,
             pipeline:          this.pipeline,
             configManager:     this.configManager,
-            pipelineRender:    (r) => this.pipelineRender(r),
+            tryOut:            (r) => this.tryOut(r),
             resetAccumulation: () => this.resetAccumulation(),
         });
 
@@ -638,6 +641,41 @@ export class FractalEngine {
         this.pipeline.render(renderer, this.mainUniforms, this.mainScene, this.mainCamera);
     }
 
+    /**
+     * A new program's first draws: narrow strips across the middle, timed. Nothing is known yet of what it
+     * takes, and Windows resets a card that spends 2 s on one draw, after which Chrome may give the page no
+     * WebGL until it is restarted: a path-traced Julia 3D takes 4 s a sample at 4K, and used to be drawn whole
+     * here. The ticks wait for the answer, then start from it (BandPacer, AdaptiveResolution).
+     */
+    private async tryOut(renderer: THREE.WebGLRenderer): Promise<void> {
+        const id = ++this._trying, gl = renderer.getContext() as WebGL2RenderingContext;
+        if (this._tilingActive) this.clearTilingRegion();
+        const u = this.materials.mainUniforms, own = this._tryRegion ??= [u[Uniforms.RegionMin].value.clone(), u[Uniforms.RegionMax].value.clone()];
+        const [min, max] = own, mid = (min.y + max.y) / 2;
+        const strip = async (share: number) => {
+            const half = (max.y - min.y) * share / 2;
+            this.setRegion(min.x, mid - half, max.x, mid + half);
+            this.pipeline.setHold(false);
+            this.pipeline.resetAccumulation();
+            const t0 = performance.now(), area = this.traceRegionArea;
+            this.pipelineRender(renderer);
+            const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+            gl.flush();
+            while (done && gl.clientWaitSync(done, 0, 0) === gl.TIMEOUT_EXPIRED && performance.now() - t0 < 3000) await new Promise(r => setTimeout(r, 1));
+            gl.deleteSync(done);
+            return { ms: performance.now() - t0, area };
+        };
+        await strip(1 / 64);   // the driver finishes building the program at its first draw
+        let took = id === this._trying ? await strip(1 / 64) : null;
+        if (took && took.ms < 12 && id === this._trying) took = await strip(1 / 8);
+        if (!took || id !== this._trying) return;   // a newer program is being tried
+        this.setRegion(min.x, min.y, max.x, max.y);
+        this._tryRegion = null; this._trying = 0;
+        this.uniformManager.setFrameCost(took.ms / Math.max(took.area, 1e-3));
+        this.bandPacer.forget();
+        this.resetAccumulation();
+    }
+
     // New: Compute Phase (Updates FBOs)
     public compute(renderer: THREE.WebGLRenderer) {
         this.lastDrawn = 0;
@@ -648,6 +686,7 @@ export class FractalEngine {
         // The environment's GPU work first (MaterialController, grep ENV OVERLAY): a sky change bakes
         // now and resets the accumulation, before this tick decides how to render.
         if (!this.state.isBucketRendering) this.materials.renderEnvironment(renderer);
+        if (this._trying) { this._lastTiledAt = 0; return; }
 
         // Idle-pause early-return. ADR-0061 migrates this by COMPOSITION, not
         // replacement: keepAwake is `session-active OR recently-woke`, where
@@ -749,16 +788,14 @@ export class FractalEngine {
             this._tilingActive = true;
             const lastAt = this._lastTiledAt; this._lastTiledAt = now;
             // "UI Responsiveness" (quality.adaptiveTarget) is how long a tick may take. 0 = OFF: one
-            // whole sample a tick, no bands and no more than one. It must NOT fall back to a target:
-            // a strained card would be banded towards the cap, splitting the first frame into strips.
-            const adaptiveTarget = this.state.quality?.adaptiveTarget ?? 0, goalMs = adaptiveTarget > 0 ? 1000 / adaptiveTarget : 0;
+            // whole sample a tick, no more than one, and bands only where a sample would come near the
+            // 2 s at which Windows resets the card (`tryOut`): a mere strain is not split into strips.
+            const adaptiveTarget = this.state.quality?.adaptiveTarget ?? 0, goalMs = adaptiveTarget > 0 ? 1000 / adaptiveTarget : OFF_TICK_MS;
             const cap = this.pipeline.getSampleCap();
             const fresh = this.pipeline.accumulationCount === 0 || (!wasTiling && this.pipeline.accumulationCount <= 1);
-            if (goalMs > 0) {
-                if (fresh) this.bandPacer.start(this.uniformManager.getFullResFrameMs(), goalMs, this.state.pageFps ?? 60);
-                else if (lastAt > 0 && this.bandPacer.note(now - lastAt, goalMs, this.bandScheduler.atPassStart, this.bandScheduler.passCount === 0)) this.bandScheduler.reset();
-            }
-            this.bandScheduler.setBandCount(goalMs > 0 ? this.bandPacer.bands : 1);
+            if (fresh) this.bandPacer.start(this.uniformManager.getFullResFrameMs(), goalMs, this.state.pageFps ?? 60);
+            else if (lastAt > 0 && this.bandPacer.note(now - lastAt, goalMs, this.bandScheduler.atPassStart, this.bandScheduler.passCount === 0)) this.bandScheduler.reset();
+            this.bandScheduler.setBandCount(this.bandPacer.bands);
             // Restart pass 0 ONLY when accumulation was ACTUALLY reset
             // (accumulationCount===0) — NEVER just because tiling re-entered. A
             // momentary exit/re-enter (e.g. a display-only slider that briefly flips
@@ -801,7 +838,7 @@ export class FractalEngine {
             } else {
                 // All but the last of this tick's samples, each with its own noise and jitter. One a tick
                 // once there are plenty: with no cap the card would be kept busy for nothing one can see.
-                const samples = goalMs > 0 && this.bandScheduler.passCount < SEVERAL_UNTIL ? this.bandPacer.samples : 1;
+                const samples = adaptiveTarget > 0 && this.bandScheduler.passCount < SEVERAL_UNTIL ? this.bandPacer.samples : 1;
                 for (let i = 1; i < samples && (cap <= 0 || this.bandScheduler.passCount < cap - 1); i++) {
                     this.nextBand();
                     this.applyJitter();
@@ -843,7 +880,10 @@ export class FractalEngine {
         const resX = this.mainUniforms.uResolution.value.x;
         const resJustGrew = this._lastRenderResX > 0 && resX > this._lastRenderResX;
         this._lastRenderResX = resX;
-        const skipForHandoff = resJustGrew && this.progressiveTilingEnabled && !tiling
+        // The same for the rest of the hold after a gesture, where a heavy picture came whole and at
+        // full size once more: 4.5 s in one draw for a path-traced Julia 3D at 4K.
+        const heavyTail = shouldHold && !holdActive && this.uniformManager.getFullResFrameMs() > 2000 / (this.state.quality?.adaptiveTarget || 30);
+        const skipForHandoff = (resJustGrew || heavyTail) && this.progressiveTilingEnabled && !tiling
             && !this.state.isBucketRendering && !this.state.isExporting;
 
         // Execute Render Pipeline

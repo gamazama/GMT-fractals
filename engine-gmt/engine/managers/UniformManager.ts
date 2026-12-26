@@ -16,6 +16,7 @@ import { GROUND_NORMAL_LENGTH, GROUND_OFF, GROUND_PLANE_UNIFORM, SHADOW_FIRST_ST
 import { SPHERE_LIGHT_COUNT, SPHERE_LIGHT_IDX } from '../../shaders/chunks/pathtracer';
 import type { GeometryState } from '../../features/geometry';
 import type { DerivedRotationSpec } from '../../types/fractal';
+import { OFF_TICK_MS } from '../BandScheduler';
 import { mb3dEulerToMat3, mb3dSixPlaneToMat4, sinCosDeg, DEG_TO_RAD } from '../../utils/rotationMath';
 import {
     type AdaptiveResolutionState,
@@ -95,6 +96,14 @@ export class UniformManager {
         return this._adaptive.fullResFrameMs;
     }
 
+    /** A new program, timed (FractalEngine `tryOut`): what a whole sample takes at the size drawn now. A
+     *  gesture or an animation under way takes its resolution from it at the next tick. */
+    public setFrameCost(ms: number): void {
+        const a = this._adaptive;
+        a.fullResFrameMs = ms * a.scale * a.scale;
+        a.lastTickNow = 0; a.activeLast = 0;
+    }
+
     constructor(
         uniforms: { [key: string]: THREE.IUniform }, 
         virtualSpace: VirtualSpace,
@@ -170,7 +179,8 @@ export class UniformManager {
             // Returns the scale to apply; we translate it into target
             // pixel dimensions and gate on a 5% delta guard in smart
             // mode (EMA jitter would otherwise cause constant resizes).
-            const adaptiveTarget = runtimeState.quality?.adaptiveTarget ?? 0;
+            // Off (0), it still keeps one draw clear of the time after which Windows resets the card.
+            const adaptiveTarget = runtimeState.quality?.adaptiveTarget || (this._adaptive.fullResFrameMs > OFF_TICK_MS ? 1000 / OFF_TICK_MS : 0);
             // ADR-0061 P5 — adaptive engages on the InteractionSession, the SOLE
             // activity signal (the per-consumer flag + the legacy
             // `isGizmoInteracting || cameraInUse` proxy are gone). The session
