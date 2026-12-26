@@ -234,7 +234,7 @@ export const FeatureSection: React.FC<FeatureSectionProps> = ({
             {(isEnabled || forceBodyOpen) && (!collapsible || isOpen) && (
                 <div className="relative z-10">
                     {description && (
-                        <p className="px-3 py-1.5 text-[9px] text-fg-faint leading-tight bg-line/[0.06] hover:text-fg-tertiary transition-colors cursor-default">{description}</p>
+                        <p className="px-3 py-1.5 text-[9px] text-fg-dim leading-tight bg-line/[0.06] hover:text-fg-tertiary transition-colors cursor-default">{description}</p>
                     )}
                     {children}
                 </div>

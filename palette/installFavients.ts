@@ -17,7 +17,7 @@
  * CROSS-APP CONTRACT — `mountFavientsPanel()` is the single entry point its hosts use, and
  * the `storageKey` argument is what keeps them from inheriting each other's dock state
  * through same-origin `localStorage`. Grep `mountFavientsPanel(`:
- *   • app-gmt  — `mountFavientsPanel()`, no args ⇒ the default `gmt.favients.panel`.
+ *   • app-gmt  — `mountFavientsPanel({ open: false })` ⇒ the default `gmt.favients.panel`, closed at first run.
  *   • fluid-toy — `{ storageKey: 'fluid-toy.favients.panel', paletteFilters: false }`.
  *   • deep-zoom — `deep-zoom/setup.ts`, its own key, no picker filters, closed at first run.
  * The v2 Gradient Explorer does NOT call it (it mounts no Favients panel; it restores the
