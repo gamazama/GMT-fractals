@@ -3,7 +3,9 @@ import { FILM_WHITE_NM } from '../../features/coloring/layerUniforms';
  * THE SURFACE'S NORMAL and its CAVITY, through one call of the distance in a loop the compiler cannot
  * unroll (chunks/opaque_loop.ts). Also in the histogram's program (ShaderBuilder), so a layer that reads
  * them shows its real values there. It fills g_surface, which the mappings read (coloring/MappingModes.ts).
- *  - The normal, in both modes: a tetrahedron's corners, a little wider after the camera's hit. Being
+ *  - The normal, in both modes: a tetrahedron's corners, a little wider after the camera's hit, and always in
+ *    Direct, whose first frame has to stand alone while moving: 1.5 took a tenth to a quarter off its grain
+ *    on deep views; 2.2 flattened real relief there (likeness to path tracing 0.95 -> 0.90 -> 0.81). Being
  *    symmetric it has no lean of its own. Until 2026-12-26 Direct stepped from the point along +X, +Y and
  *    +Z, and its normals leaned that way (0.08 on the boot Mandelbulb, against 0.01).
  *    One estimator for all bounces: choosing between two at run time compiled both. @see docs/adr/0075-pt-single-normal-estimator.md
@@ -23,7 +25,11 @@ vec4 mapInput(float mode, vec4 result) {
 float layerPosition(vec4 look, float v, float spiral) { return pow(abs(fract(mod(v * look.y + look.z + spiral, 1.0))), look.w); }
 
 vec3 surfaceNormal(vec3 p_ray, vec3 p_fractal, float eps, bool camera) {
+#ifdef RENDER_MODE_PATHTRACING
     float reach = camera ? eps : eps * 1.5;
+#else
+    float reach = eps * 1.5;
+#endif
     float dist = length(p_ray);
     vec3 n = vec3(0.0);
     float open = 0.0;
