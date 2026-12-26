@@ -3,11 +3,10 @@ import { FILM_WHITE_NM } from '../../features/coloring/layerUniforms';
  * THE SURFACE'S NORMAL and its CAVITY, through one call of the distance in a loop the compiler cannot
  * unroll (chunks/opaque_loop.ts). Also in the histogram's program (ShaderBuilder), so a layer that reads
  * them shows its real values there. It fills g_surface, which the mappings read (coloring/MappingModes.ts).
- *  - The normal in path tracing: a tetrahedron's corners, symmetric, a little wider after the camera's hit.
+ *  - The normal, in both modes: a tetrahedron's corners, a little wider after the camera's hit. Being
+ *    symmetric it has no lean of its own. Until 2026-12-26 Direct stepped from the point along +X, +Y and
+ *    +Z, and its normals leaned that way (0.08 on the boot Mandelbulb, against 0.01).
  *    One estimator for all bounces: choosing between two at run time compiled both. @see docs/adr/0075-pt-single-normal-estimator.md
- *  - In Direct: the point and a step along each axis, wider against noise. The point's own sample is
- *    load-bearing: the ray stops at DE < threshold, so DE(p) is a small positive residual, and without
- *    taking it off every normal leans toward +X+Y+Z ("only one quadrant lit").
  *  - Cavity: how much of the room it should have the surface has, along its normal, at three sizes. Its
  *    samples run only while a layer reads it.
  *  - MAP_BUMP (features/gradientMaps.ts, while a Map drives Bump): the normal's samples also give the slope
@@ -24,16 +23,10 @@ vec4 mapInput(float mode, vec4 result) {
 float layerPosition(vec4 look, float v, float spiral) { return pow(abs(fract(mod(v * look.y + look.z + spiral, 1.0))), look.w); }
 
 vec3 surfaceNormal(vec3 p_ray, vec3 p_fractal, float eps, bool camera) {
-#ifdef RENDER_MODE_PATHTRACING
     float reach = camera ? eps : eps * 1.5;
-#define NORMAL_SAMPLE(i) (i == 0 ? vec3(1.0, -1.0, -1.0) : i == 1 ? vec3(-1.0, -1.0, 1.0) : i == 2 ? vec3(-1.0, 1.0, -1.0) : vec3(1.0))
-#else
-    float reach = eps * 1.5;
-#define NORMAL_SAMPLE(i) vec3(i == 1 ? 1.0 : 0.0, i == 2 ? 1.0 : 0.0, i == 3 ? 1.0 : 0.0)
-#endif
     float dist = length(p_ray);
     vec3 n = vec3(0.0);
-    float d0 = 0.0, open = 0.0;
+    float open = 0.0;
     int first = uOpaqueZero, last = uCavityOn > 0.5 ? 7 : 4;   // 0-3: the normal; 4-6: Cavity
 #ifdef NUMERIC_DE
     vec3 numeric = numericNormal(p_ray + uCameraPosition, reach);   // @see docs/adr/0085
@@ -47,11 +40,10 @@ vec3 surfaceNormal(vec3 p_ray, vec3 p_fractal, float eps, bool camera) {
     int b = int(uMapBump.y + 0.5);
     vec4 look = uLayerLook[b];
     vec3 slope = vec3(0.0);
-    float h0 = 0.0;
 #endif
     for (int i = first; i < last; i++) {
         float room = dist * uCavitySize * (i == 4 ? 0.004 : i == 5 ? 0.012 : 0.036);
-        vec3 o = i < 4 ? NORMAL_SAMPLE(i) : n;
+        vec3 o = i > 3 ? n : vec3(((i + 3) >> 1) & 1, (i >> 1) & 1, i & 1) * 2.0 - 1.0;
         vec3 at = o * (i < 4 ? reach : room);
 #ifdef MAP_BUMP
         vec4 there = DE(p_ray + at);
@@ -64,15 +56,9 @@ vec3 surfaceNormal(vec3 p_ray, vec3 p_fractal, float eps, bool camera) {
         vec3 there3 = uLayerFrame[b] * (p_fractal + at);
         float v = getMappingValue(look.x, there3, mapInput(look.x, there), vec3(0.0, 1.0, 0.0), 1.0);
         float h = textureLod0(uMapGradients, vec2(layerPosition(look, v, gmt_colorSpiral(there3, uLayerMore[b].x, uLayerMore[b].y)), uMapPaint[b].w)).a;
-#ifndef RENDER_MODE_PATHTRACING
-        if (i == 0) h0 = h;
+        slope += o * h;
 #endif
-        slope += o * (h - h0);
-#endif
-#ifndef RENDER_MODE_PATHTRACING
-        if (i == 0) d0 = d;
-#endif
-        n += o * (d - d0);
+        n += o * d;
         if (i == 3) {
 #ifdef NUMERIC_DE
             n = numeric;
@@ -83,11 +69,8 @@ vec3 surfaceNormal(vec3 p_ray, vec3 p_fractal, float eps, bool camera) {
     }
 #ifdef MAP_BUMP
     g_orbitTrap = orbitTrap; g_orbitEnds = orbitEnds; g_geomTrapFinal = geomTrap;
-#ifdef RENDER_MODE_PATHTRACING
-    slope *= 0.25;
-#endif
     if (camera) {
-        slope *= dist * uMapBump.x * 0.02 / reach;   // in proportion to the distance: the same at every zoom
+        slope *= 0.25 * dist * uMapBump.x * 0.02 / reach;   // in proportion to the distance: the same at every zoom
         n = normalize(n - (slope - n * dot(slope, n)));
     }
 #endif
