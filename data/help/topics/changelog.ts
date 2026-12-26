@@ -77,6 +77,7 @@ Every GMT release, newest first.
 - **Slow while moving.** The low frame rate warning now measures the fractal itself, so it appears when a scene really is slow to move, and offers what helps: Adaptive Resolution, the next lighter quality, or a third less resolution.
 - **A still picture finishes sooner.** When the graphics card has time to spare, GMT now adds several samples per frame: the default scene is clean in under a second (it took three), and in about 2 seconds instead of 5 in path tracing. Heavy scenes find the right resolution at once when you start to move.
 - **Panels remember their place.** Each tab opens where you left it, from its top the first time, not as far down as the tab before it was scrolled. On a phone the panel opens on Formula, with My Gradients as its last tab.
+- **Tidier on a phone.** The formula picker has a Close button, and buttons over the picture no longer lie on each other: Orbit Mode on Fixed, or the render scale on a narrow picture's Fill button (on any screen).
 - **A lighter interface.** Dragging a slider redraws half as much, so sliders and LFOs leave more time for the picture.
 - **The FPS counter tells the truth.** Samples per second jumped between the real number and almost none; both readings now count the frames that were drawn and the time they took, and show slow ones to a tenth. Updating it no longer makes the interface stutter twice a second.
 - **Chromatic Aberration has a Center and a Rotation.** Move the point the colors split away from, and turn the split from outward to around it.
