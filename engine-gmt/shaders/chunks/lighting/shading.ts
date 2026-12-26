@@ -23,16 +23,13 @@ export const getShadingGLSL = (reflectionCode: string = '') => {
 //
 // 'env' is always surface-received IRRADIANCE — the sky sample already scaled by
 // uEnvStrength (every caller passes '... * uEnvStrength', or sampleMiss(...,
-// uEnvStrength)). fogRadiance is DELIBERATELY unscaled (env.ts) because it is the
-// visible fog-VOLUME colour for the background / distance fog. Using it raw here
-// re-injected the sky at FULL strength through the fog channel, so with the dome
-// light dimmed/off a little fog "switched the env light back on" — a hard pop from
-// 0 → 0.1 (owner repro). Scale the fog target by uEnvStrength too: fog now TINTS
-// the received irradiance toward the fog colour without adding energy the dome
-// never emitted. Identical to before at uEnvStrength 1. @see docs/adr/0097
+// uEnvStrength)). So the WHOLE fog radiance is scaled by it here, the custom Fog Color
+// too (a visible fog keeps that colour as picked, env.ts): fog TINTS the received
+// irradiance without adding light the environment never gave. Unscaled, a little fog
+// "switched the env light back on" with the dome dimmed (owner repro). @see docs/adr/0097
 vec3 applyEnvFog(vec3 env, vec3 dir) {
     if (uFogIntensity < 0.001 || uFogFar >= 1000.0) return env;
-    return mix(env, fogRadiance(dir) * uEnvStrength, uFogIntensity);
+    return mix(env, fogRadiance(dir, 1.0) * uEnvStrength, uFogIntensity);
 }
 
 // The environment's light arriving on a surface facing n, over pi: Direct's ambient (Stage H). The

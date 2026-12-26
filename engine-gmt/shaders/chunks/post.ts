@@ -16,7 +16,7 @@ void applyPostProcessing(inout vec4 veil, float d, vec3 rd, vec3 glow, float vol
     //   per-direction fog in-scatter), glow, volumetric, fogScatter.
     // Uniforms available: uFogNear, uFogFar, uFogIntensity, uFogDensity,
     //   uFogColorLinear, uGlowIntensity, uEnvBackgroundStrength (the backdrop scale), MISS_DIST.
-    // Functions available: fogRadiance(dir) — per-direction fog colour (env.ts, ADR-0097).
+    // Functions available: fogRadiance(dir, envScale) — per-direction fog colour (env.ts, ADR-0097).
     ${injectedCode}
 
     // Tone Mapping is handled in the Display Shader

@@ -107,16 +107,13 @@ export const reflRaymarchShading = (coneAA: boolean) => `
         // reflFogW replicates applyEnvFog's gate bit-exactly: 0 when fog is off
         // or the far plane is parked, so mix(env, reflFog*, reflFogW) == env.
         bool reflFogOn = uFogIntensity >= 0.001;
-        // Atmospheric fog-volume colour (UNSCALED) — the reflected-segment DISTANCE
-        // fog target that fades a reflected surface colour toward the fog, exactly
-        // like the primary post-process distance fog.
-        vec3 reflFogRad = reflFogOn ? fogRadiance(reflDir) : vec3(0.0);
-        // Env-LIGHTING fog target: the same colour scaled by uEnvStrength so the env
-        // fills below (each a GetEnvMap * uEnvStrength term) fog toward a consistent
-        // brightness. Raw reflFogRad here would inject full-strength sky as reflected
-        // LIGHT when the dome is dimmed/off — the "fog switches the env light on" pop
-        // (mirrors applyEnvFog's fix in shading.ts). @see docs/adr/0097
-        vec3 reflFogLit = reflFogRad * uEnvStrength;
+        // Env-LIGHTING fog target: the whole fog radiance at uEnvStrength, for the env fills
+        // below (each a GetEnvMap * uEnvStrength term), as applyEnvFog does (shading.ts).
+        vec3 reflFogLit = reflFogOn ? fogRadiance(reflDir, 1.0) * uEnvStrength : vec3(0.0);
+        // The reflected-segment DISTANCE fog target, which a reflected surface fades toward like
+        // the primary post-process distance fog: the reflected sky's brightness, but a custom Fog
+        // Color as picked. That is fogRadiance(reflDir, uEnvStrength), from the one sample above.
+        vec3 reflFogRad = reflFogLit + uFogColorLinear * (fogTint() * (1.0 - uEnvStrength));
         float reflFogW = (reflFogOn && uFogFar < 1000.0) ? uFogIntensity : 0.0;
 
         // Roughness regularization: floor the lobe width so near-mirror

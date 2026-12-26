@@ -71,7 +71,7 @@ Fades distant parts into the colour of the sky, in both render modes. It is chea
 - **Fog Tint** (0 to 1, default 0): 0 follows the sky. Higher moves to a **Fog Color** you choose. With a Solid Ground the fog simply takes its colour.
 - **Fog Density** (default 0.01): thickens the fog right against surfaces.
 
-The fog is as bright as the sky at **Strength** 1, even when the environment's Strength is lower. For darker fog, raise **Fog Tint** and pick a dark **Fog Color**.
+The fog is as bright as the sky you see: it follows the environment's **Strength** and **Visible**. A **Fog Color** you choose stays as you picked it.
 
 Distance Fog is a colour painted over the picture. For fog that lights shine through, use **Physical Fog**.
 `

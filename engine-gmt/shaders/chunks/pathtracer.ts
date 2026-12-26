@@ -1257,7 +1257,7 @@ ${neeLightContrib}
             // (sampleMissOver) and the backdrop fog below share it, one fogRadiance
             // inline in the bounce loop instead of two.
             // @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
-            vec3 missFog = fogRadiance(currentRd);
+            vec3 missFog = fogRadiance(currentRd, uEnvBackgroundStrength);   // used by the camera ray alone
             vec3 env = sampleMissOver(envL, currentRo, currentRd, envLRough, missFog);
             // Only the camera ray sees a light's ball (sampleMissOver's light spheres). Every ball is
             // a sized light's (UniformManager: type 2), whose light a bounce ray takes from the sphere

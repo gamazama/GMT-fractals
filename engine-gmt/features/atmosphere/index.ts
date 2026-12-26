@@ -15,7 +15,7 @@ const FOG_POST_PROCESS = `
     // Per-direction in-scatter (aerial perspective) — follows the sky by
     // default, blends to the custom Fog Color as uFogTint rises.
     // @see fogRadiance (env.ts), ADR-0097 (+ update #4).
-    vec3 fogColor = fogRadiance(rd);
+    vec3 fogColor = fogRadiance(rd, uEnvBackgroundStrength);
 
     // Volumetric fog absorption
     if (uFogDensity > 0.0001) {

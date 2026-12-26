@@ -87,10 +87,10 @@ vec3 renderPixel(vec2 uvCoord, float seedOffset, out float outDepth) {
     // blur's softening of the sky (main.ts until Stage G: a mip-LOD blur by the DoF aperture on top
     // of the lens-jittered ray) is in the pass; the lens jitter is this ray's own (backdropAt).
     // Per-direction fog in-scatter (fogRadiance, ADR-0097): with Sky Tint up,
-    // the fogged sky keeps its directional gradient instead of flattening.
+    // the fogged sky keeps its directional gradient instead of flattening, at the backdrop's scale.
     vec3 bgCol = mix(
         backdropAt(rd, uvCoord),
-        fogRadiance(rd),
+        fogRadiance(rd, uEnvBackgroundStrength),
         clamp(uFogIntensity, 0.0, 1.0));
 
     vec3 col = bgCol;

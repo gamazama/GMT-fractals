@@ -347,7 +347,7 @@ export class ShaderBuilder {
     /** Position 16: Code injected inside applyPostProcessing(). All post-processing is feature-injected.
      *  It runs before the integrator, on the veil (main.ts, grep THE VEIL): dim and add, never read the picture.
      *  Variables in scope: veil (modifiable), d, rd (primary ray direction — per-direction fog via
-     *  fogRadiance(dir), ADR-0097), glow, volumetric, fogScatter.
+     *  fogRadiance(dir, envScale), ADR-0097), glow, volumetric, fogScatter.
      *  Injection order follows feature registration: Atmosphere (fog+glow) → Volumetric (scatter) → others.
      *  Used for: fog, glow, volumetric scatter, custom atmosphere effects. */
     addPostProcessLogic(code: string) {
@@ -397,9 +397,9 @@ export class ShaderBuilder {
     // The path tracer gets sampleMissOver() instead (its only caller is pathtracer.ts):
     // the same injections over an environment light and a fog radiance its miss branch
     // has already read, so each is inlined once in the bounce loop. Inside it an
-    // injection's fogRadiance(rd) IS that missFog (a scoped macro).
+    // injection's fogRadiance(rd, envScale) IS that missFog (a scoped macro).
     // @assumption a miss injection fogs along rd only (today: light spheres,
-    //   shared.ts LIGHT_SPHERE_MISS_GLSL); fogRadiance(otherDir) there would read missFog.
+    //   shared.ts LIGHT_SPHERE_MISS_GLSL); fogRadiance(otherDir, …) there would read missFog.
     // @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
     private buildMissHandler(isPathTracing: boolean): string {
         const injectedCode = this.missLogic.join('\n');
@@ -409,7 +409,7 @@ float g_missSelfFogCover = 0.0;   // see the Direct form (ShaderBuilder.buildMis
 // A miss ray's composite in the path tracer: env is the environment light along rd and
 // missFog the fog radiance along it, both read once by the caller's miss branch
 // (pathtracer.ts). The injections run over env as in sampleMiss.
-#define fogRadiance(dir) missFog
+#define fogRadiance(dir, envScale) missFog
 vec3 sampleMissOver(vec3 env, vec3 ro, vec3 rd, float roughness, vec3 missFog) {
     // --- FEATURE INJECTION: MISS RAY OVERRIDE ---
     ${injectedCode}

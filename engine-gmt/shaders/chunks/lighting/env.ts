@@ -262,10 +262,11 @@ vec3 envLight(vec3 dir, float roughness, float envScale, float sunScale) {
 // the custom flat Fog Color instead (1 = fully custom — the pre-inversion
 // legacy look; migration v6 pins old scenes there).
 //
-// DELIBERATELY NOT scaled by uEnvStrength: the fog follows the VISIBLE sky
-// definition, not the env-light strength — a sunset backdrop with the dome
-// light at 0 (already an artistic decouple) should still be matchable by the
-// fog. The HDR knee below bounds the brightness either way.
+// envScale: how bright the sky is where this fog is seen, so a full fog is as bright as
+// the sky it hides (the owner's call, 2026-12-26: it used to stay at Strength 1). A camera
+// ray sees the sky at uEnvBackgroundStrength (Strength x Visible; Strength 0 reads as 1), a
+// reflection at uEnvStrength. The custom Fog Color is a colour as picked: nothing scales it.
+// Over a Solid ground there is no custom colour: Fog Tint is hidden there and is not read.
 //
 // NOT roughness 1.0: for image env maps GetEnvMap's terminal LOD blends to the
 // direction-INDEPENDENT solid-angle average (ADR-0069 avgMix window, the last
@@ -273,8 +274,10 @@ vec3 envLight(vec3 dir, float roughness, float envScale, float sunScale) {
 // blurriest mip BELOW that window instead (lod = uEnvMaxMip - 4, i.e.
 // roughness = 1 - 4/uEnvMaxMip): maximally soft but still directional.
 // Gradient/procedural env paths ignore the exact value and stay directional.
-vec3 fogRadiance(vec3 dir) {
-    if (uFogTint > 0.999) return uFogColorLinear;
+float fogTint() { return uEnvSource > 1.5 ? 0.0 : uFogTint; }
+vec3 fogRadiance(vec3 dir, float envScale) {
+    float tint = fogTint();
+    if (tint > 0.999) return uFogColorLinear;
     float fogRough = clamp(1.0 - 4.0 / max(uEnvMaxMip, 5.0), 0.5, 1.0);
     // baseFilter=false: at fogRough ≥ 0.5 the lod<1 magnification branch is dead
     // at runtime — passing the constant lets fxc DCE the bicubic out of every
@@ -288,7 +291,7 @@ vec3 fogRadiance(vec3 dir) {
     // AMBIENT light, never a sun-disc-bright emitter.
     float l = dot(envFog, vec3(0.2126, 0.7152, 0.0722));
     if (l > 1.0) envFog *= (2.0 - exp(-(l - 1.0))) / l;
-    return mix(envFog, uFogColorLinear, uFogTint);
+    return mix(envFog * envScale, uFogColorLinear, tint);
 }
 
 `;
