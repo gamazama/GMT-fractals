@@ -346,8 +346,8 @@ export class ShaderBuilder {
 
     /** Position 16: Code injected inside applyPostProcessing(). All post-processing is feature-injected.
      *  It runs before the integrator, on the veil (main.ts, grep THE VEIL): dim and add, never read the picture.
-     *  Variables in scope: veil (modifiable), d, rd (primary ray direction — per-direction fog via
-     *  fogRadiance(dir, uFogSeen), ADR-0097), glow, volumetric, fogScatter.
+     *  Variables in scope: veil (modifiable), d, fogRad (the fog's colour along the camera
+     *  ray: env.ts fogRadiance, ADR-0097), glow, volumetric, fogScatter.
      *  Injection order follows feature registration: Atmosphere (fog+glow) → Volumetric (scatter) → others.
      *  Used for: fog, glow, volumetric scatter, custom atmosphere effects. */
     addPostProcessLogic(code: string) {

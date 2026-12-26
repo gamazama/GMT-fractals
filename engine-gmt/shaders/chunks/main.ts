@@ -34,7 +34,7 @@ export const getFragmentMainGLSL = (enablePathTracing: boolean, maxLights: numbe
     vec4 veil = vec4(0.0, 0.0, 0.0, 1.0);
     // --- FEATURE INJECTION: COMPOSITING ---
 ${pathMedium ? compositeInFog(compositeCode) : `    ${compositeCode}`}
-    applyPostProcessing(veil, d, rd, glow, volumetric, fogScatter);
+    applyPostProcessing(veil, d, fogRad, glow, volumetric, fogScatter);
     // Project hit point onto clean (un-jittered) ray for stable depth readback
     // When DoF is off, roClean==ro and rdClean==rd so this equals d
     outDepth = dot(ro + rd * d - roClean, rdClean);
@@ -86,14 +86,9 @@ vec3 renderPixel(vec2 uvCoord, float seedOffset, out float outDepth) {
     // as 1, features/envLevels.ts envBackdropScale); 0 → black backdrop (ADR-0098). The camera
     // blur's softening of the sky (main.ts until Stage G: a mip-LOD blur by the DoF aperture on top
     // of the lens-jittered ray) is in the pass; the lens jitter is this ray's own (backdropAt).
-    // Per-direction fog in-scatter (fogRadiance, ADR-0097): with Sky Tint up,
-    // the fogged sky keeps its directional gradient instead of flattening, at the backdrop's scale.
-    vec3 bgCol = mix(
-        backdropAt(rd, uvCoord),
-        fogRadiance(rd, uFogSeen),
-        clamp(uFogIntensity, 0.0, 1.0));
-
-    vec3 col = bgCol;
+    // Looked up before the trace, though it is held through it: after it, each pixel waits for the fetch
+    // and Balanced's frame took 10% longer (2026-12-26), as main() found for the history.
+    vec3 backdrop = backdropAt(rd, uvCoord);
     float d = 0.0;
     vec4 result = vec4(0.0);
 
@@ -107,6 +102,10 @@ vec3 renderPixel(vec2 uvCoord, float seedOffset, out float outDepth) {
 
     if (!hit && d < 0.001) d = MISS_DIST;
     float dSurface = d;   // what is shaded; a light sphere in front of it moves d to itself
+
+    // The fog's colour along this ray (fogRadiance, ADR-0097), once: the veil and the backdrop both take it.
+    vec3 fogRad = fogRadiance(rd, uFogSeen);
+    vec3 col = mix(backdrop, fogRad, clamp(uFogIntensity, 0.0, 1.0));
 
 ${veil}
     ${integrator}

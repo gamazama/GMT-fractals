@@ -5,30 +5,29 @@ import { ATMOSPHERE_VOLUME_BODY, ATMOSPHERE_VOLUME_FINALIZE } from './shader';
 
 // ---------------------------------------------------------------------------
 // POST-PROCESSING GLSL — injected via addPostProcessLogic()
-// Variables in scope: veil (main.ts, grep THE VEIL), d, rd, glow, volumetric, fogScatter
+// Variables in scope: veil (main.ts, grep THE VEIL), d, fogRad, glow, volumetric, fogScatter
 // ---------------------------------------------------------------------------
 
 /** Distance fog + volumetric density fog. Always injected (fog is independent of glow toggle). */
 const FOG_POST_PROCESS = `
     // --- FOG (Atmosphere Feature) ---
     float fogFactor = smoothstep(uFogNear, uFogFar, d) * uFogIntensity;
-    // Per-direction in-scatter (aerial perspective) — follows the sky by
-    // default, blends to the custom Fog Color as uFogTint rises.
+    // fogRad: per-direction in-scatter (aerial perspective) — follows the sky by
+    // default, blends to the custom Fog Color as Fog Tint rises.
     // @see fogRadiance (env.ts), ADR-0097 (+ update #4).
-    vec3 fogColor = fogRadiance(rd, uFogSeen);
 
     // Volumetric fog absorption
     if (uFogDensity > 0.0001) {
         float volAlpha = clamp(volumetric * uFogIntensity, 0.0, 1.0);
-        veil = mix(veil, vec4(fogColor, 0.0), volAlpha);
+        veil = mix(veil, vec4(fogRad, 0.0), volAlpha);
     }
 
-    // Distance fog — geometry only. Miss pixels (the sky) are fogged ONCE at
-    // bgCol composition (main.ts mixes toward fogRadiance by intensity); the
+    // Distance fog — geometry only. Miss pixels (the sky) are fogged ONCE where
+    // the backdrop is read (main.ts mixes toward fogRadiance by intensity); the
     // old visibility-0 else-branch is gone with the flat-backdrop fallback
     // (ADR-0098 — the backdrop is always the sky now).
     if (d < MISS_DIST - 10.0) {
-        veil = mix(veil, vec4(fogColor, 0.0), fogFactor);
+        veil = mix(veil, vec4(fogRad, 0.0), fogFactor);
     }
 `;
 
