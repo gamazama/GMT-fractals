@@ -40,9 +40,10 @@ float getWaterHeight(vec3 p, float t, float freq, float strength) {
     return h * strength;
 }
 
-// Returns distance to water. 
-// Uses Lipschitz bound (0.6) to prevent overstepping on steep waves, 
-// ensuring shadows and AO resolve correctly.
+// Returns distance to water. On waves the height over the plane is more than the distance, so it is
+// scaled by the cosine of their steepest slope (about 3 x height x frequency, the octaves' slopes
+// added), never below 0.6. Calm water keeps its true distance: Ambient Occlusion measures with it, and
+// at a constant 0.6 (until 2026-12-26) it read open water as 40% closed in.
 float mapWater(vec3 p) {
     if (uWaterActive < 0.5) return 1e10;
     
@@ -61,9 +62,8 @@ float mapWater(vec3 p) {
         }
     }
     
-    // SDF = Vertical distance - Displacement
-    // Multiply by 0.6 to stabilize raymarching against the steep gradients of the waves
-    return (distPlane - disp) * 0.6;
+    float slope = 3.0 * uWaterWaveStrength * uWaterWaveFreq;
+    return (distPlane - disp) * max(inversesqrt(1.0 + slope * slope), 0.6);
 }
 
 // Override material if water is hit

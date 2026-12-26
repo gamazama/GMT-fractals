@@ -163,7 +163,11 @@ export const reflRaymarchShading = (coneAA: boolean) => `
         // terms cancel against the VNDF pdf, leaving this bounded weight. reflF carries Specular.
         vec3 currentThroughput = reflF * reflSpecWeight;
 
-        if (roughness <= uReflRoughnessCutoff && dot(currentThroughput, currentThroughput) >= 0.01) {
+        // Faint reflections are not traced, only looked up in the environment. The trace fades in over
+        // that limit: switched on at once, it drew a line across water, where Fresnel passes it.
+        float traced = roughness <= uReflRoughnessCutoff
+            ? smoothstep(0.005, 0.01, dot(currentThroughput, currentThroughput)) : 0.0;
+        if (traced > 0.0) {
 
             // SINGLE reflection bounce by design (see JSDoc — PT owns bounce
             // recursion). Hit-fade and miss both route through ONE weighted
@@ -269,18 +273,19 @@ export const reflRaymarchShading = (coneAA: boolean) => `
                 // candidate blends toward the env miss colour by reflFade, so
                 // budget-exhausted rays and reflected silhouettes fade smoothly
                 // instead of flipping hit/miss (the "dotty" env speckle).
-                reflectionLighting += hitContrib * reflFade;
+                reflectionLighting += hitContrib * (reflFade * traced);
                 reflMissW = 1.0 - reflFade;
             } else {
                 reflMissW = 1.0;
             }
             // The ONE miss-env evaluation (see reflMissW above).
             if (reflMissW > 0.0001) {
-                reflectionLighting += reflMissW * sampleMissEnvPre(currRo, currRd, roughness, currentThroughput, reflFogLit, reflFogW);
+                reflectionLighting += (reflMissW * traced) * sampleMissEnvPre(currRo, currRd, roughness, currentThroughput, reflFogLit, reflFogW);
             }
-        } else {
-            // Past the roughness cutoff: no trace, the environment looked up (the AO shades it).
-            envReflection = mix(GetEnvMap(currRd, roughness) * uEnvStrength, reflFogLit, reflFogW) * currentThroughput;
+        }
+        if (traced < 1.0) {
+            // Faint, or past the roughness cutoff: the environment looked up (the AO shades it).
+            envReflection = mix(GetEnvMap(currRd, roughness) * uEnvStrength, reflFogLit, reflFogW) * currentThroughput * (1.0 - traced);
         }
 
         // Along the mirror direction: the GGX-matched mip (shading.ts envSpecRoughness, ADR-0148).
