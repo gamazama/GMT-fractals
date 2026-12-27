@@ -49,6 +49,7 @@ uniform float uPreviewBoxTaps;
 // (uOutputPass=0) these are no-ops; WorkerExporter drives them per session.
 uniform float uOutputPass;  // 0=beauty, 1=alpha mask, 2=depth
 uniform float uDepthMin;    // Near plane for depth normalization (world units)
+uniform float uBlendFactor; // 1 / the samples drawn so far
 uniform float uDepthMax;    // Far plane for depth normalization (world units)
 
 // --- DYNAMIC UNIFORMS ---
@@ -201,35 +202,47 @@ vec4 sampleBicubicSmooth(sampler2D tex, vec2 uv, vec2 texSize) {
          + (c2 * sx.x + c3 * sx.y) * sy.y;
 }
 
-// THE BLUR'S OWN SMOOTHING. What the camera blurs over 40 pixels holds no detail 6 pixels wide, so the
-// samples of that neighbourhood are samples of one thing: averaging them takes the grain out as 16 times the
-// samples would, and widens the blur by a hundredth. The radius is a share of the pixel's own blur, and a neighbour counts only if it is blurred as widely, so nothing in focus is
-// touched or bleeds.
-const float SMOOTH_SHARE = 0.15;   // of the blur's radius
-const float SMOOTH_MAX = 6.0;      // px
+// THE BLUR'S OWN SMOOTHING. What the camera blurs over 40 pixels holds little detail 10 pixels wide, so the
+// samples of that neighbourhood are nearly samples of one thing, and their mean has a fraction of the grain.
+// - A neighbour counts only if it is blurred as widely, so nothing in focus is touched or bleeds.
+// - The reach is a share of the pixel's own blur, and shrinks as samples add up: the picture settles on what
+//   is there (faint rings in the blur), not on a smoothed one.
+// - A share of the pixel's own grain stays, in brightness: a mean over r pixels takes the fine grain out and
+//   leaves clumps r pixels wide, which stand out as crust where r is small (owner, 2026-12-27). With SMOOTH_KEEP
+//   the fine grain left is about three times the clumps', as it is in plain noise.
+const float SMOOTH_SHARE = 1.2;    // of the blur's radius, over the cube root of the samples: 0.3 at 64, 0.19 at 256
+const float SMOOTH_FIRST = 0.45;   // and no more than this, up to 19 samples
+const float SMOOTH_MAX = 14.0;     // px
+const float SMOOTH_KEEP = 0.85;    // px: over the reach, the share of its own grain a pixel keeps
+const int SMOOTH_TAPS = 24;        // each between four pixels: the mean of up to 96
 
 // The blur of a pixel, in pixels of the full output, from the sharpness the main shader keeps (main.ts alphaOut).
 float blurPxOf(float a) { return 1.0 / max(-a, 1.0e-3); }
 
 // The picture at a point, for main() and for the features that read it themselves (engine/features/
-// post_effects.ts): the sunflower's 16 taps, or count of them from one on, for a caller that adds several up.
+// post_effects.ts): all the taps, or count of them from one on, for a caller that adds several up.
 vec4 pictureAt(vec2 uv, int from, int count) {
     vec4 here = texture(map, uv);
     if (here.a >= 0.0 || uOutputPass > 0.5) return here;   // no camera blur: a depth
-    float r = min(blurPxOf(here.a) * SMOOTH_SHARE, SMOOTH_MAX);
+    float share = min(SMOOTH_SHARE * pow(uBlendFactor, 0.333333), SMOOTH_FIRST);   // uBlendFactor: 1 / samples
+    float r = min(blurPxOf(here.a) * share, SMOOTH_MAX);
     if (r < 0.75) return here;
     vec3 sum = here.rgb;
     float w = 1.0;
-    for (int j = 0; j < 16; j++) {
+    for (int j = 0; j < SMOOTH_TAPS; j++) {   // a sunflower's even cover of the disc
         if (j >= count) break;
-        int i = (from + j * 5) % 16;   // any few in a row are spread over the disc
-        float d = r * sqrt((float(i) + 1.0) / 16.0), a = float(i) * 2.39996323;
-        vec4 tap = texture(map, uv + vec2(cos(a), sin(a)) * d / uResolution);
-        float k = smoothstep(0.6, 1.0, blurPxOf(tap.a) * SMOOTH_SHARE / d);
+        int i = (from + j * 5) % SMOOTH_TAPS;   // any few in a row are spread over it
+        float a = float(i) * 2.39996323;
+        vec2 at = floor(vec2(cos(a), sin(a)) * r * sqrt((float(i) + 1.0) / float(SMOOTH_TAPS))) + 0.5;
+        vec4 tap = texture(map, uv + at / uResolution);
+        float k = 4.0 * smoothstep(0.6, 1.0, blurPxOf(tap.a) * share / length(at));
         sum += tap.rgb * k;
         w += k;
     }
-    return vec4(sum / w, here.a);
+    sum /= w;
+    const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+    float mean = max(dot(sum, LUMA), 1.0e-6);
+    return vec4(sum * (1.0 + min(1.0, SMOOTH_KEEP / r) * (dot(here.rgb, LUMA) / mean - 1.0)), here.a);
 }
 
 void main() {
@@ -272,7 +285,7 @@ void main() {
             }
             tex = mix(texture(map, sampleUV), sm, smoothstep(0.0, 0.04, smoothAmount));
         } else {
-            tex = pictureAt(sampleUV, 0, 16);
+            tex = pictureAt(sampleUV, 0, SMOOTH_TAPS);
         }
     } else {
         // NxN box average to filter heavy downsampling (live blit during a
