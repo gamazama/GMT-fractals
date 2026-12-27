@@ -428,6 +428,7 @@ export const FavientsPanel: React.FC<FavientsPanelProps> = ({ hint, pickOnDrag =
   const setSelectedTarget = useFavientsStore((s) => s.setSelectedTarget);
   const reloadFromStorage = useFavientsStore((s) => s.reloadFromStorage);
   const targets = useHostTargets();
+  const floats = useEngineStore((s) => s.panels.Favients?.location === 'float');
   const studio = getFavientStudioAction();
 
   const [hover, setHover] = useState<GradientHover | null>(null);
@@ -517,8 +518,9 @@ export const FavientsPanel: React.FC<FavientsPanelProps> = ({ hint, pickOnDrag =
     // the Gradient Explorer on this favourite, shown selected (app-gmt/explorerTrip.ts).
     // One undo step: until 2026-12-22 it was none, and Undo took back the edit before it.
     favEdit(() => activeTarget.apply({ config: fav.config, name: fav.name, source: fav.source, favId: fav.id }));
-    // Surface WHERE it landed: activate the destination's panel tab + open its section.
-    activeTarget.reveal?.();
+    // Surface WHERE it landed: activate the destination's panel tab + open its section. Not from a
+    // docked shelf (a phone's always is): the tab it opens is the one the shelf would leave.
+    if (floats) activeTarget.reveal?.();
     flash(`${fav.name} → ${sendTargetText(activeTarget)}`);
   };
 
@@ -677,6 +679,7 @@ export const FavientsPanel: React.FC<FavientsPanelProps> = ({ hint, pickOnDrag =
   return (
     <div
       className="flex flex-col h-full min-h-0 bg-surface/95 text-fg-secondary relative"
+      data-gradient-shelf=""
       onDragEnter={(e) => {
         if (filterActive || !e.dataTransfer.types.includes(FAVIENT_DND_MIME)) return;
         depth.current++;

@@ -75,12 +75,11 @@ import { MAP_TARGET } from '../engine-gmt/features/coloring/layerUniforms';
 import type { MapsState } from '../engine-gmt/features/gradientMaps';
 
 // Reveal a destination's editor: activate its panel tab, then (next frame, once the
-// tab's content has mounted) open its section. `section` omitted → the editor
-// sits in a flat panel (env gradient in the Shader tab), so the tab switch is enough.
-const revealGradientSection = (panel: string, section?: string): void => {
+// tab's content has mounted) open its section.
+const revealGradientSection = (panel: string, section: string): void => {
   const setActiveTab = (useEngineStore.getState() as { setActiveTab?: (id: string) => void }).setActiveTab;
   setActiveTab?.(panel);
-  if (section) requestAnimationFrame(() => requestSectionOpen(section));
+  requestAnimationFrame(() => requestSectionOpen(section));
 };
 
 registerSendTarget<FavientDragPayload>({
@@ -110,10 +109,10 @@ for (const k of [1, 2, 3, 4]) registerSendTarget<FavientDragPayload>({
   reveal: () => revealGradientSection('Gradient', `map${k}`),
 });
 registerSendTarget<FavientDragPayload>({
-  id: 'env-gradient', label: 'Environment · Sky', group: 'host',
+  id: 'env-gradient', label: 'Environment · Ground', group: 'host',
   apply: (p) => { noteGradientApplied('env-gradient', p); applyEnvGradient(p.config); },
   editsParam: { featureId: 'materials', paramKey: 'envGradientStops' },
-  reveal: () => revealGradientSection('Shader'),
+  reveal: () => requestSectionOpen('environment'),   // its popup in the light bar (CenterHUD)
 });
 
 // Favients header studio button → open the standalone GMT Gradient Explorer app (new tab),

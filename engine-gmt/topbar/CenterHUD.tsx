@@ -44,6 +44,7 @@ import ShadowSettingsPopup from '../features/lighting/components/ShadowControls'
 import { FloatingPanel } from '../../components/ui';
 import { Popover } from '../../components/Popover';
 import { useDismiss } from '../../hooks/useDismiss';
+import { subscribeSectionOpen } from '../../components/sectionReveal';
 import { EnvironmentSwatch, EnvironmentContent, ENV_PANEL_KEY, ENV_PANEL_WIDTH } from './EnvironmentSlot';
 import { Z } from '../../components/ui/zIndex';
 import { ShadowIcon, GizmoIcon, ChevronDown, ChevronUp, PlusIcon } from '../../components/Icons';
@@ -185,12 +186,15 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
     // itself (so a second click toggles it shut), any portalled popover (the popup is one) and the
     // open context menu, the same rule as handleClickOutside above. Capture phase, so a control
     // that stops pointerdown (an orb, "+") still closes it.
+    // My Gradients is inside too: closing on the press there would hand its pick to the gradient
+    // layer behind the popup (FavientsEditorEntrance follows the editor on screen).
     useDismiss(envSlotRef, {
         onClose: () => setEnvOpen(false),
         enabled: envOpen,
         capture: true,
-        ignore: '[data-popover], .fractal-context-menu',
+        ignore: '[data-popover], .fractal-context-menu, [data-gradient-shelf]',
     });
+    useEffect(() => subscribeSectionOpen((id) => { if (id === ENV_PANEL_KEY) setEnvOpen(true); }), []);
 
     const handleContextMenu = (e: React.MouseEvent, ids: string[]) => {
         e.preventDefault(); e.stopPropagation();

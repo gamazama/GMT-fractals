@@ -145,7 +145,7 @@ export const previewGradient = (t: StudioTarget, config: GradientConfig | null):
   if (!def?.uniform) return;
   const value = config ?? readTargetRaw(t);
   if (!value) return;
-  FractalEvents.emit('uniform', { key: def.uniform, value: { isGradientBuffer: true, buffer: generateGradientTextureBuffer(value) }, noAccumReset: !!def.noAccumReset });
+  FractalEvents.emit('uniform', { key: def.uniform, value: { isGradientBuffer: true, buffer: generateGradientTextureBuffer(value), source: value }, noAccumReset: !!def.noAccumReset });
 };
 
 /** What the Studio calls the gradient it is on: the send target that edits it ("Coloring · Layer

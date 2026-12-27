@@ -99,24 +99,37 @@ featureRegistry.register(PresetsFeature);
 import { registerPaletteUI } from '../palette/registerPaletteUI';
 registerPaletteUI();
 
-// Where a favourite lands in fluid-toy: the Palette gradient, which colours
-// both the fractal and the dye injected into the fluid. HOST-group send target
-// — the shelf's "Destination" dropdown lists it; the payload carries the
-// favourite's GradientConfig. We reach the store via the global handle (set
+// Where a gradient from My Gradients lands in fluid-toy: its three gradients, as
+// HOST-group send targets. The Interior and the Walls are off by default (a flat
+// colour, no walls); a gradient picked for one turns it on, or it would not be
+// seen. We reach the store via the global handle (set
 // after the engine store is constructed) rather than a static import, so this
 // module doesn't pull useEngineStore into the registration chain and freeze the
 // feature registry mid-register (see README "boot-order trap").
 import { setFavientStudioAction } from '../palette/core/favientTargets';
 import { registerSendTarget } from '../store/sendTargetRegistry';
 import type { FavientDragPayload } from '../palette/core/favientDnd';
+interface FluidStore {
+    palette?: { interiorMode: number }; setPalette?: (u: Record<string, unknown>) => void;
+    collision?: { enabled: boolean }; setCollision?: (u: Record<string, unknown>) => void;
+}
+const store = (): FluidStore | undefined => (globalThis as { __engineStore?: { getState: () => FluidStore } }).__engineStore?.getState();
 registerSendTarget<FavientDragPayload>({
-    id: 'palette-gradient',
-    label: 'Palette (fractal + dye)',
-    group: 'host',
-    apply: (p) => {
-        const store = (globalThis as { __engineStore?: { getState: () => { setPalette?: (u: { gradient: unknown }) => void } } }).__engineStore;
-        store?.getState().setPalette?.({ gradient: { ...p.config } });
-    },
+    id: 'palette-gradient', label: 'Outside (fractal + dye)', group: 'host',
+    apply: (p) => store()?.setPalette?.({ gradient: { ...p.config } }),
+    editsParam: { featureId: 'palette', paramKey: 'gradient' },
+});
+registerSendTarget<FavientDragPayload>({
+    id: 'interior-gradient', label: 'Interior', group: 'host',
+    detail: () => (store()?.palette?.interiorMode ? '' : 'Off'),
+    apply: (p) => store()?.setPalette?.({ interiorGradient: { ...p.config }, ...(store()?.palette?.interiorMode ? {} : { interiorMode: 1 }) }),   // Min |z|
+    editsParam: { featureId: 'palette', paramKey: 'interiorGradient' },
+});
+registerSendTarget<FavientDragPayload>({
+    id: 'collision-gradient', label: 'Walls', group: 'host',
+    detail: () => (store()?.collision?.enabled ? '' : 'Off'),
+    apply: (p) => store()?.setCollision?.({ gradient: { ...p.config }, enabled: true }),
+    editsParam: { featureId: 'collision', paramKey: 'gradient' },
 });
 
 // fluid-toy has no in-app Palette-Picker overlay, so the shelf's "Palettes"
