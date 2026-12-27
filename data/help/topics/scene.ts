@@ -39,7 +39,7 @@ The picture at the top shows what surrounds the fractal, the same way as a light
 - **Drag anywhere else** to take hold of the surroundings: sideways turns them, up and down tilts them. The Suns go with them.
 
 ## Looks
-Click a picture to put that look on your scene. It replaces the environment and its Suns; your other lights stay. **Undo** brings back what you had.
+Click a picture to put that look on your scene. It replaces the environment and its Suns, and takes out the scene's starting lights if you have not moved them. Lights you placed stay. **Undo** brings back what you had.
 
 ## Brightness
 - **Strength** (0 to 5, default 1): how bright it is, both as light on the fractal and as the background.

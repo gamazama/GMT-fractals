@@ -4,8 +4,10 @@
  *
  * A look is the environment and the Sun lights that belong to it. Picking one replaces those: it sets
  * every value that decides how the environment looks, takes the scene's Sun lights out and brings its own,
- * placed from where the camera is. The other lights stay (the owner's call, 2026-12-27), and so do the
- * environment's Rotation, the floor and the render settings.
+ * placed from where the camera is. It also takes out the lights the scene came with that are still where they
+ * were put (`untouchedDefaults`): they are not the user's, and they would drown a sunset. The lights the user
+ * placed stay (both the owner's calls, 2026-12-27), and so do the environment's Rotation, the floor and the
+ * render settings.
  *
  * Their pictures are `public/looks/<id>.jpg`, the boot scene in that look (debug/capture-looks.mts makes them).
  */
@@ -15,6 +17,9 @@ import { CameraUtils } from '../../utils/CameraUtils';
 import type { LightParams } from '../../types';
 import type { SunShape } from '../../types/graphics';
 import type { GradientStop } from '../../../types';
+import { useAnimationStore } from '../../../store/animationStore';
+import { registry } from '../../engine/FractalRegistry';
+import { DEFAULT_LIGHTS } from '../lighting/index';
 import { lightTypePatch, sunShapePatch } from '../lighting/utils/lightMenuUtils';
 import { skyPhotoPatch } from './skyPhotos';
 import { lightFrom } from './environmentTurn';
@@ -70,6 +75,9 @@ export const ENVIRONMENT_LOOKS: EnvironmentLook[] = [
 ];
 
 interface LookStore {
+    formula: string;
+    animations?: { target?: string }[];
+    modulation?: { rules?: { target?: string }[] };
     materials: Record<string, unknown> & { envRotationX?: number; envRotation?: number; envRotationZ?: number };
     atmosphere: { fogColor?: unknown };
     lighting: { lights: LightParams[] };
@@ -82,10 +90,33 @@ interface LookStore {
 // The feature slices are typed per app; these are the ones a look writes.
 const store = () => useEngineStore.getState() as unknown as LookStore;
 
+const near = (a?: { x: number; y: number; z: number }, b?: { x: number; y: number; z: number }): boolean =>
+    !!a && !!b && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z) < 1e-4;
+
+/**
+ * The indices of the lights that are still where the scene's formula, or the rig of a scene without lights,
+ * put them: a Point at its place, a Directional light at its angle. A light that keyframes, an LFO or audio
+ * move is the user's, and so is every one before it: they are addressed by index, so the ones before it
+ * must keep theirs.
+ */
+function untouchedDefaults(s: LookStore): Set<number> {
+    const preset = registry.get(s.formula)?.defaultPreset as { lights?: LightParams[]; features?: { lighting?: { lights?: LightParams[] } } } | undefined;
+    const defaults = [...(preset?.features?.lighting?.lights ?? preset?.lights ?? []), ...DEFAULT_LIGHTS];
+    const driven = [...Object.keys(useAnimationStore.getState().sequence.tracks), ...(s.animations ?? []).map((a) => a.target), ...(s.modulation?.rules ?? []).map((r) => r.target)];
+    const last = Math.max(-1, ...driven.map((t) => Number(/^lighting\.light(\d+)_/.exec(t ?? '')?.[1] ?? -1)));
+    const out = new Set<number>();
+    s.lighting.lights.forEach((l, i) => {
+        const put = (d: LightParams) => (d.type ?? 'Point') === l.type && !!d.fixed === !!l.fixed
+            && (l.type === 'Directional' ? near(d.rotation ?? { x: 0, y: 0, z: 0 }, l.rotation) : near(d.position, l.position));
+        if (i > last && l.type !== 'Sun' && defaults.some(put)) out.add(i);
+    });
+    return out;
+}
+
 /** Put a look on the scene. The caller brackets it (handleInteractionStart / End) as one undo entry. */
 export function applyLook(look: EnvironmentLook): void {
-    const s = store(), camera = CameraUtils.getRotationFromEngine();
-    for (let i = s.lighting.lights.length - 1; i >= 0; i--) if (s.lighting.lights[i].type === 'Sun') s.removeLight(i);
+    const s = store(), camera = CameraUtils.getRotationFromEngine(), untouched = untouchedDefaults(s);
+    for (let i = s.lighting.lights.length - 1; i >= 0; i--) if (s.lighting.lights[i].type === 'Sun' || untouched.has(i)) s.removeLight(i);
     s.setMaterials({ ...PLAIN, ...look.env });
     if (look.color) s.setAtmosphere({ fogColor: look.color });
     for (const sun of look.suns) {

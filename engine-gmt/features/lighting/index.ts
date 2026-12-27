@@ -104,7 +104,7 @@ export const getLightFromSlice = (slice: LightingState | undefined, i: number): 
 // Sizes: the ones the default Hardness 16 gave their shadows (lightSize.ts sizePatchForHardness),
 // for a camera orbiting the fractal's centre from 3.5 away, as those seven scenes do; balls hidden.
 // @see docs/adr/0154-a-lights-size-is-its-shadows-softness.md
-const DEFAULT_LIGHTS: LightParams[] = [
+export const DEFAULT_LIGHTS: LightParams[] = [
     { id: generateLightId(), type: 'Point', position: { x: -2.0, y: 1.0, z: 2.0 }, rotation: { x: 0, y: 0, z: 0 }, color: '#fff4e6', intensity: 1.67, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: true, castShadow: true, radius: 0.375, hideSphere: true, softness: 0.0, useTemperature: true, temperature: 5500 },
     { id: generateLightId(), type: 'Point', position: { x: 2.0, y: -1.0, z: 1.0 }, rotation: { x: 0, y: 0, z: 0 }, color: '#FFD6AA', intensity: 0.56, falloff: 0, falloffType: 'Quadratic', fixed: false, visible: false, castShadow: true, radius: 0.3062, hideSphere: true, softness: 0.0, useTemperature: true, temperature: 3500 },
     { id: generateLightId(), type: 'Point', position: { x: 0.0, y: -5.0, z: 2.0 }, rotation: { x: 0, y: 0, z: 0 }, color: '#E0EEFF', intensity: 0.28, falloff: 0, falloffType: 'Quadratic', fixed: true, visible: false, castShadow: true, radius: 0.9291, hideSphere: true, softness: 0.0, useTemperature: true, temperature: 7500 }
