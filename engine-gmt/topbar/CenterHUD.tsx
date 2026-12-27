@@ -186,15 +186,16 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
     // itself (so a second click toggles it shut), any portalled popover (the popup is one) and the
     // open context menu, the same rule as handleClickOutside above. Capture phase, so a control
     // that stops pointerdown (an orb, "+") still closes it.
-    // My Gradients is inside too: closing on the press there would hand its pick to the gradient
-    // layer behind the popup (FavientsEditorEntrance follows the editor on screen).
     useDismiss(envSlotRef, {
         onClose: () => setEnvOpen(false),
         enabled: envOpen,
         capture: true,
-        ignore: '[data-popover], .fractal-context-menu, [data-gradient-shelf]',
+        ignore: '[data-popover], .fractal-context-menu',
     });
     useEffect(() => subscribeSectionOpen((id) => { if (id === ENV_PANEL_KEY) setEnvOpen(true); }), []);
+    // It makes way for the gradient window (palette/store/gradientStudio.ts), which it would cover.
+    const gradientWindow = useEngineStore((s) => !!s.panels.GradientStudio?.isOpen);
+    useEffect(() => { if (gradientWindow) setEnvOpen(false); }, [gradientWindow]);
 
     const handleContextMenu = (e: React.MouseEvent, ids: string[]) => {
         e.preventDefault(); e.stopPropagation();

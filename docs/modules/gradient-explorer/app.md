@@ -27,7 +27,7 @@ JSDoc, and that is the authority. Read the code.
 
 | Page | Loads | Why it exists |
 |---|---|---|
-| `gradient-explorer.html` | `gradient-explorer/v2/main.tsx` | The canonical page. GMT (`openGradientExplorer` in `palette/installFavients.ts`, with `?from=gmt`) and fluid-toy (`fluid-toy/registerFeatures.ts`) open it. |
+| `gradient-explorer.html` | `gradient-explorer/v2/main.tsx` | The canonical page. GMT (`openGradientExplorer` in `palette/core/explorerHandoff.ts`, with `?from=gmt`) and fluid-toy (`fluid-toy/registerFeatures.ts`) open it. |
 | `gradient-explorer-next.html` | the same module | An **alias** for links shared while v2 was in preview (`?g=…` share links, GMT's 0.9.8.3 changelog). Keep its markup identical to the canonical page — `npm run test:gx-share` [4] fails when the two drift. `shareUrlFor` writes new links on the canonical page. |
 
 Both are `build.rollupOptions.input` entries in `vite.config.ts`.

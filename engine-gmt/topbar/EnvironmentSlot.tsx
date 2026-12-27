@@ -27,10 +27,9 @@ import { ENVIRONMENT_ITEMS } from '../panels';
 /** The `detachedPanels` key of the torn-off Environment card. */
 export const ENV_PANEL_KEY = 'environment';
 
-/** Popup and card width (light popups are w-52). Measured 2026-12-18 over w-52 / w-60 / w-64 with
- *  each Source: nothing is laid out past the right edge at any of them, but at w-52 the Rotation
- *  fields and the Solid colour's hex field clip their values; w-60 is the narrowest that shows them. */
-export const ENV_PANEL_WIDTH = 'w-60';
+/** Popup and card width (light popups are w-52): the Ground's gradient panel needs 300 px for its tabs,
+ *  the ♥, the window button and the ☰ on one line. */
+export const ENV_PANEL_WIDTH = 'w-80';
 
 /** The Sky's band on the square: a fixed daylight blue, not the baked sky. */
 const SKY_BAND = '#7fb2e5';

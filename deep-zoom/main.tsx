@@ -242,7 +242,7 @@ try {
     // places instead of being read as a scene (deep-zoom/claims.ts).
     installLocationsFileClaim();
 
-    // My Gradients in the top bar (the panel itself is an entry of the manifest, setup.ts), and
+    // My Gradients in the top bar (the gradient window, an entry of the manifest, setup.ts), and
     // a gradient FILE dropped on the app or picked in File > Load Scene goes to My Gradients
     // instead of failing as a scene (palette/installGradientFileClaim.ts).
     topbar.register({ id: 'favients-toggle', slot: 'left', order: 40, component: FavientsToggleButton });

@@ -337,7 +337,7 @@ export interface PanelDefinition {
      *  panel's own content carries it (`useFloatingPanelChrome` — its drag handle and close),
      *  the height follows the content, and the width resizes from the side edges. A bare panel
      *  is FLOAT-ONLY — `movePanel` keeps it floating, and it has no grip to drag into a dock
-     *  (2026-09-26, GMT's Gradient Studio: the Explorer's hero card as the window, owner: "the
+     *  (2026-09-26, the gradient panel: the Explorer's hero card as the window, owner: "the
      *  hero's header should be the draggable chrome and it should not be dockable"). Declare
      *  it with `dock: 'float'`. */
     chrome?: 'window' | 'bare';

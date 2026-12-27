@@ -49,7 +49,7 @@
  *
  * PROMOTED to `components/ui/` on 2026-09-26 from `gradient-explorer/v2/ui/Icon.tsx` (which now
  * re-exports this, as `Act` did): the Paint face moved to `palette/components/paint/` so GMT's
- * Gradient Studio can host it, and its brush glyphs live here. Pure — no store, no app import.
+ * gradient panel can host it, and its brush glyphs live here. Pure — no store, no app import.
  */
 
 import React from 'react';

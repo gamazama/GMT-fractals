@@ -22,7 +22,6 @@ import { isMobileViewport } from '../../engine/HardwareDetection';
 import { registerPaletteUI } from '../../palette/registerPaletteUI';
 import { installWorking } from '../../palette/installWorking';
 import { useFavientsStore } from '../../palette/store/favientsStore';
-import { setFavientSelectMode } from '../../palette/core/favientTargets';
 import { setFullscreenLiveSource } from '../../palette/store/fullscreenStore';
 import { useWorkingDerived } from '../../palette/store/workingStore';
 
@@ -36,9 +35,6 @@ installWorking({
   collectRecent: (config, name, source, opts) => useFavientsStore.getState().collectRecent(config, name, source, opts),
   updateRecent: (id, config, name) => useFavientsStore.getState().updateRecent(id, config, name),
 });
-
-// A shelf swatch click SELECTS (the hero previews it) rather than applying somewhere.
-setFavientSelectMode(true);
 
 // Owner, 2026-09-06: the licensed packs (Softology, cpt-city; ElvenSword since 2026-09-13) are on by default in the
 // Explorer — fetched at boot alongside the core groups. app-gmt keeps them off until toggled.

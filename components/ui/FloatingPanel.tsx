@@ -27,7 +27,7 @@ import { getLayerHost } from './layerHost';
  * (8,8) and pushed its right edge 8 px off a phone), the `90vh` cap, drag and resize.
  * The caller's `position`/`size`/`initial*` are ignored while it is set.
  *
- * CHROME IN THE CONTENT (2026-09-26, GMT's Gradient Studio — the Gradient Explorer's hero card
+ * CHROME IN THE CONTENT (2026-09-26, the gradient panel — the Gradient Explorer's hero card
  * floating on its own, owner: "the hero's header should be the draggable chrome"). A panel with no
  * header can still be moved and closed: every panel provides `FloatingPanelChromeContext`, and a
  * child spreads `useFloatingPanelChrome().dragHandleProps` on whatever should be its handle and calls

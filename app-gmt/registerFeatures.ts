@@ -37,9 +37,8 @@ registerGmtShaderCompilerProfiles();
 import { registerPaletteUI } from '../palette/registerPaletteUI';
 registerPaletteUI();
 
-// The Gradient Studio — a floating window with the Explorer's Curves / Adjust / Paint faces for
-// any gradient param, opened from the popout beside each editor's ♥ (after registerPaletteUI, so
-// the popout sits after the ♥). Its panel entry and close watcher are in main.tsx.
+// The gradient panel: Presets and the Explorer's Curves / Adjust / Paint under every gradient param,
+// or in a window. The window's panel entry and close watcher are in main.tsx.
 import { installGradientStudio } from '../palette/installGradientStudio';
 installGradientStudio();
 
@@ -60,10 +59,10 @@ installGroundTurnOn();
 
 // Favients (the cross-app gradient-favourites shelf) apply targets for app-gmt: a
 // favourite click/drop lands on a fractal COLORING layer via the gradient seam. These are
-// HOST-group send targets in the shared registry (the panel's "Destination" dropdown lists
-// the host group); the apply payload carries the favourite's GradientConfig. Every apply
-// reports to `noteGradientApplied` — what the Explorer button sends (./explorerTrip).
-import { setFavientStudioAction } from '../palette/core/favientTargets';
+// HOST-group send targets in the shared registry (the gradient window's menu lists them, and each
+// gradient's Presets send to its own); the apply payload carries the favourite's GradientConfig. Every
+// apply reports to `noteGradientApplied` — what the Explorer button sends (./explorerTrip).
+import { setGradientExplorerAction } from '../palette/core/gradientExplorerAction';
 import { noteGradientApplied, openExplorerFromGmt } from './explorerTrip';
 import { registerSendTarget } from '../store/sendTargetRegistry';
 import type { FavientDragPayload } from '../palette/core/favientDnd';
@@ -118,12 +117,12 @@ registerSendTarget<FavientDragPayload>({
   id: 'env-gradient', label: 'Environment · Ground', group: 'host',
   apply: (p) => { noteGradientApplied('env-gradient', p); applyEnvGradient(p.config); },
   editsParam: { featureId: 'materials', paramKey: 'envGradientStops' },
-  reveal: () => requestSectionOpen('environment'),   // its popup in the light bar (CenterHUD)
+  reveal: (window) => { if (!window) requestSectionOpen('environment'); },   // its popup in the light bar (CenterHUD)
 });
 
-// Favients header studio button → open the standalone GMT Gradient Explorer app (new tab),
+// Explorer in a gradient's Presets → open the standalone GMT Gradient Explorer app (new tab),
 // carrying the gradient and stashing the scene for the way back (./explorerTrip).
-setFavientStudioAction(openExplorerFromGmt);
+setGradientExplorerAction(openExplorerFromGmt);
 
 // One-time import of the legacy saved-gradient library into Favients (no data loss).
 import { migrateSavedGradientsToFavients } from './favientsMigration';

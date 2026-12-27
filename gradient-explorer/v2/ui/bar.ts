@@ -2,7 +2,7 @@
  * gradientBarClass — the ONE gradient-bar spec (plans/ge-v2-unified-shell-plan.md §1 V8:
  * "The gradient bar is one spec at every size. Radius 4, hairline `line/20`, hover = 2px
  * `fg` outline, selected = 2px accent outline, armed target = 2px dashed violet, kept =
- * a star in the corner"). One shared className helper so PickerWall tiles, FavientsPanel
+ * a star in the corner"). One shared className helper so PickerWall tiles, PresetsFace
  * items, PaletteRow swatches, GeneratorSourceRow slots, SourceBands bands and the hero
  * ramp wrapper stop drifting into their own bar look.
  *
@@ -15,7 +15,7 @@
  * size that has the height for it (swatch, ramp, tile, item, slot); the thin source
  * bands (14–18 px tall, SourceBands) take 6 px so they stay bars and not pills. This is
  * the only thing `size` branches on; ring/outline are identical everywhere. The wall's
- * tiles are canvas-drawn (PickerWall) and the shelf's items are FavientsPanel's own — both
+ * tiles are canvas-drawn (PickerWall) and the shelf's items are PresetsFace's own — both
  * outside this helper; see plans/ge-v2-figma/hero-spec.md §7c.
  */
 

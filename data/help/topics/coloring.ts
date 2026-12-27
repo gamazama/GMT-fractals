@@ -162,7 +162,7 @@ Bump, Metallic, Reflectivity and Coat compile for a few seconds when you pick th
 
 The ☰ on a Map's row can **copy**, **paste** or **delete** it. A copied Map can be pasted into any of the four. Deleting one also removes its keyframes, LFOs and audio links.
 
-A gradient picked in **My Gradients** goes to the layer or Map you have open. Send one to a Map that is off, and the Map comes on as **Color** at half its **Amount**. Layer 2 comes on at half too.
+Drop a gradient on the row of a Map that is off, and the Map comes on as **Color** at half its **Amount**. Layer 2 comes on at half too.
 
 ### Good starting points
 - **Polished ridges, dusty crevices**: Roughness, mapping **Cavity**, gradient white to black.
@@ -234,12 +234,24 @@ Each knot can have its own interpolation mode, controlling how colors blend betw
 ### Bias Handles
 Enable **Bias handles** from the context menu (right-click the gradient bar). Bias handles appear between knots and let you push the midpoint of a transition toward one side or the other — so you can make one color dominate more of the space between two knots without moving the knots themselves. Useful for fine-tuning subtle transitions.
 
-### Choosing and keeping
-**Choose** opens your gradients right under the bar: **Presets**, **Mine** (the ones you kept) and **Recent** (ones you replaced without keeping). A click colours this gradient. It stays open as you go from layer to layer, and **All** opens the My Gradients window, with groups, names, search and files.
+### The four tabs
+One tab is open at a time, right under the knots, and it stays open as you go from layer to layer. Click it again to close it.
+- **Presets**: every gradient you can choose. A click colours this one. **Recent** holds the ones you replaced without keeping, **My Gradients** the ones you kept, and **Built-in** the rest. **Explorer ↗** has thousands more.
+- **Curves**: draw the lightness, chroma and hue along the gradient.
+- **Adjust**: hue, chroma, contrast, lightness, posterize, scale, phase and noise, for the whole gradient. **Apply** starts you fresh from the result.
+- **Paint**: brush colours straight onto the bar.
 
+Click a knot and its colour takes the tab's place. Click the knot again to go back.
+
+### Keeping and sorting
 The **♥** keeps the gradient you are on. Click it again to take it out.
 
-You can also drag a gradient from My Gradients onto any gradient, or onto a layer's row.
+In Presets, drag a gradient to move it, or onto **New group** to start a group. Click a group's name to change it, and right-click a gradient to rename or remove it. The **•••** menu shows names, imports files, and saves or exports everything.
+
+You can also drag a gradient onto any other gradient on screen, or onto a layer's row.
+
+### A bigger window
+The button beside the ♥ opens the same panel in a window you can move and widen. The name at its top goes to another gradient. **System ▸ My Gradients** opens it too.
 `
     }
 };

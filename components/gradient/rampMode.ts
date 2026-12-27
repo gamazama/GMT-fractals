@@ -40,7 +40,7 @@
 
 import type { GradientConfig, GradientStop, ColorSpaceMode, BlendColorSpace } from '../../types';
 import { isRampGradient, decodeRampBytes, encodeRampBuffer, RAMP_TEXELS } from '../../utils/gradientRamp';
-import { gradientDisplayRamp, renderStopsToRamp, sampleSortedStops, type RGB } from '../../utils/colorUtils';
+import { gradientDisplayRamp, sampleSortedStops, type RGB } from '../../utils/colorUtils';
 
 export type EditorValue = GradientStop[] | GradientConfig;
 export type RampConfig = GradientConfig & { ramp: string };
@@ -110,7 +110,7 @@ export type BarSource = { kind: 'ramp'; texels: RGB[] } | { kind: 'stops'; stops
  *   0. `stopsPreview` — stops the editor itself is PREVIEWING and has not committed (the Reduce
  *      stops popup's hovered / chosen amount, 2026-09-23). It outranks the host's previews: the
  *      user is looking at a candidate for THIS gradient and nothing else may paint over it;
- *   1. the host's `previewRamp` (strip chrome only — pass undefined for full chrome);
+ *   1. the host's `previewRamp`;
  *   2. a RAMP-form gradient on screen — `previewConfig` when given, else the value — as texels;
  *   3. stops: `previewConfig.stops` when given, else the editor's knots (what it always did).
  */
@@ -149,15 +149,6 @@ export const paintStripPixels = (width: number, src: BarSource, blend: BlendColo
     out[x * 4] = c.r; out[x * 4 + 1] = c.g; out[x * 4 + 2] = c.b; out[x * 4 + 3] = 255;
   }
   return out;
-};
-
-/** Full chrome: the 256-texel canvas. A ramp is its texels (nearest-resampled if a host ever
- *  hands another length); stops are the engine sampler's ramp, as before. */
-export const barTexels256 = (src: BarSource, blend: BlendColorSpace): RGB[] => {
-  if (src.kind === 'stops') return renderStopsToRamp(src.stops, blend);
-  const n = src.texels.length;
-  if (n === RAMP_TEXELS) return src.texels;
-  return Array.from({ length: RAMP_TEXELS }, (_, i) => src.texels[Math.min(n - 1, Math.floor((i * n) / RAMP_TEXELS))]);
 };
 
 /** The menu's Invert on a ramp: the texels in reverse order (texel 255 becomes texel 0). */

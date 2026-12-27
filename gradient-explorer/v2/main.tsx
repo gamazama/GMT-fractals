@@ -112,7 +112,7 @@ const decideFirstRunBrightness = (): boolean => {
 const askBrightness = decideFirstRunBrightness();
 
 // Browse filter prefs (shared `gmt.paletteFilters`) — restored + watched exactly as the
-// old shell's mountFavientsPanel did, minus the dock-panel state it also managed.
+// old shell did, minus the dock-panel state it also managed.
 restorePaletteFilters();
 watchPaletteFilters();
 

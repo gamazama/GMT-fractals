@@ -4,15 +4,13 @@
  * A target is a named destination ("Generator · Slot A", "Stops · edit", a host
  * coloring layer) that knows how to `apply` a payload. This module is the generic
  * registry + selector. Hosts register targets (`app-gmt/registerFeatures.ts`,
- * `fluid-toy/registerFeatures.ts`) and the Favients panel and editor entrance read them
+ * `fluid-toy/registerFeatures.ts`) and the gradient panel reads them
  * (`getSendTargets`). `components/DropTargetLayer.tsx`, the drag/drop affordance over it,
  * went with the first Explorer shell on 2026-09-16, so `targetsForPayload` has no
  * production caller today — only `debug/test-engine-dnd-kernels.mts`.
  *
- * It generalizes the gradient-specific list `palette/core/favientTargets.ts` once
- * owned (`apply(config, name)`) into a payload-generic registry. P2 FOLDED those
- * targets here as `SendTarget`s (host coloring layers = `group: 'host'`), so
- * favientTargets.ts now holds only the panel's host-capability flags — one registry.
+ * An app's gradients are the `group: 'host'` targets, each naming the param it writes
+ * (`editsParam`).
  *
  * ── Generic over payload ─────────────────────────────────────────────────────
  *  `apply(payload)` / `accepts?(payload)` take an opaque payload `P`. The Gradient
@@ -24,7 +22,6 @@
  * @assumption Host-agnostic: imports nothing app-specific. Hosts register INTO it.
  * @assumption Idempotent by id (re-registering replaces) — mirrors
  *   `registerHistoryProvider`.
- * @see palette/core/favientTargets.ts (host-capability flags; its target list folded here in P2)
  */
 
 import { createListRegistry } from './createListRegistry';
@@ -68,8 +65,9 @@ export interface SendTarget<P = unknown> {
      * AFTER `apply` so applying a favourite surfaces where it landed. The registry
      * never interprets it — the host wires the actual panel navigation
      * (app-gmt: setActiveTab + the section-reveal bus). Absent → apply is silent.
+     * `window`: the gradient is in the gradient window, which a popup would cover.
      */
-    reveal?: () => void;
+    reveal?: (window?: boolean) => void;
     /**
      * Optional: the DDFS gradient param this target WRITES to, as a generic
      * `{ featureId, paramKey }` identity (e.g. coloring/gradient → "Coloring · Layer 1").

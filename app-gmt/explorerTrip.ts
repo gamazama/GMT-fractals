@@ -1,5 +1,5 @@
 /**
- * explorerTrip — what app-gmt does when the My Gradients panel's Explorer button opens the
+ * explorerTrip — what app-gmt does when Explorer, in a gradient's Presets, opens the
  * Gradient Explorer in a new tab (owner decisions, 2026-09-23). The GMT tab stays open with its
  * scene untouched; this module makes the trip carry the gradient there and makes the way back
  * safe.
@@ -8,8 +8,7 @@
  *      (i)   the favourite last applied from My Gradients in THIS tab, if it is still on the
  *            shelf AND still what the destination it was applied to shows — then the Explorer
  *            also shows it selected (`favId`);
- *      (ii)  otherwise the gradient the panel's Destination (`selectedTargetId`, falling back to
- *            the first host target as the panel itself does) points at;
+ *      (ii)  otherwise the gradient being worked on (`currentSendTarget`);
  *      (iii) otherwise gradient 1 (`coloring.gradient`).
  *      A candidate that is one flat colour counts as none (`gradientAt`); when nothing is left the
  *      Explorer opens as it would on its own (owner, 2026-09-24).
@@ -29,8 +28,8 @@
  * The content check is `favientSig` (stops and ramp only), which ignores the colour-space flag the
  * apply seams stamp (`linear` for coloring, `srgb` for the sky).
  *
- * @assumption The favourite apply that (i) records is the panel's `onApply`
- *   (palette/components/FavientsPanel.tsx), which passes `favId` in its payload; the host targets
+ * @assumption The favourite apply that (i) records is Presets' own
+ *   (palette/components/faces/PresetsFace.tsx), which passes `favId` in its payload; the host targets
  *   registered in app-gmt/registerFeatures.ts route every apply through `noteGradientApplied`.
  *   A new host target that skips the call leaves a stale record, which the content check in (i)
  *   then rejects — so the failure mode is (ii), never a wrong gradient. The panel half IS guarded:
@@ -41,8 +40,8 @@ import type { GradientConfig, GradientStop } from '../types';
 import type { FavientDragPayload } from '../palette/core/favientDnd';
 import { useFavientsStore, favientSig } from '../palette/store/favientsStore';
 import { coerceGradientConfig } from '../palette/core/editorConfig';
-import { answerExplorerTrips, newTripId, isFlatGradient, type ExplorerIncoming } from '../palette/core/explorerHandoff';
-import { openGradientExplorer } from '../palette/installFavients';
+import { answerExplorerTrips, newTripId, isFlatGradient, openGradientExplorer, type ExplorerIncoming } from '../palette/core/explorerHandoff';
+import { currentSendTarget } from '../palette/store/gradientStudio';
 import { getSendTargets, type SendTarget } from '../store/sendTargetRegistry';
 import { useEngineStore } from '../store/engineStore';
 import { stashLiveScene } from '../engine-gmt/utils/stashLiveScene';
@@ -56,8 +55,6 @@ let lastApplied: { favId: string; targetId: string } | null = null;
 export const noteGradientApplied = (targetId: string, p: FavientDragPayload): void => {
   lastApplied = p.favId ? { favId: p.favId, targetId } : null;
 };
-
-const hostTargets = (): SendTarget[] => getSendTargets().filter((t) => t.group === 'host');
 
 /** The gradient a host target's param holds now, as a config (a legacy stop array reads the way
  *  the gradient editor reads it: sRGB, OKLab blend). Null when missing or malformed — and null
@@ -86,8 +83,7 @@ const sceneName = (): string => {
 /** What the Explorer should open on — see the file header for the order. Null when no host
  *  gradient can be read, or every candidate is one flat colour (a fresh Mandelbulb). */
 export const resolveGradientForExplorer = (): ExplorerIncoming | null => {
-  const targets = hostTargets();
-  const byId = (id: string | null | undefined) => (id ? targets.find((t) => t.id === id) : undefined);
+  const byId = (id: string) => getSendTargets().find((t) => t.id === id);
 
   // (i) the favourite last applied here, still on the shelf and still what its destination shows.
   if (lastApplied) {
@@ -97,8 +93,8 @@ export const resolveGradientForExplorer = (): ExplorerIncoming | null => {
       return { config: fav.config, name: fav.name, favId: fav.id };
     }
   }
-  // (ii) the Destination's gradient — the panel falls back to its first host target the same way.
-  const dest = byId(useFavientsStore.getState().selectedTargetId) ?? targets[0];
+  // (ii) the gradient being worked on.
+  const dest = currentSendTarget();
   const destConfig = gradientAt(dest?.editsParam);
   if (dest && destConfig) return { config: destConfig, name: `${sceneName()} · ${dest.label}` };
   // (iii) gradient 1, read straight from its param.
@@ -123,7 +119,7 @@ const answerForThisTab = (): void => {
   );
 };
 
-/** The Explorer button (setFavientStudioAction in registerFeatures.ts). Synchronous all the way
+/** The Explorer button (setGradientExplorerAction in registerFeatures.ts). Synchronous all the way
  *  to `window.open`, which a popup blocker allows only inside the click. */
 export const openExplorerFromGmt = (): void => {
   const stashed = stashLiveScene('gx');

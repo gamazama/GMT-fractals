@@ -6,14 +6,15 @@ paths:
 # The palette suite
 
 `palette/**` is the gradient/palette authoring suite: the colour core, the generator and
-img2grad pipelines, the Favients shelf, the picker wall, and the four DDFS features that
+img2grad pipelines, My Gradients (`favientsStore`), the gradient panel, the picker wall, and the four DDFS features that
 expose them. Its hosts — app-gmt, fluid-toy, the Gradient Explorer, Deep Zoom — mount it
 through one registration seam.
 
 ## Read first
 
 - `palette/registerPaletteUI.ts` — the single boot seam; must run **before** `createEngineStore()`.
-- `palette/installFavients.ts` — the per-host mount and the `storageKey` contract.
+- `palette/installGradientStudio.ts` — the gradient panel in an app: every gradient param's Presets /
+  Curves / Adjust / Paint (`components/GradientPanel.tsx`), and the window it floats in.
 - `palette/core/gradientSeam.ts` — the ramp → `GradientConfig` conversion, the one conversion point.
 - `palette/core/rampGeometry.ts` — `sampleGeometry` is pure (no module state, no cache); the
   Explorer depends on a byte-identical double render.
@@ -53,7 +54,7 @@ through one registration seam.
   editor reads it through `components/gradient/gradientStopReducer.ts`.
 - ADR-0129 — the Paint face's brushes paint the 256-texel RAMP (`core/paintRamp.ts`); Apply is
   one undo entry.
-- ADR-0130 — GMT's Gradient Studio hosts the Explorer's Curves / Adjust / Paint faces
+- ADR-0130 — the gradient panel (then the Gradient Studio) hosts the Explorer's Curves / Adjust / Paint faces
   (`components/faces/`, `components/paint/`).
 - ADR-0117, ADR-0118, ADR-0120 and ADR-0123 are cited beside their guards below. The
   cross-cutting write-up is `docs/modules/palette/palette-suite.md`.
@@ -87,14 +88,16 @@ through one registration seam.
      Its entries must be COPIED before `row` is reassigned, an empty load is `failedGroups`,
      and `BundleInfo.userMade` keeps its gradients out of export credits.
 - **Host-agnosticism goes through registries, never a branch on the host**: `componentRegistry`
-  ids, `store/sendTargetRegistry`, the capability flags in `palette/core/favientTargets.ts`,
-  the `gradientEditorEntrance` seam.
-- **The Curves / Adjust / Paint faces are SHARED** between the Explorer's tray and GMT's
-  Gradient Studio (`store/gradientStudio.ts`, `components/GradientStudioPanel.tsx`,
-  `installGradientStudio.ts`). What differs goes through a seam: Adjust's `onApply`, Curves'
-  `CurvesFaceDerived`, Paint's `setPaintSink`. In the Studio a live face PREVIEWS through the
+  ids, `store/sendTargetRegistry`, `palette/core/gradientExplorerAction.ts`, the
+  `components/gradient/gradientParamPanel.ts` seam.
+- **One face is open, on one gradient, for the whole app** (`store/gradientStudio.ts`): the
+  panel under a gradient, or the window (`components/GradientStudioPanel.tsx`), which is the
+  same component. A layer switch carries the open tab along (`usePanelOnScreen`).
+- **The Curves / Adjust / Paint faces are SHARED** between the Explorer's tray and the
+  gradient panel. What differs goes through a seam: Adjust's `onApply`, Curves'
+  `CurvesFaceDerived`, Paint's `setPaintSink`. In the panel a live face PREVIEWS through the
   param's own uniform (`previewGradient`) and writes the param only when it bakes (one
-  `paramGroup` on Apply, on leaving the face, on closing the window). A host whose renderer
+  `paramGroup` on Apply, on leaving the tab, on going to another gradient). A host whose renderer
   takes no uniform events reads the published preview instead
   (`components/gradient/gradientParamPreview.ts`, as `deep-zoom/GradientSync.tsx` does). The
   window is a `chrome: 'bare'` panel, float-only.
@@ -114,7 +117,7 @@ through one registration seam.
 ## Guards
 
 ```
-npm run smoke:boot           # boots app-gmt: registerPaletteUI, installFavients, both persisters, the four features
+npm run smoke:boot           # boots app-gmt: registerPaletteUI, installGradientStudio, the four features
 npm run test:palette         # the chained node harnesses over palette/core/** and the stores
 npm run test:palette-favients
 npm run test:palette-gradientseam
@@ -144,7 +147,7 @@ when you mean one:
 | the editor's ramp mode: `components/gradient/rampMode.ts`, `gradientStopFitter.ts`, `gradientActions.ts`, `components/AdvancedGradientEditor.tsx` | `npm run test:gradient-rampmode` (also fails if a UI file passes `.stops` to a stop renderer) |
 | `core/oklab.ts`, `utils/stopOps.ts` | `debug/test-palette-stopops.mts` |
 | `core/channelCurve.ts` | `debug/test-palette-channelcurve.mts` |
-| the Gradient Studio: `store/gradientStudio.ts`, `components/GradientStudioPanel.tsx`, `GradientStudioEntrance.tsx`, `installGradientStudio.ts` | `npm run smoke:gradient-studio` (app-gmt) |
+| the gradient panel and its window: `store/gradientStudio.ts`, `components/GradientPanel.tsx`, `GradientStudioPanel.tsx`, `installGradientStudio.ts` | `npm run smoke:gradient-studio` (app-gmt) |
 | `core/paintRamp.ts` (the Paint brushes) | `npm run test:palette-paint`; wired `npm run smoke:ge-paint` |
 | `core/waveGen.ts`, `utils/CurveFitting.ts` `spliceSpan` | `npm run test:palette-wavegen` |
 | `components/WaveOverlay.tsx`, `ChannelGraphEditor.tsx`'s armed wave | `npm run smoke:ge-wave` |
@@ -180,10 +183,5 @@ when you mean one:
 - **`palette/store/fullscreenStore.ts` belongs to the Gradient Explorer.** Five of its exports
   are named by string in three browser smokes, so `tsc` cannot see the edge. Editing the file
   makes the next smoke run fail with a dual-instance message: restart `npm run dev` first.
-- **The Favients COLLECTION is shared across apps (`gmt.favients`); the PANEL window state is
-  split per host by `storageKey`.** A host without its own key inherits app-gmt's. The
-  collection carries the auto-managed Recent group (`RECENT_GROUP`), so a gradient used in the
-  Explorer shows under "Recent" in app-gmt's and fluid-toy's shelves — by design.
-- **Mounting before `applyPanelManifest` fails silently**; `smoke:boot` stays green.
-- **`palette/store/favientsPanelPersist.ts` re-implements the 768px mobile test inline** (see
-  [`mobile-layout.md`](./mobile-layout.md)).
+- **The collection is shared across apps (`gmt.favients`).** It carries the auto-managed Recent group (`RECENT_GROUP`), so a gradient used in the
+  Explorer shows under "Recent" in app-gmt's and fluid-toy's Presets — by design.

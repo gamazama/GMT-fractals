@@ -46,13 +46,12 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { AppErrorBoundary } from '../engine/components/AppErrorBoundary';
 import { openExplorerFromGmt } from './explorerTrip';
-import { favientsPanelEntry, mountFavientsPanel } from '../palette/installFavients';
 import { gradientStudioPanelEntry, mountGradientStudio } from '../palette/installGradientStudio';
-import { isFavientsPanelShown, toggleFavientsPanel } from '../palette/store/favientsPanelPersist';
+import { isStudioWindowOpen, toggleMyGradients } from '../palette/store/gradientStudio';
 import { installGradientFileClaim } from '../palette/installGradientFileClaim';
 import { isMobileSnapshot } from '../hooks/useMobileLayout';
 import { isPhone } from '../engine/HardwareDetection';
-import { safeLocalGet } from '../store/safeLocalStorage';
+import { safeLocalGet, safeLocalSet } from '../store/safeLocalStorage';
 import { AppGmt } from './AppGmt';
 import { registerUI } from '../engine/features/ui';
 import { registerGmtUi } from '../engine-gmt/features/ui';
@@ -145,7 +144,7 @@ registerUI();
 // componentIds for `component:` panels and `widgets:` slots).
 registerGmtUi();
 
-// The Gradient Explorer, in its own tab — the same trip as the My Gradients panel's Explorer
+// The Gradient Explorer, in its own tab — the same trip as Presets' Explorer
 // button (./explorerTrip: it takes the gradient in use and stashes the scene for the way back).
 // Until 2026-09-26 this item was "Gradient Library…", a full-screen overlay over the first
 // Explorer's picker wall; the Explorer replaced it.
@@ -158,20 +157,17 @@ menu.registerItem('system', {
   onSelect: openExplorerFromGmt,
 });
 
-// My Gradients — show / hide the shelf wherever it lives (floating or docked). Before
-// 2026-09-26 the only way back to a closed shelf was in the gradient editor.
+// My Gradients — the gradient window, on its Presets.
 menu.registerItem('system', {
   id: 'my-gradients',
   type: 'toggle',
   label: 'My Gradients',
-  title: 'Show or hide your saved gradients.',
+  title: 'Your saved gradients, in the gradient window.',
   order: 21.5,
-  isActive: isFavientsPanelShown,
-  onToggle: toggleFavientsPanel,
+  isActive: isStudioWindowOpen,
+  onToggle: toggleMyGradients,
 });
 
-// Favients — the floating gradient-favourites shelf. No topbar toggle in app-gmt; the
-// shelf floats by default and is reachable from All in a gradient's Choose and System ▸ My Gradients.
 
 // GMT camera slice — savedCameras / undo / redo / addCamera / resetCamera.
 // Patches the store with actions engine-core doesn't provide. Must land
@@ -725,23 +721,20 @@ async function resolveBootPreset(): Promise<BootChoice> {
 
 applyPanelManifest([
   ...GmtPanels,
-  // Favients shelf — registered here so it can float; mountFavientsPanel() floats it.
-  favientsPanelEntry({ dock: 'right', order: 90 }),
-  // The Gradient Studio — floats, closed at boot; an editor's popout opens it.
+  // The gradient window — floats, closed at boot; a gradient's panel opens it.
   gradientStudioPanelEntry(),
 ]);
 
-// Closing the Gradient Studio commits its open face (a live Curves / Adjust bakes, Paint applies).
+// Closing it gives the open tool back to the gradient's own panel, or applies it.
 mountGradientStudio();
 
 // A first visit opens on the fractal alone: the lights' handles off (a light dragged into the picture turns
-// them on) and the shelf closed. The shelf writes its state on every visit's boot, so whoever has been here
-// has one, and keeps what they had.
-if (safeLocalGet('gmt.favients.panel') === null) useEngineStore.getState().setShowLightGizmo(false);
-
-// Float the Favients shelf at its remembered (or default middle-left) spot, persist later
-// open/move/resize, and restore the picker filter prefs.
-mountFavientsPanel({ open: false });
+// them on). The My Gradients window of earlier versions wrote `gmt.favients.panel` on every
+// visit, so whoever had been here has that, and keeps what they had.
+if (safeLocalGet('gmt.visited') === null) {
+  if (safeLocalGet('gmt.favients.panel') === null) useEngineStore.getState().setShowLightGizmo(false);
+  safeLocalSet('gmt.visited', '1');
+}
 
 // A gradient file (the Gradient Explorer's PNG, a set .zip, .ggr …) dropped on the scene drop zone
 // or picked in File ▸ Load Scene imports into My Gradients instead of failing as a scene. Scenes are

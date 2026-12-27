@@ -41,7 +41,6 @@ import { registerCoreSettings } from '../store/coreSettings';
 import { SettingsButton } from '../components/SettingsAccess';
 import { FluidToggleButton } from './components/FluidToggleButton';
 import { FavientsToggleButton } from '../palette/components/FavientsToggleButton';
-import { mountFavientsPanel } from '../palette/installFavients';
 import { installPwaUpdate } from '../engine/plugins/PwaUpdate';
 import { installPauseControls } from '../engine/plugins/topbar/PauseControls';
 import { installBucketRender } from '../engine/plugins/topbar/installBucketRender';
@@ -125,9 +124,7 @@ installTopBar();
 // fractal explorer (sim frozen, Fractal-only view); this flips both back on.
 topbar.register({ id: 'fluid-toggle', slot: 'left', order: 5, component: FluidToggleButton });
 
-// Favients shelf show/hide — the persistent gradient-favourites bar. Applies a
-// picked gradient to the Palette (fractal + dye). The shelf itself is a floating
-// panel restored below; this button just toggles its visibility.
+// My Gradients: the gradient window, on its Presets.
 topbar.register({ id: 'favients-toggle', slot: 'left', order: 40, component: FavientsToggleButton });
 
 // Settings — colour scheme + accent hues (shared across all GMT apps).
@@ -364,15 +361,6 @@ componentRegistry.register('iteration-readout', IterationReadout);
 installRenderDialog({ runner: runVideoExport, defaults: { samplesPerFrame: 32 } });
 
 setupFluidToy();
-
-// Float + open the Favients shelf at its remembered (or default middle-left)
-// spot. Must run AFTER setupFluidToy()'s applyPanelManifest registered the
-// 'Favients' panel. A per-host storage key keeps fluid-toy's panel position
-// independent of app-gmt's (the favourite COLLECTION itself stays shared via
-// the 'gmt.favients' key, so saved gradients follow the user across apps).
-// No picker UI here, so the picker-filter prefs are skipped. Closed at first run, and clear of
-// the left dock when it opens: each gradient's Choose holds the same gradients.
-mountFavientsPanel({ storageKey: 'fluid-toy.favients.panel', paletteFilters: false, open: false, float: { x: 336 } });
 
 // Apply the incoming GX handoff (parsed above, before the view library seeded its
 // default view so its tween can't clobber the camera). Only julia + palette +

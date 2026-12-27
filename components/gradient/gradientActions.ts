@@ -10,11 +10,6 @@
  * StoreCallbacks `openContextMenu`, and the dropdown's `GradientContextMenu` renders the
  * same shape (headers, `checked`, `danger`, `disabled`).
  *
- * The "Send to Favients" item is gated on the host-registered `gradientFavients` bridge —
- * present in every host that mounts the palette suite, absent in a host that registers no
- * bridge. The add dedupes host-side, so it's shown `checked` + disabled once the current
- * gradient is already saved.
- *
  * A RAMP gradient (ADR-0122 — `config` is `stops: []` + `ramp`) has no knots to act on. The
  * builder reads the form off `config` and on a ramp: Invert reverses the TEXELS, the output space
  * rewrites the ramp config's `colorSpace` (never an empty stop list), "Add stops" leads the
@@ -36,14 +31,12 @@ import type { ContextMenuItem } from '../../types/help';
 import type { GradientStop, GradientConfig, ColorSpaceMode, BlendColorSpace } from '../../types';
 import { BLEND_SPACE_ORDER, BLEND_SPACE_LABEL } from '../../utils/colorUtils';
 import { stopOps } from '../../utils/stopOps';
-import { getGradientFavientsBridge } from './gradientFavients';
 import { editorAffordances, rampOfEditorValue, reverseRampGradient } from './rampMode';
 
 export interface GradientMenuContext {
   /** The current (position-sorted) stops — the editor's knot array. */
   knots: GradientStop[];
-  /** The current gradient as a config (stops + spaces) — the SAME object the editor hands
-   *  the header entrance, so the favients dedup signature is built once and both agree. */
+  /** The current gradient as a config (stops + spaces). */
   config: GradientConfig;
   selectedIds: Set<string>;
   blendSpace: BlendColorSpace;
@@ -84,9 +77,8 @@ export interface GradientMenuContext {
 }
 
 /**
- * Build the shared gradient action menu. Pure — reads the host favients bridge at call
- * time, so build it when the menu opens (the context menu builds on right-click; the
- * dropdown builds on render while open) and the `checked`/disabled state is fresh.
+ * Build the shared gradient action menu. Pure. Build it when the menu opens, so the
+ * `checked`/disabled state is fresh.
  */
 export const buildGradientMenu = (ctx: GradientMenuContext): ContextMenuItem[] => {
   const {
@@ -107,22 +99,6 @@ export const buildGradientMenu = (ctx: GradientMenuContext): ContextMenuItem[] =
   const setOutput = (cs: ColorSpaceMode) => wrap(() => (ramp ? setConfig({ ...ramp, colorSpace: cs }) : emit(knots, cs)));
 
   const items: ContextMenuItem[] = [];
-
-  // Favients — host-gated. `config` is the editor's current gradient (shared with the
-  // header entrance, so both dedup off one signature).
-  const favients = getGradientFavientsBridge();
-  if (favients) {
-    const saved = favients.isFav(config);
-    items.push(
-      { label: 'My Gradients', action: () => {}, isHeader: true },
-      {
-        label: saved ? 'Saved to My Gradients' : 'Save to My Gradients',
-        checked: saved,
-        disabled: saved,
-        action: () => favients.add(config),
-      },
-    );
-  }
 
   items.push(
     { label: 'Actions', action: () => {}, isHeader: true },
@@ -190,7 +166,7 @@ export const buildGradientMenu = (ctx: GradientMenuContext): ContextMenuItem[] =
     // Names only, no "(Standard)" / "(Perceptual)" descriptors, and BLEND_SPACE_ORDER's
     // order rather than a hand-written one — same list and same labels as the strip row's
     // BlendSpacePicker, from one source. @see utils/colorUtils.ts
-    { label: 'Blend Mode', action: () => {}, isHeader: true },
+    { label: 'Blend', action: () => {}, isHeader: true },
     ...BLEND_SPACE_ORDER.map((sp) => ({
       label: BLEND_SPACE_LABEL[sp],
       checked: blendSpace === sp,
@@ -199,9 +175,9 @@ export const buildGradientMenu = (ctx: GradientMenuContext): ContextMenuItem[] =
       action: wrap(() => emit(knots, undefined, sp)),
     })),
 
-    { label: 'Output Mode', action: () => {}, isHeader: true },
-    { label: 'sRGB (Standard)', checked: colorSpace === 'srgb', action: setOutput('srgb') },
-    { label: 'Linear (Physical)', checked: colorSpace === 'linear', action: setOutput('linear') },
+    { label: 'Output', action: () => {}, isHeader: true },
+    { label: 'sRGB', checked: colorSpace === 'srgb', action: setOutput('srgb') },
+    { label: 'Linear', checked: colorSpace === 'linear', action: setOutput('linear') },
     { label: 'Inverse ACES', checked: colorSpace === 'aces_inverse', action: setOutput('aces_inverse') },
   );
 

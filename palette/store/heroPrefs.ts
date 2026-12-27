@@ -13,7 +13,6 @@
  * GeneratorStage, a hardcoded height in EditorStage/ImageStage, a bespoke Picker strip.
  * Lifting it here makes "enlarged by default, shared across all heroes" actually true.
  *
- * @see palette/store/favientsPanelPersist.ts (the persisted-view-pref precedent)
  */
 
 import { useSyncExternalStore } from 'react';

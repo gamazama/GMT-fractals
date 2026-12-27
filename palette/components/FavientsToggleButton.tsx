@@ -1,43 +1,22 @@
 /**
- * FavientsToggleButton — the shared topbar button that shows/hides the Favients shelf
- * (the persistent gradient-favourites bar). It drives the dock-aware
- * `toggleFavientsPanel` (collapses/expands the dock when docked, opens/closes the float
- * otherwise) and reflects `useFavientsPanelShown` (true only when actually on screen),
- * so a docked-but-collapsed shelf reads as "hidden" and the button reveals it.
- *
- * TWO hosts mount it — grep for `FavientsToggleButton`: `fluid-toy/main.tsx` and, since
- * 2026-10-09, `deep-zoom/main.tsx` (topbar registry, floated shelf). The first Explorer shell's `TopBarButtons.tsx` (dock-collapse
- * variant) was the other, until the entry-point swap of 2026-09-16. It replaced their
- * per-app copies. **app-gmt has no topbar toggle at all** — its copy
- * was deleted, not migrated; the shelf floats open by default (grep `mountFavientsPanel` in
- * `app-gmt/main.tsx`).
- * `desktopOnly` hides the button below the mobile breakpoint — the Explorer wants that
- * (the shelf is a dedicated tab on phones); fluid-toy doesn't.
+ * FavientsToggleButton — My Gradients in an app's top bar (Fluid Toy, Deep Zoom): the gradient window
+ * on its Presets, and away again. GMT has it in the System menu.
  */
-
 import React from 'react';
 import { FavientsIcon } from './FavientsIcon';
-import { useFavientsPanelShown, toggleFavientsPanel } from '../store/favientsPanelPersist';
+import { toggleMyGradients, useStudioWindowOpen } from '../store/gradientStudio';
 import { TopBarToggle } from '../../components/TopBarToggle';
 
-export const FavientsToggleButton: React.FC<{ desktopOnly?: boolean; className?: string }> = ({
-  desktopOnly = false,
-  className = '',
-}) => {
-  const shown = useFavientsPanelShown();
-  return (
-    <TopBarToggle
-      active={shown}
-      onClick={toggleFavientsPanel}
-      title="Show or hide My Gradients (saved gradients)"
-      desktopOnly={desktopOnly}
-      icon={<FavientsIcon />}
-      label="My Gradients"
-      activeClassName="text-accent-300 bg-line/10"
-      inactiveClassName="text-fg-muted hover:text-fg hover:bg-line/10"
-      className={className}
-    />
-  );
-};
+export const FavientsToggleButton: React.FC = () => (
+  <TopBarToggle
+    active={useStudioWindowOpen()}
+    onClick={toggleMyGradients}
+    title="Your saved gradients, in the gradient window"
+    icon={<FavientsIcon />}
+    label="My Gradients"
+    activeClassName="text-accent-300 bg-line/10"
+    inactiveClassName="text-fg-muted hover:text-fg hover:bg-line/10"
+  />
+);
 
 export default FavientsToggleButton;

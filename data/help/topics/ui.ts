@@ -104,18 +104,19 @@ Select 2+ knots to reveal **bracket handles**:
 - **Drag the [ ] brackets** on either side to scale/compress the selection. Dragging a bracket past the opposite side inverts the knot order.
 - **Ctrl+Drag the selection area** to duplicate the selected knots.
 
-## Presets
-Click the **Presets** button (top-right) to load predefined gradients, or Copy/Paste gradients as JSON.
+## Presets, Curves, Adjust and Paint
+The tabs above the bar open under the knots, one at a time. **Presets** has every gradient you can choose; the others change the whole gradient at once. Click a knot and its colour, position, bias and interpolation take their place; click it again to go back.
 
 ## Context Menu
-Right-click the track to:
+Right-click the bar, or press **☰**, for:
+- **Copy** and **Paste** gradients.
 - **Distribute**: Evenly space selected knots.
 - **Invert**: Flip the gradient.
 - **Double Stops**: Increase resolution.
 - **Bias Handles**: Toggle visibility of bias diamond handles.
 - **Reset Default**: Restore the gradient to its default state.
 - **Delete Selected**: Remove all currently selected knots.
-- **Output Mode**: Switch color space (sRGB, Linear, Inverse ACES).
+- **Output**: Switch color space (sRGB, Linear, Inverse ACES).
 `
     },
     'ui.histogram': {

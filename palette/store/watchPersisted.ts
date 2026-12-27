@@ -1,7 +1,7 @@
 /**
  * watchPersisted — the shared "mirror a store slice to localStorage, debounced" seam.
  *
- * Both palette persisters (favientsPanelPersist, paletteFiltersPersist) had the identical
+ * The palette's persisters (paletteFiltersPersist is the one left) had the identical
  * shape: subscribe to the engine store, reference-gate on a slice that only changes when its
  * own action runs (so the fires-on-every-change subscription stays cheap), then debounce a
  * write-back. This is that shape, once — the per-consumer parts (`select`, `write`) stay.

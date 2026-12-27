@@ -26,10 +26,8 @@
  * And it puts the store's `cameraMode` on 'Fly' (stage N5), so the timeline leaves Space to the
  * navigation.
  *
- * The palette suite's two panels (stage 5) are entries of the same manifest, and their mounts
- * come right after it: `mountFavientsPanel` and `mountGradientStudio` both act on panels the
- * manifest has to have registered first, and a call made too early does nothing and says
- * nothing (the `@assumption` in palette/installFavients.ts).
+ * The gradient window (stage 5) is an entry of the same manifest, and `mountGradientStudio`
+ * comes right after it.
  */
 
 import { applyPanelManifest } from '../engine/PanelManifest';
@@ -37,12 +35,8 @@ import { useEngineStore } from '../store/engineStore';
 import { safeLocalGet, safeLocalSet } from '../store/safeLocalStorage';
 import { DeepZoomPanels } from './panels';
 import { feedbackPanelEntry } from '../engine-gmt/feedback';
-import { favientsPanelEntry, mountFavientsPanel } from '../palette/installFavients';
 import { gradientStudioPanelEntry, mountGradientStudio } from '../palette/installGradientStudio';
 
-/** This app's own key for where the My Gradients window sits. Without one it would read and
- *  write app-gmt's (the favourites themselves are shared across the apps on purpose). */
-export const DZ_FAVIENTS_PANEL_KEY = 'deep-zoom.favients.panel';
 /** '1' once the right dock has been left open in this app, '0' once left folded; absent on a first visit. */
 const DZ_RIGHT_DOCK_KEY = 'gmt.deepZoom.rightDockOpen';
 
@@ -53,16 +47,9 @@ export const setupDeepZoom = () => {
     applyPanelManifest([
         ...DeepZoomPanels,
         feedbackPanelEntry(),
-        // My Gradients: a floating window (it can be docked), and the Gradient Studio, which
-        // only floats. Their components were registered by registerFeatures.ts.
-        favientsPanelEntry({ dock: 'right', order: 90 }),
+        // The gradient window. Its component was registered by registerFeatures.ts.
         gradientStudioPanelEntry(),
     ]);
-    // Closed at first run: this app opens on the picture, and the top bar's My Gradients
-    // button (main.tsx) and All in a gradient's Choose both bring it up. No picker here,
-    // so its filter prefs are not restored. It first opens at the picture's left edge, clear of
-    // the left dock (320 px wide, measured 2026-10-09). Then the Studio's close watcher.
-    mountFavientsPanel({ storageKey: DZ_FAVIENTS_PANEL_KEY, paletteFilters: false, open: false, float: { x: 336 } });
     mountGradientStudio();
     useEngineStore.getState().setDockCollapsed('left', false);
     // F2: folded on a first visit, then as it was left (see the header for why not `setDockCollapsed`).

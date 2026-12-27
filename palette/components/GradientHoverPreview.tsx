@@ -2,9 +2,9 @@
  * GradientHoverPreview — the shared "hover a thumbnail → grow it + show its name" overlay.
  * A zoomed copy plus a name/details tooltip, positioned at screen coords.
  *
- * THREE consumers, not two — grep `GradientHoverPreview`: PickerWall, FavientsPanel and
+ * THREE consumers, not two — grep `GradientHoverPreview`: PickerWall, PresetsFace and
  * EasingPicker. Portaled to <body> with a high z so it escapes the clipping + transform
- * of a floating DraggableWindow (the Favients panel) — a plain fixed child would be
+ * of a scrolling or floating panel — a plain fixed child would be
  * clipped to the panel.
  *
  * The caller supplies a `paint` callback, so the source need not be a gradient at all:

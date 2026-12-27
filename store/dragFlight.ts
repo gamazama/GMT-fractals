@@ -7,7 +7,7 @@
  * `hooks/useDragInFlight.ts`, which wired it to window drag events, went with the first
  * Explorer shell, and knip cannot see that because the harness is a knip entry.
  *
- * The model mirrors FavientsPanel's existing `depth.current` tracker: enter ++ /
+ * The model mirrors the My Gradients panel's old `depth.current` tracker: enter ++ /
  * leave --, captured/reset at the 0↔1 boundary, hard-reset on drop/dragend. Only
  * `DataTransfer.types` is readable mid-drag (getData is blocked until drop), so a
  * consumer's drag-visibility keys off `types`.
@@ -34,7 +34,7 @@ export type DragFlightEvent =
  * Reducer for window-level drag tracking. `enter` captures the MIME types on the
  * outermost enter only (depth 0→1) so nested element enters don't clobber them;
  * `leave` decrements and resets when depth returns to 0; `end` (drop/dragend)
- * hard-resets. Mirrors FavientsPanel's `depth.current` pattern, made pure.
+ * hard-resets. That pattern, made pure.
  */
 export const dragFlightReducer = (s: DragFlightState, e: DragFlightEvent): DragFlightState => {
     switch (e.kind) {

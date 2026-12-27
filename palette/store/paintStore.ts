@@ -30,7 +30,7 @@
  * state, and the autosaved session carries the working gradient, which is what Apply writes.
  *
  * TWO HOSTS (2026-09-26). Moved from `gradient-explorer/v2/paint/` with the face
- * (`palette/components/paint/`) so GMT's Gradient Studio can host it. "The hero", "the tray" and
+ * (`palette/components/paint/`) so the gradient panel can host it. "The hero", "the tray" and
  * "the working gradient" above are the Explorer's names; in the Studio the bar is the Studio's
  * own, and the gradient is the DDFS param it is pointed at. Where an Apply lands is the host's
  * `PaintSink` (below) — the one thing that differs between them.
@@ -152,7 +152,7 @@ export const hasPainting = (): boolean => !!usePaintStore.getState().session?.ch
 
 /**
  * WHERE AN APPLY LANDS — the host's gradient, through a registered sink (2026-09-26). The face
- * moved here from `gradient-explorer/v2/paint/` so GMT's Gradient Studio can host it too, and the
+ * moved here from `gradient-explorer/v2/paint/` so the gradient panel can host it too, and the
  * two hosts keep their gradient in different places: the Explorer folds into its working stops
  * document (`gradient-explorer/v2/paint/workingPaintSink.ts`), the Studio writes the DDFS param it
  * is pointed at (`palette/store/gradientStudio.ts`). The sink's `write` runs INSIDE the Apply's

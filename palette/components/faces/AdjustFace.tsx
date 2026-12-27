@@ -1,7 +1,7 @@
 /**
  * AdjustFace — the Adjust face's three bins of dials and its Cancel / Apply, shared by the
- * Gradient Explorer's tray (`gradient-explorer/v2/Tray.tsx`) and GMT's Gradient Studio
- * (`palette/components/GradientStudioPanel.tsx`). Moved here from the Explorer's Tray on
+ * Gradient Explorer's tray (`gradient-explorer/v2/Tray.tsx`) and the gradient panel
+ * (`palette/components/GradientPanel.tsx`). Moved here from the Explorer's Tray on
  * 2026-09-26, verbatim but for one seam: APPLY is the host's (`onApply`), because what a bake
  * folds into differs — the Explorer's working stops document, the Studio's DDFS param. Cancel and
  * Reseed act on the dials, which both hosts share (the `paletteGenerator` DDFS slice).

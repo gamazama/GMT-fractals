@@ -23,7 +23,7 @@
  *     card's left edge — the one face that grows to a pane.
  *   • Curves — the channel graph over the working base (moved here from the hero's expander).
  *     The face itself is `palette/components/faces/CurvesFace.tsx` since 2026-09-26, shared with
- *     GMT's Gradient Studio; so is Adjust's (`faces/AdjustFace.tsx`, its Apply is `applyAdjust`).
+ *     the gradient panel; so is Adjust's (`faces/AdjustFace.tsx`, its Apply is `applyAdjust`).
  *   • Adjust — three containers (owner, 2026-09-07): Hue rotate · Chroma · Contrast |
  *     Phase · Repeats · Posterize | Noise: Strength · Noise: Frequency · Targets. Standard GMT
  *     sliders, descriptions as tooltips, no keyframe diamonds (V4). Reworked 2026-09-13: a

@@ -191,7 +191,7 @@ const resetBareCurveSpace = (): void => {
  * exactly as a picked one does. A STOP gradient: the first gesture on the ramp edits it.
  */
 /** The wall's toggle is a remembered preference (owner, 2026-09-25: "minimize can be remembered"). */
-// The Paint face (shared with GMT's Gradient Studio since 2026-09-26) applies through a sink
+// The Paint face (shared with the gradient panel since 2026-09-26) applies through a sink
 // each host registers; the Explorer's lands on the working gradient. At module scope, so it is in
 // place before the first Apply whatever mounts first.
 installWorkingPaintSink();

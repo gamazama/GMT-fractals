@@ -1,8 +1,8 @@
 /**
- * FaceTabs — the tab row that opens a gradient's faces (Curves, Adjust, Paint…), shared by the
- * Gradient Explorer's hero (`gradient-explorer/v2/WorkingHero.tsx`) and GMT's Gradient Studio
- * (`palette/components/GradientStudioPanel.tsx`). Moved out of WorkingHero on 2026-09-26, verbatim;
- * both hosts pass it to the editor as `stripAside`, so it sits in the bar's control row.
+ * FaceTabs — the tab row that opens a gradient's faces (Curves, Adjust, Paint…) in the Gradient
+ * Explorer's hero (`gradient-explorer/v2/WorkingHero.tsx`), which passes it to the editor as
+ * `stripAside`, so it sits in the bar's control row, joined to the tray under it. (The gradient panel
+ * has its tabs above the bar, apart from its tray: `palette/components/GradientPanel.tsx`.)
  *
  * The Explorer's record of the design, as it was written there:
  *

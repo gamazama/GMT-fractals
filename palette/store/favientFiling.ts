@@ -52,7 +52,7 @@ export const fileFavientInto = (group: string, p: FavientDragPayload): void => {
   // Match by id first, then by CONTENT. The content match is what stops a catalogue tile —
   // or the working hero, whose payload carries no `favId` — from becoming a second copy of
   // a gradient already on the shelf: dropping it on another group MOVES the one you have.
-  // `FavientsPanel`'s own drop has always done this (grep `putAt`); the rail's did not,
+  // Presets' own drop (`faces/PresetsFace.tsx`) has always done this (grep `putAt`); the rail's did not,
   // which is the divergence the 2026-09-09 re-audit found.
   const sig = favientSig(p.config);
   const existing = p.favId

@@ -982,7 +982,6 @@ export const WorkingHero: React.FC<Props> = ({ derived, source, tray, onTray, on
                   <InputSkinProvider skin="soft">
                     <AdvancedGradientEditor
                       ref={editorRef}
-                      chrome="strip"
                       // A marquee that wanders off the knots becomes a drag of the whole
                       // gradient, and comes back if you do. `pointerGradientDrag` dispatches
                       // the ordinary drag events, so the rail's chips, the wall's bands and
@@ -1015,8 +1014,7 @@ export const WorkingHero: React.FC<Props> = ({ derived, source, tray, onTray, on
                       stripHint={gesture ? <HalfHint className="group-hover/strip:opacity-100">Apply</HalfHint> : undefined}
                       stripAside={
                         /* the TRAY'S TAB ROW — the segmented control whose open segment is a tab
-                           with a tongue into the tray. Shared with GMT's Gradient Studio since
-                           2026-09-26; its design record is in palette/components/faces/FaceTabs.tsx. */
+                           with a tongue into the tray; its design record is in palette/components/faces/FaceTabs.tsx. */
                         <FaceTabs tabs={tabs} open={tray} onOpen={onTray} phone={phone} />
                       }
                       inspectorHost={inspectorEl}

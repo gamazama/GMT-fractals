@@ -1,7 +1,7 @@
 /**
  * CurvesFace — the channel graph over a gradient's base, shared by the Gradient Explorer's tray
- * (`gradient-explorer/v2/Tray.tsx`) and GMT's Gradient Studio
- * (`palette/components/GradientStudioPanel.tsx`). Moved here from the Explorer's Tray on
+ * (`gradient-explorer/v2/Tray.tsx`) and the gradient panel
+ * (`palette/components/GradientPanel.tsx`). Moved here from the Explorer's Tray on
  * 2026-09-26, verbatim but for its input: it reads `CurvesFaceDerived` (base / final / ramp)
  * instead of the Explorer's `WorkingDerived`, which has those three fields and passes as is.
  * The curves themselves live in `generatorStore` (tracks, Detail, Smooth, the axes), which both

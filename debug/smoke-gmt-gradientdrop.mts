@@ -86,7 +86,7 @@ const HELPERS = `(() => {
   window.__gdNames = function () { try { return JSON.parse(localStorage.getItem('gmt.favients') || '[]').map(function (f) { return f.name; }); } catch (e) { return []; } };
   window.__gdToasts = function () { return Array.prototype.map.call(document.querySelectorAll('button[title="Dismiss"]'), function (b) { return b.textContent || ''; }).join(' | '); };
   window.__gdClearToasts = function () { Array.prototype.forEach.call(document.querySelectorAll('button[title="Dismiss"]'), function (b) { b.click(); }); return true; };
-  window.__gdPanelOpen = function () { var p = (window.__store.getState().panels || {})['Favients']; return !!(p && p.isOpen); };
+  window.__gdPanelOpen = function () { var p = (window.__store.getState().panels || {})['GradientStudio']; return !!(p && p.isOpen); };
   // Count scene loads: every scene entrance calls the store's loadScene at call time.
   if (!window.__gdSpied) {
     var orig = window.__store.getState().loadScene;
@@ -135,7 +135,7 @@ async function main() {
   const bootNavigations = navigations;
 
   // ── [1] a GX gradient PNG, panel closed ─────────────────────────────────
-  await page.evaluate(`window.__store.getState().togglePanel('Favients', false)`);
+  await page.evaluate(`window.__store.getState().togglePanel('GradientStudio', false)`);
   await page.waitForTimeout(300);
   const panelClosed = !(await page.evaluate('window.__gdPanelOpen()'));
   const before1 = await names(page);
@@ -146,7 +146,7 @@ async function main() {
   check('[1] a GX gradient PNG dropped on GMT lands on the shelf under its own name',
     after1.length === before1.length + 1 && after1.includes('Smoke Drop Teal'), `${before1.length} → ${after1.length}`);
   check('[1] the toast says it imported, and nothing says scene', /Imported 1 gradient/.test(t1) && !/Couldn't read a scene|Loaded "/.test(t1), t1);
-  check('[1] the My Gradients panel, closed before the drop, is open after it (the reveal)',
+  check('[1] the gradient window, closed before the drop, is open after it (the reveal)',
     panelClosed && (await page.evaluate('window.__gdPanelOpen()')) === true, `closed before: ${panelClosed}`);
 
   // ── [2] the stripped copy ───────────────────────────────────────────────

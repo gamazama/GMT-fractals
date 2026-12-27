@@ -1,7 +1,7 @@
 /**
  * favientDnd — the drag-and-drop payload contract for dragging a favourite gradient
  * out of the Favients panel onto an apply target (e.g. a generator source slot).
- * Shared by the drag source (FavientsPanel) and any drop target.
+ * Shared by the drag source (faces/PresetsFace) and any drop target.
  */
 
 import type { GradientConfig } from '../../types';

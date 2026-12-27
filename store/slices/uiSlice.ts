@@ -417,7 +417,7 @@ export const createUISlice: StateCreator<EngineStoreState & EngineActions, [["zu
 
         // Replace the entry with a NEW object rather than mutating isOpen in
         // place. Subscribers that detect panel changes by reference equality
-        // (e.g. favientsPanelPersist's open-state watcher) would otherwise miss
+        // (`palette/store/watchPersisted.ts`) would otherwise miss
         // a pure open/close toggle, since the entry reference stayed identical —
         // that's why a closed Favients shelf reopened on reload.
         const p = panels[id] = { ...panels[id], isOpen: nextState };

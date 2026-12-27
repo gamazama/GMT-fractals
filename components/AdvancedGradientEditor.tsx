@@ -1,10 +1,11 @@
 
 /**
- * AdvancedGradientEditor — the stops editor, shared by three hosts: app-gmt's DDFS gradient
- * param (`chrome="full"`), the palette suite's generator panel, and the Gradient Explorer
- * v2 hero (`chrome="strip"`). It owns the strip, the knot track, the bias handles, the
- * selection brackets and the marquee; undo is the host's, through the bracket contract on
- * `AdvancedGradientEditorProps` (interface (d)).
+ * AdvancedGradientEditor — the stops editor, in two arrangements (`layout`): 'panel', every app's
+ * gradient param (`palette/components/GradientPanel.tsx`), and 'hero', the Gradient Explorer's.
+ * It owns the strip, the knot track, the bias handles, the selection brackets, the marquee, the ☰
+ * and the knot's inspector; undo is the host's, through the bracket contract on
+ * `AdvancedGradientEditorProps` (interface (d)). An app without the palette suite gets it bare from
+ * AutoFeaturePanel, its inspector under the knots.
  *
  * Touch (Phase F, 2026-09-10). Every drag runs on POINTER events — `onPointerDown` plus
  * window `pointermove` / `pointerup` / `pointercancel` — so a finger moves knots, bias
@@ -17,7 +18,7 @@
  *     v2 hero's marquee-escape handoff and every close-on-outside-press listener still need.
  *     See `startDrag`, which carries the measurement.
  *   • `showBias` treats SELECTION as hover on a coarse pointer, because a finger never
- *     hovers and the strip chrome gates the handles on hover.
+ *     hovers and the handles show on hover.
  * Guard: `npm run smoke:ge-phone` step [7] — a CDP touch drag on `[data-gx-knot]` must move
  * a stop in `window.__gxWorking().config.stops`; it is red against the pre-conversion file.
  * The desktop path is guarded by `npm run smoke:ge-hero` and `npm run smoke:ge-tray`, which
@@ -26,9 +27,9 @@
  * RAMP MODE (ADR-0122, 2026-09-14). When the VALUE is a ramp gradient (`stops: []` + `ramp`) the
  * editor is a view of 256 texels with one way in: the bar paints the ramp, there are no knots, no
  * knot-track insertion, no selection marquee, no colour drop, no keyboard nudges,
- * no blend chooser (it is inert on a ramp), and an "Add stops" button sits where the blend chooser
- * was (full chrome: the header; strip chrome: the blend · output · menu row) and at the head of
- * the menu's Actions. A marquee begun on the bar still runs when the host set `marqueeEscape` —
+ * no blend chooser (it is inert on a ramp), and an "Add stops" button (hero: where the blend chooser
+ * was; panel: in the empty knot track) and at the head of the menu's Actions. A marquee begun on
+ * the bar still runs when the host set `marqueeEscape` —
  * it draws nothing and selects nothing, but GE v2's escape into a whole-gradient drag keeps
  * working on a ramp. Every rule is a pure function in `components/gradient/rampMode.ts`; this
  * file adds only the JSX. A stop value renders and behaves exactly as before.
@@ -48,7 +49,7 @@
  * `editAction(() => emitChange(...))` — the same one undo step Invert is, on whatever history the
  * host brackets; Cancel / Escape / the ☰ commit nothing. Offered only while the knots ARE what
  * the bar shows (`reduceBlocked`), and closed if the value stops being a reducible stop gradient.
- * No host wiring: app-gmt gets it through the same menu. Strip chrome also shows the quiet
+ * No host wiring: app-gmt gets it through the same menu. The hero also shows the quiet
  * "N stops" count beside the blend chooser (`data-gx-stop-count`), where a ramp shows Add stops.
  * Guard: `npx tsx debug/smoke-ge-reduce.mts` (→ `npm run smoke:ge-reduce`; the popup, a real mouse
  * and a phone) and `npx tsx debug/test-palette-reducestops.mts` [5] (the menu item's gating).
@@ -67,14 +68,16 @@ import {
     editorEmitConfig,
     editorBarSource,
     paintStripPixels,
-    barTexels256,
 } from './gradient/rampMode';
 import { getGradientStopFitter, subscribeGradientStopFitter } from './gradient/gradientStopFitter';
 import { getGradientStopReducer, subscribeGradientStopReducer, type GradientReducePlan } from './gradient/gradientStopReducer';
 import { safeLocalGet, safeLocalSet } from '../store/safeLocalStorage';
 import { ReduceStopsPopup } from './gradient/ReduceStopsPopup';
 
-/** Strip-chrome preview width in px — sampled per pixel, wider than any hero (see previewWide). */
+/** 'panel': a knot's picker opens on the colour field and the knot's fields, which fit a side panel. */
+const PANEL_PICKER: PickerMode[] = ['spectrum', 'stop', 'swatches'];
+
+/** The bar's preview width in px — sampled per pixel, wider than any hero (see previewWide). */
 const STRIP_PREVIEW_W = 1536;
 import { stopOps } from '../utils/stopOps';
 import { copyText, pasteText } from '../utils/textClipboard';
@@ -82,7 +85,8 @@ import { isRampString } from '../utils/gradientRamp';
 import { showToast } from '../engine/store/toastStore';
 import Slider from './Slider';
 import { z } from './ui';
-import EmbeddedColorPicker from './EmbeddedColorPicker';
+import { Act } from './ui/Act';
+import EmbeddedColorPicker, { type PickerMode } from './EmbeddedColorPicker';
 import Dropdown from './Dropdown';
 import { useStoreCallbacks } from './contexts/StoreCallbacksContext';
 import { useInteractionGesture } from '../engine/hooks/useInteractionDrag';
@@ -90,14 +94,6 @@ import { collectHelpIds } from '../utils/helpUtils';
 import { ContextMenu as PresetMenu } from './gradient/GradientContextMenu';
 import { MenuIcon } from './Icons';
 import { useRenderPause } from '../hooks/useRenderPause';
-import {
-    getGradientEditorEntrances,
-    subscribeGradientEditorEntrance,
-} from './gradient/gradientEditorEntrance';
-import {
-    getGradientFavientsBridge,
-    subscribeGradientFavientsBridge,
-} from './gradient/gradientFavients';
 import { buildGradientMenu } from './gradient/gradientActions';
 
 // Host-agnostic InteractionSession token (ADR-0061) for the continuous
@@ -126,6 +122,8 @@ interface DragPayload {
     initialKnots: AdvancedGradientKnot[];
     /** The pointer that started it. A second finger's moves are not this drag's (Phase F). */
     pointerId: number;
+    /** 'panel': a press on the one selected knot. Released without a move, it lets go of the knot. */
+    letGo?: boolean;
 }
 
 
@@ -151,52 +149,45 @@ interface AdvancedGradientEditorProps {
     onEditStart?: () => void;
     onEditEnd?: () => void;
     edit?: (mutate: () => void) => void;
-    /** Generic identity of the DDFS param this editor edits (set by AutoFeaturePanel
-     *  when the editor is a feature-panel gradient widget). Forwarded to the host
-     *  header entrances so Choose can resolve the matching send target. */
+    /** Generic identity of the DDFS param this editor edits, for a gradient dropped on its bar
+     *  (`data-gradient-param`, palette/core/gradientDrop.ts). */
     featureId?: string;
     paramKey?: string;
     /**
-     * Chrome (additive, 2026-09-03, Gradient Explorer v2 hero — plans/ge-v2-design.md §5.1):
-     *   'full'  (default) — the header row (expand toggle, blend/output space indicators, the
-     *            host entrance, the clipboard menu) above the strip; the inspector collapses
-     *            behind the toggle. Every existing host renders this.
-     *   'strip' — NO header row: the strip + knot track are the whole top edge, the inspector
-     *            is always available below (it shows when a knot is selected), and the
-     *            blend/output-space indicators + the clipboard menu sit in the inspector's LEFT
-     *            column next to the host's `stripAside`, beside the colour picker. No raised
-     *            backdrop. The host entrances are not rendered (the v2 hero and the Studio have their own ♥).
+     * 'hero' (default, the Gradient Explorer): the control row sits under the knots, with the stop
+     *        count, the blend chooser and a ☰ of Actions and View; a knot's interpolation, position
+     *        and bias are a mode of its colour picker.
+     * 'panel' (a gradient param): the row sits ABOVE the bar and holds `stripAside`, `rowEnd` and
+     *        the whole ☰, so nothing comes between the knots and what is open under them; the
+     *        knot's colour comes first, then its fields, Remove and the blend, and a click on the
+     *        selected knot lets go of it (owner, 2026-12-27).
      */
-    chrome?: 'full' | 'strip';
-    /** Height of the colour strip in px (default 32, the panel size). The v2 hero uses ~60. */
+    layout?: 'hero' | 'panel';
+    /** Height of the colour strip in px (default 34, the panel's). The v2 hero uses ~60. */
     stripHeight?: number;
     /** Host override for the inspector colour picker's fixed Palette row (hex strings). The
      *  v2 hero feeds its working palette here so there is ONE palette, not two. */
     pickerPalette?: string[];
-    /** Strip chrome only: host items for the inspector's LEFT column (the v2 hero puts its
-     *  Curves / Adjust toggles here). With a knot selected they stack down the left of the
-     *  colour picker, which is wide enough to lend the space; with nothing selected they lie
-     *  in one line with the blend / output / menu items. */
+    /** Host items at the left of the control row: its tabs. */
     stripAside?: React.ReactNode;
-    /** Strip chrome only (additive, 2026-09-07, GE v2 Phase C — plans/ge-v2-figma/trays-spec.md):
-     *  an element to PORTAL the stop inspector into. The v2 hero hangs a tray under its card
-     *  and the inspector is one of the tray's faces, so with a host given the inspector (the
-     *  colour picker + the stop column) renders THERE instead of under the strip, and the strip
-     *  row keeps only `stripAside` + blend / output / menu. `onSelectionChange` tells the host
-     *  when to show that face. Every other host is unchanged (no host → today's layout). */
+    /** 'panel': host items at the right of the control row, before the ☰. */
+    rowEnd?: React.ReactNode;
+    /** An element to PORTAL the knot's inspector into: one of the faces of the host's tray.
+     *  `onSelectionChange` tells the host when to show that face. `null` = a host whose tray is not
+     *  mounted yet; left out = no tray, and the inspector sits under the knots. */
     inspectorHost?: HTMLElement | null;
-    /** Fires with the number of selected knots whenever it changes (strip chrome hosts). */
+    /** Fires with the number of selected knots whenever it changes. */
     onSelectionChange?: (count: number) => void;
-    /** Strip chrome only: which corners of the bar are rounded. 'bottom' when the host stacks
+    /** Which corners of the bar are rounded. 'bottom' when the host stacks
      *  a source half on top of the strip (the v2 hero's split ramp) so the two read as one bar. */
     stripCorners?: 'all' | 'bottom';
-    /** 'strip' chrome: paint THIS gradient on the bar instead of the edited stops — the v2
+    /** Paint THIS gradient on the bar instead of the edited stops — the v2
      *  hero passes the pipeline's RESULT while Adjust / curves are live over an edited
      *  document (measured 2026-09-07: after a Curves bake the bar showed the stops document,
      *  so Adjust moved the palette swatches and not the ramp). The knots stay the document's. */
     previewConfig?: GradientConfig;
     /**
-     * 'strip' chrome: paint the bar from THIS 256-texel ramp, in preference to any stops.
+     * Paint the bar from THIS 256-texel ramp, in preference to any stops.
      *
      * It is the pipeline's OUTPUT, and it is what the bar should show whenever the pipeline is
      * doing anything: the stops route goes ramp → fit → stops → resample, and the fit is both
@@ -210,16 +201,16 @@ interface AdvancedGradientEditorProps {
      * when that is no longer what the bar shows (`knotsStale`).
      */
     previewRamp?: RGB[];
-    /** 'strip' chrome: the host is giving the portalled inspector picker REAL vertical room
+    /** The host is giving the portalled inspector picker REAL vertical room
      *  (the v2 tray on a phone), so a narrow mount opens instead of starting folded. Passed
      *  straight through — @see EmbeddedColorPicker's `roomy`. */
     pickerRoomy?: boolean;
-    /** 'strip' chrome: a single click on the bar (not on a bias handle) — the v2 hero's
+    /** A single click on the bar (not on a bias handle) — the v2 hero's
      *  BAKE gesture while a face is open (C.9). Absent = the bar takes no single click. */
     onStripClick?: () => void;
-    /** 'strip' chrome: the bar's tooltip while onStripClick is set. */
+    /** The bar's tooltip while onStripClick is set. */
     stripTitle?: string;
-    /** 'strip' chrome: an element rendered inside the bar (the hero's instant hover hint);
+    /** An element rendered inside the bar (the hero's instant hover hint);
      *  the bar carries the `group/strip` class for it. */
     stripHint?: React.ReactNode;
     /**
@@ -251,7 +242,7 @@ interface AdvancedGradientEditorProps {
      */
     menuLead?: ContextMenuItem[];
     /**
-     * 'strip' chrome: a host TOOL takes the bar and the knot track over — GE v2's Paint face,
+     * A host TOOL takes the bar and the knot track over — GE v2's Paint face,
      * whose brush paints on the bar (owner, 2026-09-24: "paint straight onto the hero instead of
      * there being stops"). While it is set the knots, bias handles, selection brackets, the
      * marquee, the bar's double-click and single click, colour drops and the ramp-mode label all
@@ -265,10 +256,6 @@ interface AdvancedGradientEditorProps {
      * @see docs/adr/0129-the-paint-face-paints-a-ramp.md
      */
     stripTakeover?: { bar: React.ReactNode; track?: React.ReactNode };
-    /** 'full' chrome: which surface this editor sits in, handed to every header entrance as
-     *  `host` (@see components/gradient/gradientEditorEntrance.ts). GMT's Gradient Studio passes
-     *  'studio' so its popout button does not offer to pop the Studio out of itself. Absent = no host. */
-    entranceHost?: string;
 }
 
 /**
@@ -363,7 +350,7 @@ const KnotIcon = ({ color, isSelected, interpolation }: { color: string, isSelec
     </svg>
 );
 
-const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, AdvancedGradientEditorProps>(({ value, onChange, helpId, onEditStart, onEditEnd, edit, featureId, paramKey, chrome = 'full', stripHeight = 32, pickerPalette, stripAside, inspectorHost, onSelectionChange, stripCorners = 'all', pickerRoomy, previewRamp, onStripClick, stripTitle, stripHint, previewConfig, marqueeEscape = Infinity, onMarqueeEscape, onAddStops, menuLead, stripTakeover, entranceHost }, ref) => {
+const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, AdvancedGradientEditorProps>(({ value, onChange, helpId, onEditStart, onEditEnd, edit, featureId, paramKey, layout = 'hero', stripHeight = 34, pickerPalette, stripAside, rowEnd, inspectorHost, onSelectionChange, stripCorners = 'all', pickerRoomy, previewRamp, onStripClick, stripTitle, stripHint, previewConfig, marqueeEscape = Infinity, onMarqueeEscape, onAddStops, menuLead, stripTakeover }, ref) => {
     // --- PARSE POLYMORPHIC INPUT ---
     // Extract Stops and ColorSpace from input. Default to sRGB if legacy array.
     const { stops, colorSpace, blendSpace } = useMemo(() => {
@@ -500,16 +487,13 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
     selectedIdsRef.current = selectedIds;
     const stopsRef = useRef(stops);
     stopsRef.current = stops;
-    const [isExpandedState, setIsExpanded] = useState(true);
-    // Strip chrome has no toggle: the inspector is always reachable.
-    const isExpanded = chrome === 'strip' ? true : isExpandedState;
     /** Default OFF on a phone (owner, 2026-09-11: "in mobile we should hide the bias handles
      *  by default"). They are a fine-adjustment affordance drawn at mouse scale, and on a
      *  390 px bar they crowd the knots a finger is trying to hit. The ☰ menu's "Bias handles"
      *  item turns them on, so nothing becomes unreachable — and `showBias` below still gates
      *  them on a SELECTION there, so even switched on they appear only when you mean them. */
     const [isBiasHandlesVisible, setIsBiasHandlesVisible] = useState(() => !COARSE_POINTER);
-    // 'strip' chrome: the bias handles show only while the pointer is over the bar (C.7,
+    // The bias handles show only while the pointer is over the bar (C.7,
     // owner 2026-09-07: "hero bias handles to only be visible when over the gradient").
     const [stripHover, setStripHover] = useState(false);
     /**
@@ -563,9 +547,9 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
     const previewing = !!reducePreview;
     /** A host tool holds the bar and the track (`stripTakeover`): the knot gestures stand down
      *  through the affordances, the bar's own clicks and the gutters' paint below. */
-    const taken = chrome === 'strip' && !!stripTakeover;
+    const taken = !!stripTakeover;
     const affordances = editorAffordances({ isRamp, knotsStale: knotsStale || previewing, canAddStops: !!onAddStops || !!stopFitter, takenOver: taken });
-    const showBias = affordances.knots && isBiasHandlesVisible && (chrome !== 'strip' || stripHover || (coarsePointer.current && selectedIds.size > 0));
+    const showBias = affordances.knots && isBiasHandlesVisible && (stripHover || (coarsePointer.current && selectedIds.size > 0));
     // Entering ramp mode drops any selection left from a stop value (an undo, a pick): the
     // ids point at nothing, and a live selection keeps the host's inspector face open.
     useEffect(() => {
@@ -601,19 +585,13 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
     const [colourDropAt, setColourDropAt] = useState<number | null>(null);
     const previewCanvasRef = useRef<HTMLCanvasElement>(null);
 
-    // Host-injected header entrances. Engine-core can't import palette, so it renders whatever the
-    // host registered through the gradientEditorEntrance seam — or nothing.
-    const entrances = useSyncExternalStore(subscribeGradientEditorEntrance, getGradientEditorEntrances);
-
-    // The editor's current gradient as a config — handed to the header entrances (what the ♥
-    // keeps), and reused for the menu's "Save to My Gradients".
+    // The editor's current gradient as a config, for the menu.
     // On a ramp it is the ramp value itself — the knot array is empty, and `{ stops: [] }`
     // alone is a config of neither form (the shelf would refuse it).
     const currentConfig = useMemo<GradientConfig>(
         () => rampValue ?? ({ stops: knots, colorSpace, blendSpace }),
         [rampValue, knots, colorSpace, blendSpace],
     );
-    const entranceContext = { config: currentConfig, featureId, paramKey, host: entranceHost };
 
     /** Blend space under the cursor in BlendSpacePicker — preview only, never emitted. */
     const [hoverBlend, setHoverBlend] = useState<BlendColorSpace | null>(null);
@@ -625,45 +603,32 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
     // did), so it stays a faithful colour preview. Memoised so unrelated re-renders
     // (selection / marquee / expand) don't re-sample 256 texels.
     // WHAT THE BAR PAINTS — `editorBarSource` (components/gradient/rampMode.ts): the host's
-    // `previewRamp` (strip chrome only), else a RAMP-form gradient on screen (`previewConfig` or
+    // `previewRamp`, else a RAMP-form gradient on screen (`previewConfig` or
     // the value) as its texels, else stops (`previewConfig.stops` or the knots, as always). A ramp
     // config walked as stops painted black here before ADR-0122's ramp mode.
     // Keyed on `rampValue`, not `value`: it is null for every stop value, so a host handing a
     // fresh-but-equal stop config each render does not repaint the 1536 px strip.
     const barSource = useMemo(
-        () => editorBarSource({ stopsPreview: reducePreview?.stops, previewRamp: chrome === 'strip' ? previewRamp : undefined, previewConfig, value: rampValue ?? knots, knots }),
-        [chrome, previewRamp, previewConfig, rampValue, knots, reducePreview],
+        () => editorBarSource({ stopsPreview: reducePreview?.stops, previewRamp, previewConfig, value: rampValue ?? knots, knots }),
+        [previewRamp, previewConfig, rampValue, knots, reducePreview],
     );
     // Hovering a chip in BlendSpacePicker re-renders THIS strip in that mode. It takes
     // precedence over the host's previewConfig so the hover always wins visually, and it
     // never emits — leaving the row restores the committed mode.
     const previewBlend = reducePreview?.blendSpace ?? hoverBlend ?? previewConfig?.blendSpace ?? blendSpace;
-    // 'strip' chrome paints from `previewWide` below and never reads a texel of this, so it
-    // is not computed there: 256 oklab samples per keystroke of an Adjust dial, thrown away
-    // (measured 2026-09-11). The two END colours the gutters want come from `previewWide`
-    // instead — see `stripEnds`.
-    // Named for its one consumer, so it cannot be confused with the `previewRamp` PROP (which
-    // is strip chrome's, and is the pipeline's output rather than a render of these stops).
-    const fullChromeRamp = useMemo(
-        () => (chrome === 'strip' ? null : barTexels256(barSource, previewBlend)),
-        [barSource, previewBlend, chrome],
-    );
-    // Strip chrome (the v2 hero, ~1100 px wide): the preview samples the STOPS once per
+    // The v2 hero is ~1100 px wide: the preview samples the STOPS once per
     // display pixel instead of stretching the 256-texel ramp — a bilinear scale-up softened
     // every step edge into a little gradient, and nearest would band the smooth ones
     // (owner, 2026-09-07: pixelated only where it is stepped). A RAMP (the pipeline's own
     // output, or a ramp gradient) upsamples NEAREST: 1536 / 256 is exactly 6, so every texel is
-    // a clean 6 px run. Full chrome (GMT main) keeps the 256-texel canvas.
+    // a clean 6 px run.
     const previewWide = useMemo(
-        () => (chrome !== 'strip' ? null : paintStripPixels(STRIP_PREVIEW_W, barSource, previewBlend)),
-        [barSource, previewBlend, chrome],
+        () => paintStripPixels(STRIP_PREVIEW_W, barSource, previewBlend),
+        [barSource, previewBlend],
     );
 
-    /** 'strip' chrome only: the ramp's two END colours, for the 8 px gutters either side.
-     *  Read out of the strip buffer that is being painted anyway — they used to be
-     *  `previewRamp[0]` / `[255]`, which is what kept the whole 256-texel ramp alive here. */
+    /** The ramp's two END colours, for the 8 px gutters either side. */
     const stripEnds = useMemo(() => {
-        if (!previewWide) return null;
         const last = (STRIP_PREVIEW_W - 1) * 4;
         return {
             a: `rgb(${previewWide[0]} ${previewWide[1]} ${previewWide[2]})`,
@@ -676,24 +641,10 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
         if (!cv) return;
         const ctx = cv.getContext('2d');
         if (!ctx) return;
-        if (previewWide) {
-            const img = ctx.createImageData(STRIP_PREVIEW_W, 1);
-            img.data.set(previewWide);
-            ctx.putImageData(img, 0, 0);
-            return;
-        }
-        if (!fullChromeRamp) return;
-        const img = ctx.createImageData(256, 1);
-        for (let i = 0; i < 256; i++) {
-            img.data[i * 4] = fullChromeRamp[i].r;
-            img.data[i * 4 + 1] = fullChromeRamp[i].g;
-            img.data[i * 4 + 2] = fullChromeRamp[i].b;
-            img.data[i * 4 + 3] = 255;
-        }
-        // 256×1 backing store stretched by CSS to the strip's full width/height —
-        // the browser's display scaling smooths it into a continuous gradient.
+        const img = ctx.createImageData(STRIP_PREVIEW_W, 1);
+        img.data.set(previewWide);
         ctx.putImageData(img, 0, 0);
-    }, [fullChromeRamp, previewWide]);
+    }, [previewWide]);
 
     // --- OUTPUT LOGIC ---
     // Always emits the Object format if we detect we are in "Advanced Mode" (internal check), 
@@ -772,7 +723,7 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
     const openReduce = useCallback(() => {
         const r = containerRef.current?.getBoundingClientRect();
         const menuAt = menuAnchorRef.current ?? (r ? { x: r.left, y: r.bottom } : { x: 16, y: 16 });
-        // Never OVER the bar it previews: full chrome's ☰ sits above the strip (app-gmt), and a
+        // Never OVER the bar it previews: the panel's ☰ sits above the strip, and a
         // right-click lands on it, so the popup opens under the knot track, where the menu was
         // only in x. GE v2's ☰ is already below the track and keeps its place.
         const track = knotTrackRef.current?.getBoundingClientRect();
@@ -822,11 +773,6 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
         setSelectedIds(new Set<string>());
         editAction(() => emitChange(cfg.stops, cfg.colorSpace, cfg.blendSpace));
     }, [editAction, emitChange]);
-
-    const cycleColorSpace = () => {
-        const nextMode = colorSpace === 'srgb' ? 'linear' : colorSpace === 'linear' ? 'aces_inverse' : 'srgb';
-        editAction(() => emitChange(knots, nextMode));
-    };
 
     /** Commit a blend space chosen in BlendSpacePicker. Replaced `cycleBlendSpace`
      *  (owner, 2026-09-10) — see BlendSpacePicker for why cycling had to go. */
@@ -969,22 +915,19 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
 
     // Single source of truth for BOTH menus: the header dropdown and the right-click
     // track context menu build their items from `buildGradientMenu`, so the dropdown is
-    // a literal mirror of the context menu (gradients actions + Send to Favients +
-    // clipboard + view/blend/output toggles). The favients bridge is host-injected
-    // (subscribed for late registration); the dropdown shows the same "Send to Favients"
-    // the context menu does. Built at call time so `checked`/disabled stay fresh.
-    const favientsBridge = useSyncExternalStore(subscribeGradientFavientsBridge, getGradientFavientsBridge);
-    // In the v2 hero (the inspector is hosted) the menu keeps only its ACTIONS and VIEW
-    // sections (owner, 2026-09-07 evening): favients, interpolation, blend and output have
+    // a literal mirror of the context menu (gradient actions + clipboard + view/blend/output
+    // toggles). Built at call time so `checked`/disabled stay fresh.
+    // In the v2 hero the menu keeps only its ACTIONS and VIEW
+    // sections (owner, 2026-09-07 evening): interpolation, blend and output have
     // homes elsewhere there (the shelf, the inspector, the strip, Export). The CLIPBOARD
     // section has no home in GX and that is deliberate, not a gap (owner, 2026-09-13): Copy /
     // Paste gradient is intentionally absent from the Gradient Explorer — the path from GX
-    // to GMT is gradient → library (the shared `gmt.favients` collection) → GMT. app-gmt,
-    // which passes no `inspectorHost`, keeps the section.
+    // to GMT is gradient → library (the shared `gmt.favients` collection) → GMT. The panel keeps
+    // every section.
     // View ▸ Reset Default goes too (owner, 2026-09-24): the hero's New Gradient (the host's
     // `menuLead`) already starts from the same black → white. GMT keeps the item.
     const onlySections = (items: ContextMenuItem[]): ContextMenuItem[] => {
-        if (!inspectorHost) return items;
+        if (layout === 'panel') return items;
         const keep = new Set(['Actions', 'View']);
         let on = false;
         return items.filter((it) => {
@@ -1011,7 +954,7 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
         reduceStopsBlocked: reduceBlocked,
         takenOver: taken,
         offerStops: canOfferStops ? offerStops : undefined,
-    })), [knots, currentConfig, selectedIds, blendSpace, colorSpace, isBiasHandlesVisible, emitChange, editAction, handleCopy, handlePaste, favientsBridge, inspectorHost, emitConfig, affordances.addStops, addStops, stopReducer, openReduce, reduceBlocked, taken, canOfferStops, offerStops]);
+    })), [knots, currentConfig, selectedIds, blendSpace, colorSpace, isBiasHandlesVisible, emitChange, editAction, handleCopy, handlePaste, layout, emitConfig, affordances.addStops, addStops, stopReducer, openReduce, reduceBlocked, taken, canOfferStops, offerStops]);
     /** The ☰ dropdown and the bar's right-click: the host's `menuLead` above the shared list. */
     const menuWithLead = useCallback(
         (): ContextMenuItem[] => (menuLead?.length ? [...menuLead, ...buildMenuItems()] : buildMenuItems()),
@@ -1115,6 +1058,7 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
                  setSelectedIds(new Set());
              } else {
                  emitChange(knotsRef.current);
+                 if (payload.letGo && Math.hypot(e.clientX - payload.startX, e.clientY - payload.startY) < 4) setSelectedIds(new Set());
              }
              isDragRemovingRef.current = false;
              setIsDragRemoving(false);
@@ -1309,10 +1253,6 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
     const onSelectionChangeRef = useRef(onSelectionChange);
     onSelectionChangeRef.current = onSelectionChange;
     useEffect(() => { onSelectionChangeRef.current?.(selectionCount); }, [selectionCount]);
-    // The stop column (position · bias · interpolation) beside the picker in the portalled
-    // inspector — collapsed until asked for (owner, 2026-09-07: "another hidden column").
-    const [stopColumnOpen, setStopColumnOpen] = useState(false);
-    
     const commonInterpolation = useMemo(() => {
         if (selectedNodes.length === 0) return 'linear';
         const first = selectedNodes[0].interpolation;
@@ -1422,7 +1362,7 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
         <button
             type="button"
             data-gx-add-stops=""
-            className={`gradient-interactive-element shrink-0 whitespace-nowrap rounded border border-accent-400/40 text-accent-300 hover:bg-accent-400/15 hover:text-accent-200 font-semibold transition-colors ${chrome === 'strip' ? 'text-[10px] px-1.5 py-0.5' : 'text-[9px] px-1.5 py-px'}`}
+            className="gradient-interactive-element shrink-0 whitespace-nowrap rounded border border-accent-400/40 text-accent-300 hover:bg-accent-400/15 hover:text-accent-200 font-semibold transition-colors text-[10px] px-1.5 py-0.5"
             onClick={addStops}
             title="This gradient is a 256-colour ramp with no stops. Add stops fits it with editable stops (one undo step)"
         >
@@ -1430,9 +1370,73 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
         </button>
     ) : null;
 
+    /** The knot's own fields: a MODE of its colour picker (the owner asked for them on a switch like
+     *  everything else, 2026-09-08). */
+    const stopFields = selectedNodes.length > 0 && (
+        <div className="flex flex-col gap-1">
+            <Dropdown
+                size="md"
+                fullWidth
+                label="Interpolation"
+                value={commonInterpolation}
+                onChange={(v) => handleMultiPropertyChange('interpolation', v as InterpolationMode)}
+                options={[
+                    ...(commonInterpolation === 'mixed' ? [{ label: 'Mixed', value: 'mixed' }] : []),
+                    { label: 'Linear', value: 'linear' },
+                    { label: 'Step', value: 'step' },
+                    { label: 'Smooth', value: 'smooth' },
+                ]}
+            />
+            {selectedNodes.length === 1 && (
+                <Slider dense label="Position" value={selectedNodes[0].position * 100} min={0} max={100} step={0.1} onChange={(val) => handleSliderPropertyChange('position', val / 100)} />
+            )}
+            <Slider
+                dense
+                label="Bias"
+                value={commonBias === -1 ? 50 : commonBias * 100}
+                min={0} max={100} step={1}
+                onChange={(val) => handleSliderPropertyChange('bias', val / 100)}
+                overrideInputText={commonBias === -1 ? 'Mixed' : undefined}
+            />
+        </div>
+    );
+    const inspector = selectedNodes.length > 0 && (
+        <div className="gradient-interactive-element" data-gradient-knot-inspector="">
+            <EmbeddedColorPicker
+                color={commonColor}
+                onColorChange={handleColorChange}
+                palette={pickerPalette}
+                stopBlock={stopFields}
+                stopBelow={layout === 'panel'}
+                defaultModes={layout === 'panel' ? PANEL_PICKER : undefined}
+                onChannelAdjust={selectedNodes.length > 1 ? adjustChannel : undefined}
+                roomy={pickerRoomy}
+            />
+            {layout === 'panel' && (
+                <div className="mt-2 flex items-center gap-2 text-[10px] text-fg-dim">
+                    <Act disabled={knots.length - selectedNodes.length < 2} onClick={() => editAction(() => { emitChange(stopOps.delete(knots, Array.from(selectedIds))); setSelectedIds(new Set()); })}>Remove</Act>
+                    <span className="flex-1" />
+                    <BlendSpacePicker value={blendSpace} onSelect={selectBlendSpace} onPreview={setHoverBlend} showNoun />
+                </div>
+            )}
+        </div>
+    );
+
+    const menuButton = (className: string) => (
+        <button
+            type="button"
+            className={`gradient-interactive-element flex items-center text-fg-dim hover:text-fg hover:bg-line/10 transition-colors ${className}`}
+            onClick={handlePresetsClick}
+            // the name only: smokes select the prefix `title^="Stops menu"`
+            title="Stops menu"
+        >
+            <MenuIcon />
+        </button>
+    );
+
     return (
         <div 
-            className={`w-full select-none rounded ${chrome === 'strip' ? '' : 'bg-surface-raised'} ${dragCursor ? '[&_*]:!cursor-[inherit]' : ''}`}
+            className={`w-full select-none rounded ${dragCursor ? '[&_*]:!cursor-[inherit]' : ''}`}
             style={dragCursor ? { cursor: dragCursor } : undefined}
             ref={containerRef}
             data-help-id={helpId || "ui.gradient_editor"}
@@ -1450,44 +1454,13 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
                 }
             }}
         >
-            {chrome === 'full' && (
-            <div className="flex items-center justify-between mb-1">
-                <div className="flex items-center gap-2">
-                    <div
-                        className="flex items-center cursor-pointer text-[10px] font-semibold text-fg-muted hover:text-fg gradient-interactive-element"
-                        onClick={() => setIsExpanded(!isExpanded)}
-                    >
-                        <span className={`transform transition-transform duration-200 text-base ${isExpanded ? 'rotate-90' : ''}`}>›</span>
-                    </div>
-
-                    {/* Blend space — the same picker as the strip row, sized for this
-                        header. Not a cycle: six modes make cycling a guessing game. */}
-                    {isRamp ? addStopsButton : <BlendSpacePicker value={blendSpace} onSelect={selectBlendSpace} onPreview={setHoverBlend} compact />}
+            {layout === 'panel' && (
+                <div className="gradient-interactive-element flex items-center h-7 mb-1.5">
+                    {stripAside}
+                    <span className="flex-1" />
+                    {rowEnd}
+                    {menuButton('justify-center w-7 h-7 rounded-md')}
                 </div>
-
-                <div className="flex items-center gap-2">
-                    {/* Output color space indicator */}
-                    <div
-                        className="text-[8px] font-bold text-fg-faint cursor-pointer hover:text-accent-400 transition-colors select-none"
-                        onClick={cycleColorSpace}
-                        title="Click to switch Output Color Profile"
-                    >
-                        {colorSpace === 'srgb' ? 'sRGB' : colorSpace === 'linear' ? 'Linear' : 'ACES'}
-                    </div>
-
-                    {/* Host-injected header entrances (Choose, the ♥, the Studio's popout). */}
-                    {entrances.map((en) => <React.Fragment key={en.id}>{en.render(entranceContext)}</React.Fragment>)}
-
-                    {/* Utility menu (clipboard) */}
-                    <button
-                        className="gradient-interactive-element flex items-center px-1.5 py-0.5 rounded border border-line/10 hover:border-line/25 hover:bg-line/10 text-fg-dim hover:text-fg text-[9px] font-medium transition-colors active:scale-95"
-                        onClick={handlePresetsClick}
-                        title="Menu"
-                    >
-                        <MenuIcon />
-                    </button>
-                </div>
-            </div>
             )}
             {presetMenu && (
                 <PresetMenu
@@ -1513,13 +1486,11 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
             )}
 
             {/* The 8 px gutters either side of the strip exist so an end knot has somewhere
-                to sit. In 'strip' chrome they are painted with the ramp's two end colours so
-                the gradient does not look as if it stops short (owner, 2026-09-07); the
-                strip itself has no border there — the v2 hero draws it borderless. 'full'
-                chrome (GMT main) is unchanged. */}
+                to sit. They are painted with the ramp's two end colours so
+                the gradient does not look as if it stops short (owner, 2026-09-07). */}
             <div
-                className={`relative px-2 ${chrome === 'strip' ? `${stripCorners === 'bottom' ? 'rounded-b-[10px]' : 'rounded-[10px]'} overflow-hidden` : ''}`}
-                style={chrome === 'strip' && stripEnds && !taken ? {
+                className={`relative px-2 ${stripCorners === 'bottom' ? 'rounded-b-[10px]' : 'rounded-[10px]'} overflow-hidden`}
+                style={!taken ? {
                     backgroundImage: `linear-gradient(to right, ${stripEnds.a} 50%, ${stripEnds.b} 50%)`,
                     backgroundSize: `100% ${stripHeight}px`,
                     backgroundRepeat: 'no-repeat',
@@ -1532,18 +1503,16 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
                 {taken && <div className="absolute left-0 right-0 top-0 z-10" style={{ height: stripHeight }}>{stripTakeover!.bar}</div>}
                 <div
                     // `pointer` while a click BAKES (a face is open), otherwise `crosshair`:
-                    // a drag here marquees the knots. It wore `pointer` unconditionally in full
-                    // chrome and `default` in strip chrome, so the one surface with a real
-                    // gesture on it was the one saying nothing happens here.
-                    className={`w-full relative mb-0 overflow-hidden group/strip ${taken ? 'cursor-default' : onStripClick ? 'cursor-pointer' : affordances.selectMarquee ? 'cursor-crosshair' : 'cursor-default'} ${chrome === 'strip' ? '' : 'rounded-t border border-line/20'}`}
+                    // a drag here marquees the knots.
+                    className={`w-full relative mb-0 overflow-hidden group/strip ${taken ? 'cursor-default' : onStripClick ? 'cursor-pointer' : affordances.selectMarquee ? 'cursor-crosshair' : 'cursor-default'}`}
                     // The bar hosts drags of its own — the bias handles, and a marquee from the
                     // bar's background — so a finger on it belongs to the editor, not to
                     // whatever scrolls behind it. A mouse ignores `touch-action` entirely.
                     style={{ height: stripHeight, touchAction: 'none' }}
                     onDoubleClick={taken ? undefined : (e) => { e.preventDefault(); setSelectedIds(new Set(knots.map(k => k.id))); }}
                     onClick={onStripClick && !taken ? (e) => { if (!(e.target as HTMLElement).closest('.bias-handle')) onStripClick(); } : undefined}
-                    onMouseEnter={chrome === 'strip' ? () => setStripHover(true) : undefined}
-                    onMouseLeave={chrome === 'strip' ? () => setStripHover(false) : undefined}
+                    onMouseEnter={() => setStripHover(true)}
+                    onMouseLeave={() => setStripHover(false)}
                     title={taken ? undefined : onStripClick ? stripTitle : isRamp ? undefined : 'Double-click to select all'}
                     data-gx-result-half={onStripClick && !taken ? 'bake' : undefined}
                 >
@@ -1558,7 +1527,7 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
                      <canvas
                         ref={previewCanvasRef}
                         data-gx-ramp=""
-                        width={chrome === 'strip' ? STRIP_PREVIEW_W : 256}
+                        width={STRIP_PREVIEW_W}
                         height={1}
                         className="absolute inset-0 w-full h-full pointer-events-none"
                      />
@@ -1586,12 +1555,12 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
                     ref={knotTrackRef} 
                     // the span `t` is measured against. A host projecting a drop from
                     // elsewhere onto this gradient must use THIS rect, not the ramp's outer
-                    // box: `chrome="strip"` insets the track 8 px each side for the gutters,
+                    // box: the track is inset 8 px each side for the gutters,
                     // so the two disagree by up to ~0.7 % of t at the edges (GE v2 §8b item 1).
                     data-gx-knot-track=""
                     data-gx-knots-stale={knotsStale ? '' : undefined}
                     data-gx-ramp-mode={isRamp ? '' : undefined}
-                    className={`h-6 w-full ${taken ? '' : 'bg-line/5'} relative ${affordances.addKnot ? 'cursor-copy' : 'cursor-default'} ${chrome === 'strip' ? '' : 'border-x border-b border-line/10 rounded-b'}`}
+                    className={`h-6 w-full ${taken ? '' : 'bg-line/5'} relative ${affordances.addKnot ? 'cursor-copy' : 'cursor-default'}`}
                     // Every drag that starts here is the track's own (add / move a knot, the
                     // brackets, the marquee) — the browser must not read it as a scroll.
                     style={{ touchAction: 'none' }}
@@ -1637,8 +1606,9 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
                     {/* RAMP MODE says what the track is, since it no longer answers a click */}
                     {taken && stripTakeover!.track}
                     {isRamp && !taken && (
-                        <span className="absolute inset-0 flex items-center justify-center text-[10px] text-fg-faint pointer-events-none select-none whitespace-nowrap overflow-hidden" data-gx-ramp-label="">
+                        <span className="absolute inset-0 flex items-center justify-center gap-2 text-[10px] text-fg-faint pointer-events-none select-none whitespace-nowrap overflow-hidden" data-gx-ramp-label="">
                             256-colour ramp · no stops
+                            {layout === 'panel' && <span className="pointer-events-auto">{addStopsButton}</span>}
                         </span>
                     )}
                     {affordances.knots && knots.map(knot => (
@@ -1679,6 +1649,7 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
                                 setSelectedIds(newSel);
                                 if (!isRightClick) {
                                     startDrag('knot', Array.from(newSel) as string[], e);
+                                    dragPayloadRef.current!.letGo = layout === 'panel' && !e.shiftKey && selectedIds.size === 1 && selectedIds.has(knot.id);
                                 }
                             }}
                         >
@@ -1765,18 +1736,16 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
                 </div>
             </div>
 
-            {chrome === 'full' && entrances.map((en) => en.renderUnder && <React.Fragment key={en.id}>{en.renderUnder(entranceContext)}</React.Fragment>)}
-
-            {isExpanded && chrome === 'strip' && (() => {
-                // A phone's hero row (v2, the inspector hosted): tabs + "N stops · blend · ☰" must
+            {layout === 'hero' && (
+                // A phone's hero row (v2): tabs + "N stops · blend · ☰" must
                 // hold ONE line at 360 px, so the row sheds padding and gap there (L1), and the ☰
                 // grows to a finger's 28 px by height alone — the row is already that tall (L9; the
                 // blend chooser does the same inside BlendSpacePicker).
-                const tight = COARSE_POINTER && !!inspectorHost;
-                const meta = (
-                    <div className={`flex items-center ${tight ? 'gap-1.5' : 'gap-2'} text-[10px] text-fg-dim`}>
-                        {/* "blend" is the picker's own quiet word (`showNoun`); on a coarse pointer
-                            the picker IS the word (see BlendSpacePicker) */}
+                <div className={`flex flex-wrap items-center gap-1.5 mt-1.5 ${COARSE_POINTER ? 'px-1' : 'px-2'} gradient-interactive-element`}>
+                    {stripAside}
+                    {/* blend · menu sit at the row's right (owner, C.15); the output profile is an
+                        EXPORT concern in the Explorer and lives in its Export window */}
+                    <div className={`ml-auto flex items-center ${COARSE_POINTER ? 'gap-1.5' : 'gap-2'} text-[10px] text-fg-dim`}>
                         {/* RAMP MODE: blend is inert on a ramp, so its slot holds Add stops. So does a
                             TAKEOVER (owner, 2026-09-25: the row still read "N stops" over a painting):
                             the bar shows the tool's work, not these stops, and a blend change would
@@ -1794,196 +1763,17 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
                                 >
                                     {knots.length} {knots.length === 1 ? 'stop' : 'stops'}
                                 </span>
+                                {/* "blend" is the picker's own quiet word (`showNoun`); on a coarse pointer
+                                    the picker IS the word (see BlendSpacePicker) */}
                                 <BlendSpacePicker value={blendSpace} onSelect={selectBlendSpace} onPreview={setHoverBlend} showNoun />
                             </>
                         )}
-                        {/* the output profile is an EXPORT concern in v2 — it lives in the
-                            Export window when the host hosts the inspector (C.15, owner) */}
-                        {!inspectorHost && (
-                            <>
-                                <span>output</span>
-                                <button className="font-bold text-fg-muted hover:text-accent-300" onClick={cycleColorSpace} title="Output colour profile">
-                                    {colorSpace === 'srgb' ? 'sRGB' : colorSpace === 'linear' ? 'Linear' : 'ACES'}
-                                </button>
-                            </>
-                        )}
-                        <button
-                            className={`flex items-center px-1.5 py-0.5 ${tight ? 'min-h-7' : ''} rounded border border-line/10 hover:border-line/25 hover:bg-line/10 text-fg-dim hover:text-fg font-medium transition-colors`}
-                            onClick={handlePresetsClick}
-                            // the name only: smokes select the prefix `title^="Stops menu"`
-                            title="Stops menu"
-                        >
-                            <MenuIcon />
-                        </button>
+                        {menuButton(`px-1.5 py-0.5 ${COARSE_POINTER ? 'min-h-7' : ''} rounded border border-line/10 hover:border-line/25`)}
                     </div>
-                );
-                // The knot's fields on their own, for the v2 picker's 'stop' mode. Same
-                // controls as the studio's side column below, without its collapsing divider.
-                const stopFields = selectedNodes.length > 0 && (
-                    <div className="flex flex-col gap-1">
-                        <Dropdown
-                            size="md"
-                            fullWidth
-                            label="Interpolation"
-                            value={commonInterpolation}
-                            onChange={(v) => handleMultiPropertyChange('interpolation', v as InterpolationMode)}
-                            options={[
-                                ...(commonInterpolation === 'mixed' ? [{ label: 'Mixed', value: 'mixed' }] : []),
-                                { label: 'Linear', value: 'linear' },
-                                { label: 'Step', value: 'step' },
-                                { label: 'Smooth', value: 'smooth' },
-                            ]}
-                        />
-                        {selectedNodes.length === 1 && (
-                            <Slider dense label="Position" value={selectedNodes[0].position * 100} min={0} max={100} step={0.1} onChange={(val) => handleSliderPropertyChange('position', val / 100)} />
-                        )}
-                        <Slider
-                            dense
-                            label="Bias"
-                            value={commonBias === -1 ? 50 : commonBias * 100}
-                            min={0} max={100} step={1}
-                            onChange={(val) => handleSliderPropertyChange('bias', val / 100)}
-                            overrideInputText={commonBias === -1 ? 'Mixed' : undefined}
-                        />
-                    </div>
-                );
-                const stopColumn = selectedNodes.length > 0 && (
-                    <div className="flex items-stretch gap-2 self-stretch">
-                        {/* the divider that collapses the stop column */}
-                        <button
-                            type="button"
-                            className="flex flex-col items-center gap-1.5 w-4 shrink-0 text-fg-muted hover:text-fg"
-                            onClick={() => setStopColumnOpen((o) => !o)}
-                            title={stopColumnOpen ? 'Hide position, bias and interpolation' : 'Show position, bias and interpolation'}
-                        >
-                            <span className="flex-1 w-px bg-line/20" />
-                            <span className="w-4 h-4 rounded-full border border-line/20 bg-surface-section flex items-center justify-center">
-                                <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"><path d={stopColumnOpen ? 'M10 4l-4 4 4 4' : 'M6 4l4 4-4 4'} /></svg>
-                            </span>
-                            <span className="flex-1 w-px bg-line/20" />
-                        </button>
-                        {stopColumnOpen ? (
-                            <div className="w-[220px] shrink-0 flex flex-col gap-1">
-                                <Dropdown
-                                    label="Interpolation"
-                                    value={commonInterpolation}
-                                    onChange={(v) => handleMultiPropertyChange('interpolation', v as InterpolationMode)}
-                                    options={[
-                                        ...(commonInterpolation === 'mixed' ? [{ label: 'Mixed', value: 'mixed' }] : []),
-                                        { label: 'Linear', value: 'linear' },
-                                        { label: 'Step', value: 'step' },
-                                        { label: 'Smooth', value: 'smooth' }
-                                    ]}
-                                />
-                                {selectedNodes.length === 1 && (
-                                    <Slider label="Position" value={selectedNodes[0].position * 100} min={0} max={100} step={0.1} onChange={(val) => handleSliderPropertyChange('position', val / 100)} />
-                                )}
-                                <Slider
-                                    label="Bias (Midpoint)"
-                                    value={commonBias === -1 ? 50 : commonBias * 100}
-                                    min={0} max={100} step={1}
-                                    onChange={(val) => handleSliderPropertyChange('bias', val / 100)}
-                                    overrideInputText={commonBias === -1 ? 'Mixed' : undefined}
-                                />
-                            </div>
-                        ) : (
-                            <div className="w-[18px] shrink-0 flex items-center justify-center">
-                                <span className="text-[11px] uppercase tracking-wide text-fg-muted" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>position · bias · interpolation</span>
-                            </div>
-                        )}
-                    </div>
-                );
-                if (inspectorHost) {
-                    // v2 tray: the strip row keeps the host aside + meta in one line; the
-                    // inspector (picker + stop column) is portalled into the tray face.
-                    return (
-                        <>
-                            <div className={`flex flex-wrap items-center gap-1.5 mt-1.5 ${tight ? 'px-1' : 'px-2'} gradient-interactive-element`}>
-                                {stripAside}
-                                {/* blend · output · menu sit at the row's right (owner, C.15) */}
-                                <div className="ml-auto flex items-center">{meta}</div>
-                            </div>
-                            {selectedNodes.length > 0 && createPortal(
-                                <div className="gradient-interactive-element">
-                                    {/* The knot's own controls are a picker MODE here, not a column
-                                        of their own: the owner asked for them on the left, on a
-                                        switch like everything else (2026-09-08). */}
-                                    <EmbeddedColorPicker
-                                        color={commonColor}
-                                        onColorChange={handleColorChange}
-                                        palette={pickerPalette}
-                                        stopBlock={stopFields}
-                                        onChannelAdjust={selectedNodes.length > 1 ? adjustChannel : undefined}
-                                        roomy={pickerRoomy}
-                                    />
-                                </div>,
-                                inspectorHost,
-                            )}
-                        </>
-                    );
-                }
-                return (
-                    <div className={`flex gap-3 mt-1.5 px-2 gradient-interactive-element ${selectedNodes.length > 0 ? 'items-start' : 'items-center'}`}>
-                        {/* Left: the host aside (v2: Curves / Adjust) + blend / output / menu. With a
-                            selection they stack down the left of the picker; without one they lie in
-                            a single line — no bar behind them either way. */}
-                        <div className={`flex gap-1.5 ${selectedNodes.length > 0 ? 'flex-col items-start w-[160px] shrink-0 pt-1' : 'flex-row flex-wrap items-center flex-1'}`}>
-                            {stripAside}
-                            {meta}
-                        </div>
-                        {selectedNodes.length > 0 && (
-                            <div className="flex-1 min-w-0">
-                                <EmbeddedColorPicker color={commonColor} onColorChange={handleColorChange} palette={pickerPalette} />
-                            </div>
-                        )}
-                    </div>
-                );
-            })()}
-            {isExpanded && chrome === 'full' && (
-                <div className="flex flex-col gradient-interactive-element overflow-hidden">
-                    {selectedNodes.length > 0 ? (
-                        <>
-                             <div className="mb-px mt-2">
-                                <EmbeddedColorPicker color={commonColor} onColorChange={handleColorChange} palette={pickerPalette} />
-                             </div>
-
-                             <div className="flex flex-col">
-                                 <Dropdown
-                                    label="Interpolation"
-                                    value={commonInterpolation}
-                                    onChange={(v) => handleMultiPropertyChange('interpolation', v as InterpolationMode)}
-                                    options={[
-                                        ...(commonInterpolation === 'mixed' ? [{ label: 'Mixed', value: 'mixed' }] : []),
-                                        { label: 'Linear', value: 'linear' },
-                                        { label: 'Step', value: 'step' },
-                                        { label: 'Smooth', value: 'smooth' }
-                                    ]}
-                                    className="mb-px"
-                                 />
-
-                                 {selectedNodes.length === 1 && (
-                                     <Slider
-                                        label="Position"
-                                        value={selectedNodes[0].position * 100}
-                                        min={0} max={100} step={0.1}
-                                        onChange={(val) => handleSliderPropertyChange('position', val / 100)}
-                                    />
-                                 )}
-
-                                 <Slider
-                                    label="Bias (Midpoint)"
-                                    value={commonBias === -1 ? 50 : commonBias * 100}
-                                    min={0} max={100} step={1}
-                                    onChange={(val) => handleSliderPropertyChange('bias', val / 100)}
-                                    overrideInputText={commonBias === -1 ? "Mixed" : undefined}
-                                 />
-                             </div>
-                        </>
-                    ) : (
-                        <div className="h-1 bg-line/5 opacity-50 mt-1" />
-                    )}
                 </div>
             )}
+
+            {inspector && (inspectorHost ? createPortal(inspector, inspectorHost) : inspectorHost === undefined && inspector)}
 
             {marqueeRect && createPortal(<div className="fixed border border-info bg-info/20 pointer-events-none" style={{ left: marqueeRect.x, top: marqueeRect.y, width: marqueeRect.w, height: marqueeRect.h, zIndex: z('tooltip') }} />, document.body)}
         </div>

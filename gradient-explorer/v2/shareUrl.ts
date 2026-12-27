@@ -199,7 +199,7 @@ export const takeShareFromLocation = (): { config: GradientConfig; name: string 
 
 /**
  * Pure: which host app was a page at `href` opened FROM, if any? `?from=<id>` is the signal
- * (what `openGradientExplorer` in palette/installFavients.ts appends: `gmt` since 2026-09-13,
+ * (what `openGradientExplorer` in palette/core/explorerHandoff.ts appends: `gmt` since 2026-09-13,
  * `deep-zoom` since 2026-10-09 — the ids are `EXPLORER_HOSTS`'). For the GMT studio alone a
  * same-origin referrer on its own entry is the fallback, for an Explorer tab opened some other
  * way.

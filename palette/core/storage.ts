@@ -1,6 +1,6 @@
 /**
  * storage — tiny localStorage helpers shared by the palette persistence modules
- * (favientsStore, favientsPanelPersist, paletteFiltersPersist). The low-level
+ * (favientsStore, paletteFiltersPersist). The low-level
  * access guard lives in engine-core (`store/safeLocalStorage.ts`); these are the
  * palette-named string/JSON accessors built on it.
  */

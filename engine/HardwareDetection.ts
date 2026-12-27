@@ -26,7 +26,6 @@ import { DEFAULT_HARD_CAP, MOBILE_HARD_CAP } from '../data/constants';
  *     - `components/layout/Dock.tsx` `checkIsMobile`
  *     - `engine-gmt/renderer/GmtRendererCanvas.tsx`
  *     - `engine-gmt/components/FormulaPicker/FormulaPicker.tsx` (x2)
- *     - `palette/store/favientsPanelPersist.ts` `isMobileBoot`
  */
 export function isMobileViewport(): boolean {
     return typeof window !== 'undefined' && (

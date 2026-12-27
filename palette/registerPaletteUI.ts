@@ -5,13 +5,10 @@
  * is constructed — the feature + component registries freeze on first store access.
  *
  * FOUR hosts call it today (grep `registerPaletteUI(` outside this file):
- *   • `deep-zoom/registerFeatures.ts` — defaults (2026-10-09); it mounts the shelf and the
- *     Gradient Studio and shows none of the mode tabs.
+ *   • `deep-zoom/registerFeatures.ts` — defaults (2026-10-09); it shows none of the mode tabs.
  *   • `app-gmt/registerFeatures.ts` — defaults, so the standalone Stops tab is ON.
  *   • `gradient-explorer/v2/registerFeatures.ts` — `{ standaloneStopsMode: false }`.
- *   • `fluid-toy/registerFeatures.ts` — defaults. fluid-toy DOES mount the palette
- *     suite (shelf, editor entrance, favients bridge); what it opts out of is narrower
- *     — the picker-filter prefs, via `mountFavientsPanel({ paletteFilters: false })`.
+ *   • `fluid-toy/registerFeatures.ts` — defaults.
  *
  * Keeping registration in one exported function (rather than module side-effects)
  * lets each host control timing while sharing the exact same feature defs +
@@ -31,8 +28,6 @@ import { PickerThemeChips, PickerBundleToggles } from './components/PickerContro
 import { GeneratorModifierActions } from './components/GeneratorModifierActions';
 import { NoiseTargetsControl } from './components/NoiseTargetsControl';
 import { ModifyTogglesControl } from './components/ModifyTogglesControl';
-import { FavientsPanel } from './components/FavientsPanel';
-import { ChooseButton, ChooserGrid, KeepButton } from './components/GradientChooser';
 import { StopsDockPanel } from './components/StopsDockPanel';
 import { useFavientsStore, captureFavientsHistory, restoreFavientsHistory } from './store/favientsStore';
 import { generatorHistoryProvider, useGeneratorStore } from './store/generatorStore';
@@ -42,16 +37,13 @@ import { serializeGeneratorDocument, restoreGeneratorDocument } from './store/ge
 import { serializeImageDocument, restoreImageDocument } from './store/imageDocument';
 import { registerHistoryProvider } from '../store/slices/historySlice';
 import { registerDocumentProvider } from '../store/documentRegistry';
-import { setGradientEditorEntrance } from '../components/gradient/gradientEditorEntrance';
-import { setGradientFavientsBridge } from '../components/gradient/gradientFavients';
 import { setGradientStopFitter } from '../components/gradient/gradientStopFitter';
 import { setGradientStopReducer } from '../components/gradient/gradientStopReducer';
 import { REDUCE_STEPS, REDUCE_SEARCH_SPACES, reduceStopsPlan } from './core/reduceStops';
 import { useEngineStore } from '../store/engineStore';
 import { addStopsToConfig } from './core/workingPipeline';
 import { GRADIENT_PRESETS } from '../data/gradientPresets';
-import { PRESETS_GROUP, keptAs } from './store/favientsStore';
-import { toggleKept } from './store/sendGradient';
+import { PRESETS_GROUP } from './store/favientsStore';
 import { installGradientDrop } from './core/gradientDrop';
 import type { GradientConfig } from '../types';
 import { registerLiveSource } from './core/catalogLoader';
@@ -81,28 +73,12 @@ export const registerPaletteUI = (opts: { standaloneStopsMode?: boolean } = {}):
   componentRegistry.register('palette-modifier-actions', GeneratorModifierActions);
   componentRegistry.register('palette-noise-targets', NoiseTargetsControl);
   componentRegistry.register('palette-modify-toggles', ModifyTogglesControl);
-  // Favients — the persistent gradient-favourites shelf (floating panel). The
-  // component is host-agnostic; each host registers its own apply targets.
-  componentRegistry.register('panel-favients', FavientsPanel);
   // Stops mode dock content: the document-level inspector (blend / output space /
   // count / favourite / reset). The per-stop inspector is the engine editor on
   // the centre stage; this keeps the "Stops" tab from being a dead empty panel.
   componentRegistry.register('palette-editor-dock', StopsDockPanel);
 
-  // The gradient editor's shared header, Choose and the ♥ (engine-core can't import palette, so
-  // the editor renders whatever a host injects through this seam).
-  setGradientEditorEntrance({
-    id: 'favients',
-    render: ({ config, featureId, paramKey }) => React.createElement(React.Fragment, null,
-      React.createElement(ChooseButton, { featureId, paramKey }), React.createElement(KeepButton, { config })),
-    renderUnder: (ctx) => React.createElement(ChooserGrid, ctx),
-  });
-
   installGradientDrop();
-
-  // The Stops editor's menus ("Save to My Gradients") say and do what the ♥ does.
-  const kept = (config: GradientConfig): boolean => !!keptAs(useFavientsStore.getState().favients, config);
-  setGradientFavientsBridge({ add: (config) => { if (!kept(config)) toggleKept(config); }, isFav: kept });
 
   // The Stops editor's RAMP MODE "Add stops" (ADR-0122) for a host that passes no `onAddStops`
   // of its own — app-gmt's DDFS gradient param is the one that matters: AutoFeaturePanel wires

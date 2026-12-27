@@ -14,7 +14,7 @@
  *   - `shortcutsMarkdown()` is the page's text. The topic in ./topics.ts hands it out through a
  *     GETTER on `content`, so the registry is read every time the help browser draws or searches
  *     the page - a shortcut registered after Help first opened (the timeline's are registered when
- *     it mounts, the Gradient Studio's brush keys while its Paint face is open) is on the page
+ *     it mounts, the gradient panel's brush keys while Paint is open) is on the page
  *     the next time it is drawn.
  *   - `shortcutGroups()` is the same thing as data, with `count` = how many registry entries a
  *     row stands for. The sum over all rows is the registry's length: nothing registered is left

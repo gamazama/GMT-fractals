@@ -12,14 +12,14 @@
  * `importGradientFiles.takeFromSceneLoader` says is a gradient file and never a scene — read that
  * function for the exact rule (a scene-keyed PNG and any JSON that is not a GMT gradients document
  * stay the scene loader's). What it takes goes through `importGradientsInto` with NO group, which
- * is what app-gmt's own "Import gradient file…" (`FavientsCollectionMenu`, mounted in the shelf
+ * is what app-gmt's own "Import gradient file…" (`FavientsCollectionMenu`, mounted in Presets
  * with no `importGroup`) does: a document naming one set lands in that set, anything else in Kept,
  * a multi-set document merges. One undo step (`paramEdit`), the import's own sentence as a toast
- * (`importSummary`, as that menu flashes it), then the shelf is REVEALED where it lives
- * (`revealFavientsPanel`) so the import is seen — ADR-0123 Decision 4, the owner's "neither
+ * (`importSummary`, as that menu flashes it), then My Gradients is brought into view
+ * (`showMyGradients`) so the import is seen — ADR-0123 Decision 4, the owner's "neither
  * appeared".
  *
- * WHO CALLS IT. app-gmt, in `app-gmt/main.tsx` beside `mountFavientsPanel()` — the host that mounts
+ * WHO CALLS IT. app-gmt, in `app-gmt/main.tsx`, and Deep Zoom — the hosts that mount
  * `SceneFileDropZone`. Idempotent (the claim is keyed by id). A host that does not call it keeps
  * its scene loader exactly as it was. Lives in `palette/` and imports no app.
  *
@@ -39,7 +39,7 @@ import {
   type ReadGradientFile,
 } from './core/importGradientFiles';
 import { paramEdit } from './store/paramUndoBracket';
-import { revealFavientsPanel } from './store/favientsPanelPersist';
+import { showMyGradients } from './store/gradientStudio';
 
 export const GRADIENT_FILE_CLAIM_ID = 'palette.gradient-files';
 
@@ -67,7 +67,7 @@ export const installGradientFileClaim = (): void => {
       let outcome: ImportOutcome = { imported: 0, skipped: 0 };
       paramEdit(() => { outcome = importGradientsInto(toImport); });
       showToast(importSummary(outcome), outcome.imported ? 'success' : 'info', 3500);
-      if (outcome.destination !== undefined) revealFavientsPanel();
+      if (outcome.destination !== undefined) showMyGradients();
       return files.filter((f) => !taken.has(f));
     },
   });

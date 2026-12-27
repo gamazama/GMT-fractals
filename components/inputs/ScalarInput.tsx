@@ -320,7 +320,7 @@ export const ScalarInput: React.FC<ScalarInputProps> = ({
         const bar = showTrack && hasBounds && (
             <div
                 ref={trackContainerRef}
-                className={`relative flex items-center touch-none ${dense ? 'flex-1 min-w-[64px]' : 'flex-1 min-w-0'} ${disabled ? 'cursor-not-allowed' : 'cursor-ew-resize'}`}
+                className={`relative flex items-center touch-none ${dense ? `flex-1 ${noValueField ? 'min-w-10' : 'min-w-[64px]'}` : 'flex-1 min-w-0'} ${disabled ? 'cursor-not-allowed' : 'cursor-ew-resize'}`}
                 style={{ touchAction: 'none', height: dense ? 14 : 16 }}
                 onPointerDown={track.onPointerDown}
                 onPointerMove={track.onPointerMove}
@@ -363,7 +363,7 @@ export const ScalarInput: React.FC<ScalarInputProps> = ({
             </div>
         );
         const labelEl = label && (
-            <label className={`text-[13px] select-none flex items-center gap-2 truncate pointer-events-none ${dense ? 'shrink-0 max-w-[45%]' : ''} ${disabled ? 'text-fg-faint' : 'text-fg-muted'}`}>
+            <label className={`text-[13px] select-none flex items-center gap-2 truncate pointer-events-none ${dense ? `shrink-0 ${noValueField ? 'max-w-[62%]' : 'max-w-[45%]'}` : ''} ${disabled ? 'text-fg-faint' : 'text-fg-muted'}`}>
                 {label}
                 {labelSuffix}
                 {liveValue !== undefined && !disabled && (

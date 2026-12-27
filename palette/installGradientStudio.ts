@@ -1,62 +1,50 @@
 /**
- * installGradientStudio — bring up GMT's Gradient Studio in a host: the panel's manifest entry,
- * its component, the popout in every gradient editor's header, the Paint face's sink, and the
- * close watcher that bakes a live face. app-gmt, Deep Zoom and Fluid Toy call it; the Explorer never
- * does (it IS the faces' first host). A host whose picture is not driven by uniform events shows
- * a live face by reading the published preview: grep `useGradientParamPreview` in
- * `deep-zoom/GradientSync.tsx`.
+ * installGradientStudio — the gradient panel in an app: what every gradient param is drawn as
+ * (`components/GradientPanel.tsx`), the window it can float in, and Paint's sink. app-gmt, Deep Zoom
+ * and Fluid Toy call it; the Explorer never does (it IS the panel's first host). An app whose picture
+ * is not driven by uniform events shows a live face by reading the published preview: grep
+ * `useGradientParamPreview` in `deep-zoom/GradientSync.tsx`.
  *
- *   • `gradientStudioPanelEntry()` — spread into the host's `applyPanelManifest` list. A float
- *     panel with BARE chrome (`PanelDefinition.chrome`): no title bar, float-only, the card's
- *     name row is its handle; closed at boot (the manifest's default).
- *   • `installGradientStudio()` — registrations; call before the first render, after
- *     `registerPaletteUI()` (so the popout sits after the ♥ in the editor header).
+ *   • `gradientStudioPanelEntry()` — spread into the app's `applyPanelManifest` list. The window: a
+ *     float panel with BARE chrome (`PanelDefinition.chrome`), closed at boot.
+ *   • `installGradientStudio()` — registrations; call before the first render.
  *   • `mountGradientStudio()` — the close watcher; call AFTER `applyPanelManifest`.
  *
- * @see palette/store/gradientStudio.ts (what the Studio does) · palette/components/GradientStudioPanel.tsx
+ * @see palette/store/gradientStudio.ts
  */
 
 import React from 'react';
 import type { PanelDefinition } from '../engine/PanelManifest';
 import { componentRegistry } from '../components/registry/ComponentRegistry';
-import { setGradientEditorEntrance } from '../components/gradient/gradientEditorEntrance';
+import { setGradientParamPanel, type GradientParamPanelProps } from '../components/gradient/gradientParamPanel';
 import { useEngineStore } from '../store/engineStore';
 import { makeRampGradient } from '../utils/gradientRamp';
 import { setPaintSink } from './store/paintStore';
-import {
-  STUDIO_PANEL_ID,
-  useGradientStudio,
-  closeGradientStudio,
-  readTargetConfig,
-  writeTarget,
-} from './store/gradientStudio';
+import { STUDIO_PANEL_ID, isStudioWindowOpen, readTargetConfig, studioWindowClosed, useGradientStudio, writeTarget } from './store/gradientStudio';
 import { lazyWithFallback } from '../components/ui/lazyWithFallback';
-import { GradientStudioEntrance } from './components/GradientStudioEntrance';
 
-// The window carries the stops editor, the curve editor and the paint face, so it loads when it
-// first opens (the inline editor is lazy for the same reason — grep `lazyWithFallback` in
-// AutoFeaturePanel). A failed chunk shows the reload notice in the window, not a dead app.
-const LazyStudioPanel = lazyWithFallback(() => import('./components/GradientStudioPanel'), 'The Gradient Studio');
-const StudioPanelHost: React.FC = () => React.createElement(React.Suspense, { fallback: null }, React.createElement(LazyStudioPanel));
+// They carry the stops editor, the curve editor and the paint face, so they load when the first
+// gradient is shown. A failed chunk shows the reload notice in place, not a dead app.
+const LazyPanel = lazyWithFallback(() => import('./components/GradientPanel'), 'The gradient editor');
+const LazyWindow = lazyWithFallback(() => import('./components/GradientStudioPanel'), 'The gradient window');
+const ParamPanel: React.FC<GradientParamPanelProps> = (props) => React.createElement(LazyPanel, props);
+const WindowHost: React.FC = () => React.createElement(React.Suspense, { fallback: null }, React.createElement(LazyWindow));
 
 export const gradientStudioPanelEntry = (opts: { order?: number } = {}): PanelDefinition => ({
   id: STUDIO_PANEL_ID,
-  label: 'Gradient Studio',
+  label: 'Gradient',
   dock: 'float',
   order: opts.order ?? 95,
   component: 'panel-gradient-studio',
   isCore: false,
-  // the hero card IS the window (its name row drags it, its sides resize it) and it never docks
+  // its card IS the window (its name row drags it, its sides resize it) and it never docks
   chrome: 'bare',
 });
 
 export const installGradientStudio = (): void => {
-  componentRegistry.register('panel-gradient-studio', StudioPanelHost);
-  setGradientEditorEntrance({
-    id: 'gradient-studio',
-    render: (ctx) => React.createElement(GradientStudioEntrance, { featureId: ctx.featureId, paramKey: ctx.paramKey, host: ctx.host }),
-  });
-  // Paint's Apply lands on the param the Studio is on, as a ramp in that param's colour space
+  componentRegistry.register('panel-gradient-studio', WindowHost);
+  setGradientParamPanel(ParamPanel);
+  // Paint's Apply lands on the param being worked on, as a ramp in that param's colour space
   // (inside commitPaint's undo group).
   setPaintSink({
     write: (ramp) => {
@@ -68,17 +56,13 @@ export const installGradientStudio = (): void => {
   });
 };
 
-/** Closing the window commits a live face, as leaving it by a tab does. Watching the store (not
- *  the panel's unmount) because a docked panel also unmounts when another tab is chosen, and
- *  that is not a close. */
 export const mountGradientStudio = (): void => {
-  const isOpen = (s: unknown): boolean => !!(s as { panels?: Record<string, { isOpen?: boolean }> }).panels?.[STUDIO_PANEL_ID]?.isOpen;
-  let wasOpen = isOpen(useEngineStore.getState());
-  useEngineStore.subscribe((s) => {
-    const open = isOpen(s);
+  let wasOpen = isStudioWindowOpen();
+  useEngineStore.subscribe(() => {
+    const open = isStudioWindowOpen();
     if (open === wasOpen) return;
     wasOpen = open;
-    // after the close's own `set` has finished — the bake writes the store too
-    if (!open) queueMicrotask(closeGradientStudio);
+    // after the close's own `set` has finished — committing a face writes the store too
+    if (!open) queueMicrotask(studioWindowClosed);
   });
 };

@@ -1,6 +1,6 @@
 /**
  * mapActions — what can be done with a whole Gradient Map: say what it drives, copy it, paste it, delete
- * it. The menu is on the Map's header (GradientPreview); the My Gradients shelf reads the name.
+ * it. The menu is on the Map's header (GradientPreview); the gradient window's menu reads the name.
  *
  * A Map is copied as text (utils/textClipboard.ts), its settings by their names without the Map's
  * number, so it can be pasted into any of the four, or into another tab's GMT.

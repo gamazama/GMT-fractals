@@ -92,10 +92,10 @@ featureRegistry.register(BrushFeature);
 featureRegistry.register(PresetsFeature);
 
 // ── Favients (the cross-app gradient-favourites shelf) ───────────────────
-// registerPaletteUI registers the `panel-favients` component + its history /
-// document providers + the gradient-editor favourites entrance + seeds the
-// starter presets. Same seam app-gmt uses. The shelf is host-agnostic; the
-// host (here) declares where a picked favourite applies.
+// registerPaletteUI registers the collection's history / document providers and
+// seeds the starter presets; installGradientStudio gives every gradient its panel
+// (Presets, Curves, Adjust, Paint). Same seams app-gmt uses. The host (here)
+// declares where a picked gradient applies.
 import { registerPaletteUI } from '../palette/registerPaletteUI';
 registerPaletteUI();
 import { installGradientStudio } from '../palette/installGradientStudio';
@@ -108,24 +108,28 @@ installGradientStudio();
 // after the engine store is constructed) rather than a static import, so this
 // module doesn't pull useEngineStore into the registration chain and freeze the
 // feature registry mid-register (see README "boot-order trap").
-import { setFavientStudioAction } from '../palette/core/favientTargets';
-import { getSendTargets, registerSendTarget } from '../store/sendTargetRegistry';
+import { setGradientExplorerAction } from '../palette/core/gradientExplorerAction';
+import { registerSendTarget } from '../store/sendTargetRegistry';
 import type { FavientDragPayload } from '../palette/core/favientDnd';
 interface FluidStore {
+    setActiveTab?: (id: string) => void;
     palette?: { interiorMode: number }; setPalette?: (u: Record<string, unknown>) => void;
     collision?: { enabled: boolean }; setCollision?: (u: Record<string, unknown>) => void;
 }
 const store = (): FluidStore | undefined => (globalThis as { __engineStore?: { getState: () => FluidStore } }).__engineStore?.getState();
+const reveal = () => store()?.setActiveTab?.('Palette');
 registerSendTarget<FavientDragPayload>({
     id: 'palette-gradient', label: 'Outside (fractal + dye)', group: 'host',
     apply: (p) => store()?.setPalette?.({ gradient: { ...p.config } }),
     editsParam: { featureId: 'palette', paramKey: 'gradient' },
+    reveal,
 });
 registerSendTarget<FavientDragPayload>({
     id: 'interior-gradient', label: 'Interior', group: 'host',
     detail: () => (store()?.palette?.interiorMode ? '' : 'Off'),
     apply: (p) => store()?.setPalette?.({ interiorGradient: { ...p.config }, ...(store()?.palette?.interiorMode ? {} : { interiorMode: 1 }) }),   // Min |z|
     editsParam: { featureId: 'palette', paramKey: 'interiorGradient' },
+    reveal,
 });
 registerSendTarget<FavientDragPayload>({
     id: 'collision-gradient', label: 'Walls', group: 'host',
@@ -134,12 +138,11 @@ registerSendTarget<FavientDragPayload>({
     editsParam: { featureId: 'collision', paramKey: 'gradient' },
 });
 
-// The shelf's Explorer button: the Gradient Explorer in a new tab, on the gradient the
-// Destination names, with a "Back to Fluid Toy" link.
+// Explorer in a gradient's Presets: the Gradient Explorer in a new tab, on that gradient,
+// with a "Back to Fluid Toy" link.
 import { explorerTrip } from '../palette/explorerTrip';
-import { readTargetConfig } from '../palette/store/gradientStudio';
-import { useFavientsStore } from '../palette/store/favientsStore';
-setFavientStudioAction(explorerTrip('fluid-toy', () => {
-    const at = getSendTargets().find((t) => t.id === useFavientsStore.getState().selectedTargetId);
-    return readTargetConfig(at?.editsParam ?? { featureId: 'palette', paramKey: 'gradient' });
+import { currentSendTarget, readTargetConfig } from '../palette/store/gradientStudio';
+setGradientExplorerAction(explorerTrip('fluid-toy', () => {
+    const at = currentSendTarget()?.editsParam;
+    return at ? readTargetConfig(at) : null;
 }));

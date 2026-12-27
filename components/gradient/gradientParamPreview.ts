@@ -2,7 +2,7 @@
  * gradientParamPreview — a gradient param's RENDER-ONLY preview, for every surface that shows it.
  *
  * A tool may show a gradient param's would-be result on the fractal without writing the param —
- * GMT's Gradient Studio does while a Curves / Adjust / Paint face is live (`previewGradient` in
+ * the gradient panel does while a Curves / Adjust / Paint face is live (`previewGradient` in
  * `palette/store/gradientStudio.ts`), so the store, undo and saves keep the gradient until the face
  * bakes. Every OTHER surface that draws that param must then show the preview too, or it disagrees
  * with the fractal (owner, 2026-09-26: the sidebar editor "only updates once the user has closed the

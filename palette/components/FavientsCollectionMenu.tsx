@@ -4,23 +4,10 @@
  * asks for it (`withExport`) — export every gradient in any registry format plus the contact
  * sheet.
  *
- * The export block became optional on 2026-09-09 (§8b item 5's cleanup). It was the THIRD
- * surface doing that job in v2, sitting an inch from the rail's own download icon, and the
- * weakest of the three: whole-collection only, no ramp/swatches subject, a bare `<select>`
- * of every format. v2 passes `withExport={false}`. The hosts that keep the full panel
- * (app-gmt, fluid-toy, the old shell) have no other export surface, so they keep it.
+ * The export block is optional (2026-09-09): the Explorer's rail has a download icon beside this menu,
+ * so it passes `withExport={false}`; the gradient panel's Presets have no other export, so they keep it.
  *
- * Lifted out of `FavientsPanel` on 2026-09-09, unchanged. GE v2 retired the rest of that
- * panel — grouping, dividers, search, list view, rename, trash and drag-to-reorder all
- * moved onto the ground itself (the set rail, the wall's bands, `GroundList`) — and this
- * menu was the one thing with no equivalent there, because it is the only surface that acts
- * on the whole shelf at once rather than on a set or a gradient. Owner, 2026-09-09: "we can
- * retire almost the whole 'more section' except for its dropdown menu."
- *
- * Still mounted inside `FavientsPanel`'s toolbar for app-gmt, fluid-toy and the old shell,
- * which keep the full panel. One component, two hosts — not a fork.
- *
- * `onFlash` is the message sink: the panel passes its own inline flash, v2 passes the
+ * `onFlash` is the message sink: Presets pass their own inline flash, v2 passes the
  * global toast. Nothing here knows which host it is in.
  *
  * THE COLLECTION FILE IS THE GMT GRADIENT FILE (ADR-0123, 2026-09-14). Save collection writes it —
@@ -95,7 +82,9 @@ export const FavientsCollectionMenu: React.FC<{
    *  panel toolbar's bare 24 px glyphs — GE v2's set rail passes its own 26 px (34 on a phone)
    *  bordered tool box (2026-09-24). Replaces `w-6 h-6 rounded`; the ink and hover stay. */
   buttonClassName?: string;
-}> = ({ onFlash, withExport = true, onImported, importGroup, buttonClassName }) => {
+  /** How the host lists the collection, when it has two ways: names or swatches. */
+  view?: { list: boolean; onToggle: () => void };
+}> = ({ onFlash, withExport = true, onImported, importGroup, buttonClassName, view }) => {
   const favients = useFavientsStore((s) => s.favients);
   const groupLabels = useFavientsStore((s) => s.groupLabels);
   const importEntries = useFavientsStore((s) => s.importEntries);
@@ -306,6 +295,12 @@ export const FavientsCollectionMenu: React.FC<{
           }}
           onClick={(e) => e.stopPropagation()}
         >
+          {view && (
+            <>
+              <button className={menuItemCls} onClick={() => { view.onToggle(); close(); }}>{view.list ? 'Show as swatches' : 'Show names'}</button>
+              <div className="h-px bg-line/10 my-1" />
+            </>
+          )}
           <button className={menuItemCls} onClick={() => gradientFileRef.current?.click()}>Import gradient file…</button>
           <button className={menuItemCls} onClick={saveCollection} data-gx-save-collection="png">Save collection (.png)</button>
           <button className={menuItemCls} onClick={() => pickFile('merge')} data-gx-load-collection="merge">Load &amp; merge…</button>

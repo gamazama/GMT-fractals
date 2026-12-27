@@ -1,5 +1,5 @@
 /**
- * explorerTrip — the My Gradients window's Explorer button, for an app with no scene of its own to
+ * explorerTrip — the Explorer button in Presets, for an app with no scene of its own to
  * keep safe: open the Gradient Explorer in a new tab on the gradient in use, and answer for the trip
  * so the Explorer's "Back to ..." closes its tab and lands here. Fluid Toy and Deep Zoom make it. GMT's
  * trip (`app-gmt/explorerTrip.ts`, ADR-0126) also stashes the scene, for a tab that is gone by then.
@@ -11,8 +11,7 @@
  *   `window.open`, which a popup blocker allows only there.
  */
 import type { GradientConfig } from '../types';
-import { EXPLORER_HOSTS, answerExplorerTrips, isFlatGradient, newTripId, type ExplorerHostId } from './core/explorerHandoff';
-import { openGradientExplorer } from './installFavients';
+import { EXPLORER_HOSTS, answerExplorerTrips, isFlatGradient, newTripId, openGradientExplorer, type ExplorerHostId } from './core/explorerHandoff';
 
 /** `read`: the gradient to open on, or null for none. One flat colour is none, as in GMT. */
 export const explorerTrip = (from: ExplorerHostId, read: () => GradientConfig | null): (() => void) => {

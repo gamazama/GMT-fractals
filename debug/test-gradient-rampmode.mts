@@ -8,7 +8,7 @@
  *   [2] emit — an edit that leaves no stops on a ramp value keeps the ramp (the output-space
  *       toggle used to emit `{ stops: [] }` with no ramp: a config of neither form).
  *   [3] the bar — a period-2 zebra (the 8ZEBBOW2 shape) paints its texels in strip chrome (6 px
- *       runs) and full chrome (256 texels); a ramp `previewConfig` paints its texels; the host's
+ *       runs); a ramp `previewConfig` paints its texels; the host's
  *       `previewRamp` still wins; a STOP value paints byte-identically to the pre-ramp-mode code.
  *   [4] the menu — on a ramp: Add Stops heads Actions, Invert reverses the texels through
  *       `setConfig` (never `emit`), the output space keeps the ramp, every stop-only item is
@@ -31,20 +31,20 @@
  * ── FALSIFIED 2026-09-14 (each reverted) ─────────────────────────────────
  *   editorAffordances `knots: !o.knotsStale` (ramp ignored)           → [1] red "ramp: no knots, no insertion, no marquee".
  *   editorEmitConfig always `{ stops, colorSpace, blendSpace }`       → [2] red "an output-space emit on a ramp keeps the ramp".
- *   editorBarSource without the ramp-form branch                      → [3] red on strip + full chrome + previewConfig (3 lines).
+ *   editorBarSource without the ramp-form branch                      → [3] red on the bar + previewConfig (3 lines).
  *   gradientActions Invert back to `emit(stopOps.invert(knots))`      → [4] red ×2 ("Invert on a ramp reverses the
  *     texels", and "the output space keeps the ramp" — its never-emit count sees the stray emit).
  *   gradientActions blend items without `disabled`                    → [4] red "ramp: stop-only items disabled".
  *   sameGradientBody comparing stops only                             → [5] red "two different ramps differ".
  *   editor track back to `onPointerDown={knotsStale ? undefined : handleTrackPointerDown}` → [6] red.
- *   FavientsPanel back to `renderStopsToRamp(fav.config.stops, …)`    → [7] red naming the file and line.
+ *   PresetsFace back to `renderStopsToRamp(fav.config.stops, …)`    → [7] red naming the file and line.
  * ── 2026-09-25 ──
  *   gradientActions `offer` never set                                 → [4] red ×2 (the two "offerStops … ask" lines).
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import {
-  editorAffordances, editorEmitConfig, editorBarSource, paintStripPixels, barTexels256,
+  editorAffordances, editorEmitConfig, editorBarSource, paintStripPixels,
   reverseRampGradient, sameGradientBody, rampOfEditorValue, type RampConfig,
 } from '../components/gradient/rampMode';
 import { buildGradientMenu, type GradientMenuContext } from '../components/gradient/gradientActions';
@@ -109,11 +109,7 @@ console.log('\n[3] the bar');
     const t = zebra[Math.floor((x * 256) / W)];
     if (px[x * 4] !== t.r || px[x * 4 + 1] !== t.g || px[x * 4 + 2] !== t.b || px[x * 4 + 3] !== 255) { exact = false; break; }
   }
-  check(exact && px[0] !== px[6 * 4], 'strip chrome paints the zebra\'s texels (6 px runs, not black)');
-  const tex = barTexels256(src, 'oklab');
-  const grey = renderStopsToRamp([]);
-  check(tex.every((c, i) => c.r === zebra[i].r && c.g === zebra[i].g && c.b === zebra[i].b) && tex.some((c, i) => c.r !== grey[i].r),
-    'full chrome paints the zebra\'s 256 texels (not the greyscale fallback)');
+  check(exact && px[0] !== px[6 * 4], 'the bar paints the zebra\'s texels (6 px runs, not black)');
   const viaPreview = editorBarSource({ previewConfig: zebraCfg, value: stopCfg, knots: stops });
   check(viaPreview.kind === 'ramp' && viaPreview.texels[1].r === 250, 'a ramp previewConfig over a stop value paints its texels');
   const pr: RGB[] = Array.from({ length: 256 }, () => ({ r: 9, g: 9, b: 9 }));
@@ -130,9 +126,6 @@ console.log('\n[3] the bar');
     if (sPx[x * 4] !== e[0] || sPx[x * 4 + 1] !== e[1] || sPx[x * 4 + 2] !== e[2]) same = false;
   }
   check(same, 'stop value: strip pixels identical to the pre-ramp-mode sampler loop');
-  const sTex = barTexels256(sSrc, 'rgb');
-  const ref = renderStopsToRamp(stops, 'rgb');
-  check(sTex.every((c, i) => c.r === ref[i].r && c.g === ref[i].g && c.b === ref[i].b), 'stop value: full chrome identical to renderStopsToRamp');
   const staleStops: GradientConfig = { stops: stops.slice(0, 2), colorSpace: 'srgb', blendSpace: 'oklab' };
   const sp = editorBarSource({ previewConfig: staleStops, value: stopCfg, knots: stops });
   check(sp.kind === 'stops' && sp.stops === staleStops.stops, 'a stop previewConfig still paints its stops');
@@ -160,6 +153,8 @@ const menuFor = (config: GradientConfig, knots: GradientStop[], sel: string[], a
   return { items: buildGradientMenu(ctx), calls };
 };
 const item = (items: ContextMenuItem[], label: string) => items.find((i) => i.label === label && !i.isHeader);
+/** The menu from its Output section on: "Linear" is an interpolation too. */
+const outputs = (items: ContextMenuItem[]) => items.slice(items.findIndex((i) => i.isHeader && i.label === 'Output') + 1);
 {
   let added = 0;
   const { items, calls } = menuFor(zebraCfg, [], [], () => { added++; });
@@ -172,12 +167,12 @@ const item = (items: ContextMenuItem[], label: string) => items.find((i) => i.la
   const back = inv ? decodeRamp(inv.ramp) : null;
   check(calls.emit === 0 && !!back && back.every((c, i) => c.r === zebra[255 - i].r && c.g === zebra[255 - i].g) && inv.stops.length === 0 && inv.colorSpace === 'linear',
     'Invert on a ramp reverses the texels (setConfig, never emit)');
-  item(items, 'Linear (Physical)')!.action();
-  item(items, 'sRGB (Standard)')!.action();
+  item(outputs(items), 'Linear')!.action();
+  item(outputs(items), 'sRGB')!.action();
   const out = calls.setConfig[2];
   check(calls.emit === 0 && out?.ramp === zebraCfg.ramp && out.colorSpace === 'srgb' && out.stops.length === 0, 'ramp: the output space keeps the ramp');
   const off = ['Double Stops', 'Distribute Selected', 'Delete Selected', 'Bias Handles', 'OkLab', 'RGB'];
-  const blendLabels = items.slice(items.findIndex((i) => i.isHeader && i.label === 'Blend Mode') + 1, items.findIndex((i) => i.isHeader && i.label === 'Output Mode'));
+  const blendLabels = items.slice(items.findIndex((i) => i.isHeader && i.label === 'Blend') + 1, items.findIndex((i) => i.isHeader && i.label === 'Output'));
   check(off.filter((l) => item(items, l)).every((l) => item(items, l)!.disabled) && blendLabels.length > 0 && blendLabels.every((i) => i.disabled),
     'ramp: stop-only items disabled (double, distribute, delete, bias handles, every blend mode)');
   check(['Copy Gradient', 'Paste Gradient'].every((l) => !item(items, l)!.disabled), 'ramp: it can be copied, and pasted over');
@@ -219,12 +214,12 @@ const item = (items: ContextMenuItem[], label: string) => items.find((i) => i.la
 {
   const { items, calls } = menuFor(stopCfg, stops, ['a', 'b', 'c'], () => {});
   check(!item(items, 'Add Stops'), 'stops: no Add Stops item even when one is passed');
-  const enabled = ['Invert Gradient', 'Double Stops', 'Distribute Selected', 'Delete Selected', 'Copy Gradient', 'Paste Gradient', 'Bias Handles', 'Reset Default', 'sRGB (Standard)'];
+  const enabled = ['Invert Gradient', 'Double Stops', 'Distribute Selected', 'Delete Selected', 'Copy Gradient', 'Paste Gradient', 'Bias Handles', 'Reset Default', 'sRGB'];
   check(enabled.every((l) => item(items, l) && !item(items, l)!.disabled), 'stop menu unchanged: every action enabled with 3 of 4 selected');
-  const blend = items.slice(items.findIndex((i) => i.isHeader && i.label === 'Blend Mode') + 1, items.findIndex((i) => i.isHeader && i.label === 'Output Mode'));
+  const blend = items.slice(items.findIndex((i) => i.isHeader && i.label === 'Blend') + 1, items.findIndex((i) => i.isHeader && i.label === 'Output'));
   check(blend.every((i) => !i.disabled), 'stop menu unchanged: blend modes enabled');
   item(items, 'Invert Gradient')!.action();
-  item(items, 'Linear (Physical)')!.action();
+  item(outputs(items), 'Linear')!.action();
   check(calls.emit === 2 && calls.setConfig.length === 0, 'stop menu unchanged: Invert and output space still emit stops');
 }
 
@@ -247,10 +242,10 @@ console.log('\n[6] wiring pin (text)');
   check(has('onPointerDown={affordances.addKnot ? handleTrackPointerDown : undefined}'), 'the knot track takes a press only through affordances.addKnot');
   check(has('{affordances.knots && knots.map('), 'the knot layer renders only through affordances.knots');
   check(has('if (!affordances.selectMarquee && !Number.isFinite(marqueeEscape)) return;'), 'the bar marquee is gated on a ramp');
-  check(has('editorBarSource({') && has('paintStripPixels(STRIP_PREVIEW_W, barSource') && has('barTexels256(barSource'), 'both chromes paint from editorBarSource');
+  check(has('editorBarSource({') && has('paintStripPixels(STRIP_PREVIEW_W, barSource'), 'the bar paints from editorBarSource');
   check(has('onChangeRef.current(editorEmitConfig('), 'emitChange emits through editorEmitConfig');
   check(has('if (rampValueRef.current) return', 3), 'selectAt / dropColourAt / track press refuse a ramp');
-  check(has('{isRamp ? addStopsButton : ', 1) && has('{isRamp || taken ? addStopsButton : ', 1), 'Add stops replaces the blend chooser in both chromes (and, in strip chrome, under a takeover)');
+  check(has('{isRamp || taken ? addStopsButton : ', 1) && has("{layout === 'panel' && <span className=\"pointer-events-auto\">{addStopsButton}</span>}"), 'Add stops replaces the hero\'s blend chooser (under a takeover too), and sits in the panel\'s empty track');
   const reg = readFileSync(new URL('../palette/registerPaletteUI.ts', import.meta.url), 'utf8');
   check(/setGradientStopFitter\(\(config\) => addStopsToConfig\(config,/.test(reg), 'registerPaletteUI fills the stop-fitter slot with addStopsToConfig');
 }

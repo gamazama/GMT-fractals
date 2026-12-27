@@ -102,6 +102,10 @@ interface EmbeddedColorPickerProps {
      *  host. Rendered as the 'stop' mode, first in the row — the owner asked for it on the left
      *  and on a switch, in place of the old collapsing side column. */
     stopBlock?: React.ReactNode;
+    /** In one column, `stopBlock` goes under the colour field instead of over it. */
+    stopBelow?: boolean;
+    /** The modes a first visit opens with; a set the user has chosen outranks it. */
+    defaultModes?: PickerMode[];
 }
 
 // --- shared, capped, persisted recents (MRU) ---
@@ -397,6 +401,8 @@ const EmbeddedColorPicker: React.FC<EmbeddedColorPickerProps> = ({
     onAlphaChange,
     palette = PALETTE_DEFAULT,
     stopBlock,
+    stopBelow = false,
+    defaultModes,
     onChannelAdjust,
     roomy = false,
 }) => {
@@ -412,7 +418,7 @@ const EmbeddedColorPicker: React.FC<EmbeddedColorPickerProps> = ({
     // `roomy` is the phone's declaration (@see below), and it is the only thing here that
     // knows which screen this is — so it also picks which DEFAULT set applies.
     const [modes, setModes] = useState<PickerMode[]>(() => {
-        const fallback = roomy ? MODE_DEFAULT_PHONE : MODE_DEFAULT;
+        const fallback = defaultModes ?? (roomy ? MODE_DEFAULT_PHONE : MODE_DEFAULT);
         const raw = safeLocalGet(MODES_KEY);
         if (!raw) return fallback;
         try {
@@ -1122,6 +1128,7 @@ const EmbeddedColorPicker: React.FC<EmbeddedColorPickerProps> = ({
     // the same thin-bordered look when they are on.
     // `joined`: l/r are the horizontal pair's ends, t/b the same pair stood on its end for
     // the phone's mode column — a joined segment is rounded only on its outer side.
+    const stopFields = on('stop') && stopBlock && <div className={`flex flex-col gap-2 ${narrow ? 'w-full' : 'w-[210px] shrink-0'}`}>{stopBlock}</div>;
     const modeButton = (m: PickerMode, joined?: 'l' | 'r' | 't' | 'b') => (
         <button
             key={m}
@@ -1400,9 +1407,10 @@ const EmbeddedColorPicker: React.FC<EmbeddedColorPickerProps> = ({
                     <div className={narrow ? 'flex-1 min-w-0 flex flex-col gap-2' : 'contents'}>
                     {narrow && hexRow}
                     <div className={narrow ? 'flex flex-col gap-3' : 'flex flex-wrap gap-4 items-start'}>
-                        {on('stop') && stopBlock && <div className={`flex flex-col gap-2 ${narrow ? 'w-full' : 'w-[210px] shrink-0'}`}>{stopBlock}</div>}
+                        {!(narrow && stopBelow) && stopFields}
                         {on('spectrum') && <div className={`flex flex-col gap-2 ${narrow ? 'w-full' : 'shrink-0'}`}>{fieldBlock}</div>}
                         {on('wheel') && <div className={`flex flex-col gap-2 ${narrow ? 'w-full items-center' : 'shrink-0'}`}>{wheelBlock}</div>}
+                        {narrow && stopBelow && stopFields}
                         {on('harmony') && harmonyBlock}
                         {/* The channels stand exactly as tall as the spectrum / wheel beside them:
                             the column takes the surface height and SPREADS its rows into it, so

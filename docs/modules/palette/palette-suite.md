@@ -260,8 +260,8 @@ mix, the channel-graph editor); dock-tab dials live in the `paletteGenerator` fe
 
 ## Favients
 
-A persistent, host-agnostic **favourites shelf** of saved gradients (left dock in the
-Explorer, floating in app-gmt). **Entry:** `FavientsPanel.tsx` (`panel-favients`).
+The user's saved gradients, **My Gradients**. **Entry:** `components/faces/PresetsFace.tsx`, the
+Presets tab of the gradient panel (app-gmt, Fluid Toy, Deep Zoom); the Explorer has them on its rail.
 
 - A **Favient** (`favientsStore.ts`) wraps a `GradientConfig` (stops = interchange) +
   metadata (`id`, `name`, `source`, `createdAt`, `group`). `FavStar.tsx` is the
@@ -270,16 +270,12 @@ Explorer, floating in app-gmt). **Entry:** `FavientsPanel.tsx` (`panel-favients`
   `c9da3793`; `favientSig()` in `favientsStore.ts` still does the dedupe.)* `FavientsIcon.tsx` centralizes the glyph + `FAVIENTS_ACCENT`
   style tokens.
 - **Store** (`favientsStore.ts`): `favients[]` (localStorage `gmt.favients`, shared
-  across all GMT apps same-origin), `groupLabels`, `selectedTargetId`; actions
+  across all GMT apps same-origin), `groupLabels`; actions
   `add/remove/toggle/moveFavient/insertFavient/seedPresets/export/importCollection`.
-  Panel open-state + docking persist via `favientsPanelPersist.ts` under a **per-host
-  key** (so Explorer ≠ app-gmt).
 - **DnD** (`favientDnd.ts`): MIME `application/x-gmt-favient` carrying `{config, name,
   source, favId?}`; an internal marker MIME distinguishes reorder from external drop.
-- **Targets** (`favientTargets.ts`): a host-agnostic registry — each host calls
-  `registerFavientTarget({id, label, apply})`. The Explorer registers `Generator · Slot
-  A/B` (→ `sendRampToSlot`); app-gmt registers coloring layers (→ `applyGradientConfig`).
-  The panel's "Applying to ▾" dropdown + drop-targets read this list. **No engine coupling.**
+- **Targets** (`store/sendTargetRegistry.ts`): each app registers its gradients, with the param each
+  one writes (`editsParam`). A gradient's panel sends to its own; the window's menu lists them.
 - **Export** (`favientsExport.ts`): `buildCollectionZip()` runs *any* per-gradient format
   over every favourite and zips the results (.map/.ggr/.gpl/.cpt/.grd/CSS/…);
   `buildCollectionFile()` emits a single combined file for the three collection formats

@@ -22,7 +22,7 @@
  *
  * ── Groups, and the one auto-managed group ────────────────────────────────────
  * Group ORDER is implicit in the flat `favients` array: a group is a CONTIGUOUS
- * RUN, because FavientsPanel's `buildBlocks` starts a new block whenever `f.group`
+ * RUN, because Presets' `buildBlocks` starts a new block whenever `f.group`
  * changes. Two non-adjacent runs carrying the same group id therefore render as two
  * blocks with the same divider — which is why every insert here lands inside the
  * target group's existing run rather than at a convenient array end.
@@ -40,14 +40,13 @@
  * the array (index 0). Organising is optional: named groups sit beside Recent and
  * the user drags out of Recent into them. A gradient the user has already filed in
  * a named group is never re-collected, and a user `add()` never lands in Recent.
- * Its divider is not renamable (FavientsPanel renders a static label for it).
+ * Its divider is not renamable (Presets render a static label for it).
  * @see docs/adr/0124-recent-follows-the-working-gradient.md
  *
  * ── The collection is SHARED ACROSS HOSTS ─────────────────────────────────────
  * `gmt.favients` is one same-origin key read and written by app-gmt, fluid-toy and
- * the Gradient Explorer alike (only the PANEL window state is split per host, by
- * `installFavients`' `storageKey`). So the Recent group is not an Explorer-local
- * convenience: whatever any host collects appears in EVERY host's shelf, live —
+ * the Gradient Explorer alike. So the Recent group is not an Explorer-local
+ * convenience: whatever any host collects appears in EVERY host's Presets, live —
  * the `storage` listener at the bottom of this file propagates it without a reload.
  */
 
@@ -122,7 +121,6 @@ export const setFavientsClock = (now: (() => number) | null): void => {
 };
 
 const LS_KEY = 'gmt.favients';
-const LS_TARGET = 'gmt.favients.target';
 const LS_GROUPS = 'gmt.favients.groups';
 const LS_SEEDED = 'gmt.favients.seeded';
 const LS_LASTGROUP = 'gmt.favients.lastgroup';
@@ -197,13 +195,6 @@ const loadFavients = (): Favient[] => {
 };
 
 const saveFavients = (favients: Favient[]): void => lsSetJson(LS_KEY, favients);
-
-const loadTarget = (): string | null => lsGet(LS_TARGET);
-
-const saveTarget = (id: string | null): void => {
-  if (id) lsSet(LS_TARGET, id);
-  else lsRemove(LS_TARGET);
-};
 
 const loadGroupLabels = (): Record<string, string> => {
   const m = lsGetJson<Record<string, string>>(LS_GROUPS, {});
@@ -342,10 +333,8 @@ interface FavientsState {
   favients: Favient[];
   /** Editable labels for named groups (id → label). */
   groupLabels: Record<string, string>;
-  /** The currently selected apply target (id into the send-target registry). */
-  selectedTargetId: string | null;
   /** Last group a favourite was created in / inserted/moved into — the landing group
-   *  for a plain `add()`. Transient landing preference (like selectedTargetId): persisted
+   *  for a plain `add()`. Transient landing preference: persisted
    *  to localStorage but EXCLUDED from undo history. */
   lastGroupId: string;
 
@@ -428,13 +417,12 @@ interface FavientsState {
    *  user's edits/deletions are never overwritten. */
   seedPresets: (entries: { name: string; config: GradientConfig }[], group: string, label: string) => void;
   clear: () => void;
-  setSelectedTarget: (id: string | null) => void;
   /** Re-read the SHARED shelf content (favourites + group labels) from localStorage into
    *  memory. The collection is same-origin-shared across every GMT app (key `gmt.favients`),
    *  but each app reads it only at boot — so a favourite saved in another app/tab wouldn't
    *  show here without a reload. The cross-tab `storage` listener (below) and the panel's
    *  refresh-on-focus both call this so other apps' edits appear immediately. Only the
-   *  collection syncs; transient per-app prefs (selectedTargetId, lastGroupId) stay local.
+   *  collection syncs; the landing group (`lastGroupId`) stays local.
    *  No-ops when the on-disk content matches memory, so it never churns renders or clobbers
    *  an in-flight local edit with an identical reload. */
   reloadFromStorage: () => void;
@@ -558,7 +546,6 @@ const recentFirst = (favients: Favient[]): Favient[] => [
 export const useFavientsStore = create<FavientsState>((set, get) => ({
   favients: loadFavients(),
   groupLabels: loadGroupLabels(),
-  selectedTargetId: loadTarget(),
   lastGroupId: loadLastGroup(),
 
   add: (rawConfig, name, source, origin) => {
@@ -584,7 +571,7 @@ export const useFavientsStore = create<FavientsState>((set, get) => ({
 
   /**
    * @invariant After collectRecent, the Recent favourites form ONE contiguous run
-   *   starting at array index 0 — so FavientsPanel's `buildBlocks` (which opens a new
+   *   starting at array index 0 — so Presets' `buildBlocks` (which opens a new
    *   block on every `group` change) renders Recent as a single divider at the top,
    *   never as two blocks reading "Recent" twice.
    *   — proven by: `npx tsx debug/test-palette-favients.mts`
@@ -793,11 +780,6 @@ export const useFavientsStore = create<FavientsState>((set, get) => ({
     set({ favients: [], groupLabels: {}, lastGroupId: DEFAULT_GROUP });
   },
 
-  setSelectedTarget: (id) => {
-    saveTarget(id);
-    set({ selectedTargetId: id });
-  },
-
   reloadFromStorage: () => {
     const favients = loadFavients();
     const groupLabels = loadGroupLabels();
@@ -886,9 +868,7 @@ if (typeof window !== 'undefined') {
  * the panel gesture boundary (remove, drag reorder/insert, group rename, kebab
  * Clear, collection load, and the gradient-file Import) ride Ctrl+Z.
  *
- * `selectedTargetId` is intentionally EXCLUDED — it's a transient apply-target
- * preference, not collection content, and shouldn't be churned by undo. The boot
- * `seedPresets` effect is one-time and never snapshotted.
+ * The boot `seedPresets` effect is one-time and never snapshotted.
  */
 export const captureFavientsHistory = (): { favients: Favient[]; groupLabels: Record<string, string> } => {
   const s = useFavientsStore.getState();

@@ -40,7 +40,7 @@ const Strip: React.FC<{ stops: any; param: string }> = ({ stops, param }) => {
 
 export const GradientPreviewLayer1: React.FC = () => {
     const stops = useEngineStore((s) => (s as any).coloring?.gradient);
-    // a live render-only preview (the Gradient Studio mid-face) is what the fractal shows
+    // a live render-only preview (the gradient panel mid-face) is what the fractal shows
     const preview = useGradientParamPreview('coloring', 'gradient');
     return <Strip stops={preview ?? stops} param="coloring.gradient" />;
 };

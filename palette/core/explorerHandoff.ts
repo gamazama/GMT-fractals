@@ -1,6 +1,6 @@
 /**
  * explorerHandoff — the two things that pass between the GMT studio and a Gradient Explorer
- * tab opened from its My Gradients panel (owner, 2026-09-23). Palette-level because BOTH ends
+ * tab opened from a gradient's Presets (owner, 2026-09-23). Palette-level because BOTH ends
  * import it — app-gmt writes (`app-gmt/explorerTrip.ts`), the Explorer reads
  * (`gradient-explorer/v2/fromGmt.ts`) — and `palette/` may import neither app.
  *
@@ -48,8 +48,8 @@ import { safeLocalGet, safeLocalSet, safeLocalRemove } from '../../store/safeLoc
 import { coerceGradientConfig } from './editorConfig';
 
 /**
- * The apps whose My Gradients panel can open the Explorer and get a way back. The key is the
- * `?from=` value on the Explorer's URL (`openGradientExplorer` in palette/installFavients.ts
+ * The apps whose gradients can open the Explorer and get a way back. The key is the
+ * `?from=` value on the Explorer's URL (`openGradientExplorer`, below
  * writes it, `gradient-explorer/v2/fromGmt.ts` reads it); `page` is where "Back to <name>" goes
  * when the Explorer's tab cannot simply close. Data, not an import: `palette/` names no app's code.
  */
@@ -183,4 +183,27 @@ export const announceExplorerReturn = (trip: string): void => {
   } finally {
     ch.close();
   }
+};
+
+/** Open the Gradient Explorer in a new tab.
+ *
+ *  `?from=gmt` is how the Explorer knows to offer "Back to GMT" (grep `cameFromFor` in
+ *  `gradient-explorer/v2/shareUrl.ts`; 2026-09-13). The literal is written here rather than
+ *  imported, because `palette/` must never import an app.
+ *  `gradient-explorer.html` is the v2 shell since the entry-point swap (2026-09-16).
+ *
+ *  `handoff` (2026-09-23, app-gmt/explorerTrip.ts): the gradient the Explorer should open on,
+ *  written to the one-shot key just before the tab opens, and the trip id its "Back to GMT"
+ *  pings to find this tab again (above). Both optional — with
+ *  neither, this is the bare opener it always was.
+ *
+ *  `from` (2026-10-09): the host app making the trip, a key of `EXPLORER_HOSTS`; GMT when left
+ *  out, so app-gmt's call is unchanged. Deep Zoom and Fluid Toy pass their own (../explorerTrip.ts)
+ *  and the Explorer's link reads "Back to Deep Zoom". The page and the default host stay string
+ *  literals on the two lines below: `debug/test-gx-share.mts` [5] reads them as text. */
+export const openGradientExplorer = (handoff: { incoming?: ExplorerIncoming | null; trip?: string; from?: ExplorerHostId } = {}): void => {
+  if (handoff.incoming) writeExplorerIncoming(handoff.incoming);
+  const trip = handoff.trip ? `&${EXPLORER_TRIP_PARAM}=${encodeURIComponent(handoff.trip)}` : '';
+  const from: ExplorerHostId = handoff.from ?? 'gmt';
+  window.open('gradient-explorer.html?from=' + from + trip, '_blank', 'noopener');
 };

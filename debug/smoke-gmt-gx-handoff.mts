@@ -1,16 +1,15 @@
 /**
- * smoke-gmt-gx-handoff — the trip from GMT's My Gradients panel to the Gradient Explorer and back
+ * smoke-gmt-gx-handoff — the trip from a gradient's Presets in GMT to the Gradient Explorer and back
  * (owner decisions 2026-09-23; app-gmt/explorerTrip.ts, gradient-explorer/v2/fromGmt.ts,
  * palette/core/explorerHandoff.ts, engine-gmt/utils/sceneStash.ts). Real clicks throughout: the
- * favourite swatch, the Destination select, the Explorer button, Back to GMT.
+ * layer rows, the favourite swatch, the Explorer button, Back to GMT.
  *
- *   [1a] A FRESH BOOT, default Destination (layer 1): the Explorer opens on gradient 1, a copper
+ *   [1a] A FRESH BOOT, on layer 1: the Explorer opens on gradient 1, a copper
  *       ramp on a fresh Mandelbulb since 2026-12-27. Were it ONE flat colour (it was one white
  *       stop), the step expects NOTHING to be sent (owner, 2026-09-24).
- *   [1] NO FAVOURITE APPLIED: with the Destination on Coloring · Layer 2, the Explorer button
- *       opens a GX tab whose working gradient is layer 2's gradient (the Destination's, not
- *       gradient 1), used "From GMT", nothing shown selected; the one-shot key is gone
- *   [2] A FAVOURITE APPLIED: clicking "Smoke Fav A" in My Gradients, then the Explorer button,
+ *   [1] NO FAVOURITE APPLIED: on layer 2, the Explorer button opens a GX tab whose working
+ *       gradient is layer 2's gradient (not gradient 1), used "From GMT", nothing shown selected; the one-shot key is gone
+ *   [2] A FAVOURITE APPLIED: clicking "Smoke Fav A" in Presets, then the Explorer button,
  *       opens a GX tab on exactly that favourite, shown SELECTED (heroSelection: favients / its
  *       id) — and it REPLACED the GX session restored from [1]'s tab (autosave on): one Ctrl+Z
  *       does not reveal it (a share link's pre-emption, not a restore underneath)
@@ -141,9 +140,17 @@ const favSwatch = (page: Page, name: string) =>
   page.locator(`[data-slot][title^="${name}"] button, [data-slot] canvas[aria-label="${name}"]`).first();
 
 const pressExplorer = async (ctx: BrowserContext, page: Page): Promise<Page> => {
-  const btn = page.locator('button[title="Open in Gradient Explorer"]').first();
+  const btn = page.locator('button[aria-label="Open in Gradient Explorer"]').first();
   const [gx] = await Promise.all([ctx.waitForEvent('page', { timeout: 15000 }), btn.click()]);
   return gx;
+};
+
+/** The Gradient tab, on that layer, its Presets open. */
+const onLayer = async (page: Page, n: 1 | 2): Promise<void> => {
+  await page.evaluate(`window.__store.getState().setActiveTab('Gradient')`);
+  await page.getByText(`Layer ${n}`, { exact: true }).first().click();
+  await page.waitForSelector('[data-gradient-presets]', { timeout: 15000 });
+  await page.waitForTimeout(400);
 };
 
 async function main(): Promise<void> {
@@ -157,11 +164,9 @@ async function main(): Promise<void> {
   await gmt.goto(GMT, { waitUntil: 'domcontentloaded' });
   await bootGmt(gmt);
 
-  // Closed on a first visit since 2026-12-26.
-  await gmt.evaluate(`window.__store.getState().togglePanel('Favients', true)`);
-  await gmt.waitForTimeout(400);
+  await onLayer(gmt, 1);
 
-  // ── [1a] a fresh boot, default Destination: a flat gradient 1 sends nothing ─────────────
+  // ── [1a] a fresh boot, on layer 1 ─────────────
   const s0 = await gmtState(gmt);
   const g1Raw = (await gmt.evaluate(`JSON.stringify(window.__store.getState().coloring.gradient)`)) as string;
   const gx0 = await pressExplorer(ctx, gmt);
@@ -171,24 +176,23 @@ async function main(): Promise<void> {
   const g1Stops = (JSON.parse(g1Raw).stops ?? JSON.parse(g1Raw)) as { color: string }[];
   const flat = g1Stops.length > 0 && new Set(g1Stops.map((st) => String(st.color).toUpperCase())).size < 2;
   check(flat
-    ? '[1a] default Destination: a flat gradient 1 sends nothing — the Explorer opens as it would on its own'
-    : '[1a] default Destination: the GX working gradient is gradient 1',
+    ? '[1a] on layer 1: a flat gradient 1 sends nothing — the Explorer opens as it would on its own'
+    : '[1a] on layer 1: the GX working gradient is gradient 1',
     flat ? x0.source !== 'From GMT' : (x0.kind === 'gradient' && x0.source === 'From GMT' && x0.sig === s0.g1),
     `${g1Stops.length} stop(s) in GMT, flat=${flat}; GX ${x0.kind} / ${x0.source} / ${x0.sig?.slice(0, 50)}`);
   await gx0.goto('about:blank');
   await gx0.close();
 
   // ── [1] no favourite applied: the Destination's gradient ──────────────────────────────
-  await gmt.locator('select:has(option[value="coloring-2"])').first().selectOption('coloring-2');
-  await gmt.waitForTimeout(300);
+  await onLayer(gmt, 2);
   const s1 = await gmtState(gmt);
-  check('[1] setup: layer 2 and gradient 1 differ, so the Destination is what is measured', s1.g1 !== s1.g2, `${s1.g1.slice(0, 40)} vs ${s1.g2.slice(0, 40)}`);
+  check('[1] setup: layer 2 and gradient 1 differ, so the layer is what is measured', s1.g1 !== s1.g2, `${s1.g1.slice(0, 40)} vs ${s1.g2.slice(0, 40)}`);
   const gx1 = await pressExplorer(ctx, gmt);
   errorsOf(gx1, errors, 'gx1');
   await gxReady(gx1);
   const x1 = await gxState(gx1);
   check('[1] the GX tab opened from GMT with a trip id', /[?&]from=gmt/.test(x1.url) && /[?&]trip=/.test(x1.url), x1.url);
-  check('[1] its working gradient is the Destination\'s (layer 2), used "From GMT"', x1.kind === 'gradient' && x1.sig === s1.g2 && x1.source === 'From GMT',
+  check('[1] its working gradient is layer 2\'s, used "From GMT"', x1.kind === 'gradient' && x1.sig === s1.g2 && x1.source === 'From GMT',
     `${x1.kind} / ${x1.source} / ${x1.sig?.slice(0, 40)}`);
   check('[1] no favourite is shown selected', !x1.active || x1.active.mode !== 'favients', JSON.stringify(x1.active));
   check('[1] the one-shot key is gone', x1.incoming === null);
@@ -203,7 +207,7 @@ async function main(): Promise<void> {
   await favSwatch(gmt, FAV_A.name).click();
   await gmt.waitForTimeout(500);
   const s2 = await gmtState(gmt);
-  check('[2] the click applied Fav A to the Destination (layer 2)', s2.g2 === sigNode(FAV_A.config), s2.g2.slice(0, 60));
+  check('[2] the click applied Fav A to layer 2', s2.g2 === sigNode(FAV_A.config), s2.g2.slice(0, 60));
   check('[2] …which is an unsaved change', s2.dirty === true);
   const gx2 = await pressExplorer(ctx, gmt);
   errorsOf(gx2, errors, 'gx2');
@@ -253,6 +257,7 @@ async function main(): Promise<void> {
   check('[4] the ?from=gx flag was stripped', !/[?&]from=gx/.test(r4.url), r4.url);
   check('[4] the stash was consumed', r4.stash === null && r4.stashAt === null);
   if (UNTIL <= 4) return finish(browser, errors);
+  await onLayer(gmt4, 2);
 
   // ── [5] close refused: a GX page the user opened, with a live trip ───────────────────────
   const gx5 = await pressExplorer(ctx, gmt4);

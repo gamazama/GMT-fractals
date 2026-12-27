@@ -10,7 +10,7 @@
  * SEAMS
  *   - Mounted once by `DeepZoomApp.tsx`, as its own component and not a hook of the app: it
  *     re-renders on every gradient change (a stop being dragged), and the app tree must not.
- *   - The preview is `components/gradient/gradientParamPreview.ts`. The Gradient Studio publishes
+ *   - The preview is `components/gradient/gradientParamPreview.ts`. The gradient panel publishes
  *     there while a Curves / Adjust / Paint face is live and writes the param only when the face
  *     bakes (`previewGradient` in `palette/store/gradientStudio.ts`). The Studio's own route to a
  *     picture is the param's uniform name, which this app's param does not have - without this

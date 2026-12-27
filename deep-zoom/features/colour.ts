@@ -72,7 +72,7 @@
  *   Under Iterations it spans 0.16 to 1.03 at every depth, about one run across the frame. The
  *   price: the value climbs 0.21 of a run for each decade of depth, so the colours travel through
  *   the gradient while flying in and wrap every 4.6 decades (a gradient whose ends differ shows a
- *   seam there; the Studio's Adjust > mirror tiles removes it). Orbit trap is still offered.
+ *   seam there; Adjust's > mirror tiles removes it). Orbit trap is still offered.
  *   The default is what a new scene gets and what a stored number outside the offered set is
  *   drawn as; a saved scene or place carries its `mode` and is not changed by this.
  *
@@ -117,7 +117,7 @@
  *     (`deep-zoom/locations.ts`), and a jump leaves the colour and its gradient as they are.
  *   - NO OFFSET, NO BIAS, NO REPEATS HERE (the owner, 2026-10-09: they "can stay as baked /
  *     rasterized options in the gradient explorers adjust tab, they dont need a live
- *     counterpart"). Phase, Scale and the rest are Adjust dials of the Gradient Studio, baked
+ *     counterpart"). Phase, Scale and the rest are Adjust dials of the gradient panel, baked
  *     into the gradient. `offset` and `bias` stay reserved names all the same (above).
  *
  * INVALIDATION
@@ -237,7 +237,7 @@ export const DZ_DEFAULT_GRADIENT: GradientConfig = {
     stops: DZ_DEFAULT_STOPS.map(([position, color], i) => ({ id: String(i), position, color, bias: 0.5, interpolation: 'linear' as const })),
 };
 
-/** The gradient param's identity: what the My Gradients target, the Gradient Studio and the
+/** The gradient param's identity: what the send target, the gradient panel and the
  *  renderer sync (`deep-zoom/GradientSync.tsx`) name it by. */
 export const DZ_GRADIENT_PARAM = { featureId: 'dzColour', paramKey: 'gradient' } as const;
 
@@ -269,7 +269,7 @@ export const DzColourFeature = {
             default: DZ_DEFAULT_GRADIENT,
             label: 'Gradient',
             condition: NOT_PLAIN,
-            description: 'The colours the surface takes. Choose opens your gradients under the bar, the heart keeps this one, and the button beside it opens the Gradient Studio (Curves, Adjust, Paint).',
+            description: 'The colours the surface takes. Presets has every gradient to choose from; Curves, Adjust and Paint change this one; the heart keeps it.',
         },
         mode: {
             type: 'float',

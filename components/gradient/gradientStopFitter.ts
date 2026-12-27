@@ -22,7 +22,7 @@
  *
  * @assumption One slot, last-writer-wins; with no fitter and no `onAddStops` the editor shows no
  *   Add stops action. Every in-tree host registers one, so the empty path is unexercised.
- * @see components/gradient/gradientEditorEntrance.ts (the sibling header seam, same shape)
+ * @see components/gradient/gradientParamPanel.ts (the sibling seam, same shape)
  */
 
 import type { GradientConfig } from '../../types';

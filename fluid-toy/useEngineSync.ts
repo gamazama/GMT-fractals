@@ -23,7 +23,7 @@ import { syncPostFxToEngine } from './features/postFx';
 import { syncCompositeToEngine } from './features/composite';
 import { syncJuliaToEngine, syncJuliaCToEngine } from './features/julia';
 
-/** The slice as the picture shows it: a tool's render-only gradient (the Gradient Studio mid-face)
+/** The slice as the picture shows it: a tool's render-only gradient (the gradient panel mid-face)
  *  in place of the stored one. */
 const useShownGradient = <S extends object>(slice: S, featureId: string, key: string): S => {
     const preview = useGradientParamPreview(featureId, key);

@@ -5,7 +5,7 @@
  * The wall draws bars and nothing else: it is the right shape for choosing by colour, and
  * the wrong one for finding a gradient you named "warm rust, second try". The shelf panel
  * has always had a grid ⇄ list toggle for exactly that (grep `toggleViewMode` in
- * `FavientsPanel.tsx`) and the ground never did — so the only way to read your own names
+ * `faces/PresetsFace.tsx`) and the ground never did — so the only way to read your own names
  * was to open a floating panel over the very wall you were looking at.
  *
  * This is the panel's list ANATOMY, not its code: a 56 px ramp strip, the name, and a
@@ -23,7 +23,7 @@
  * Because rows are real elements, the keyboard comes free: every row is a tab stop, so
  * Tab / Enter work without the cursor model `PickerWall` needs.
  *
- * @see palette/components/FavientsPanel.tsx (the list anatomy this follows)
+ * @see palette/components/faces/PresetsFace.tsx (the list anatomy this follows)
  * @see palette/store/wallSelection.ts (the selection, shared with the wall)
  */
 

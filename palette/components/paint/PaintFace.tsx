@@ -87,7 +87,7 @@ export const PaintFace: React.FC<{ phone?: boolean; palette: string[] }> = ({ ph
       <BrushLane phone={phone} />
       <ToolRow />
       {usesColour(tool) && (
-        <div className={phone ? 'px-0 pb-3' : 'px-4 pb-3'} data-gx-paint-picker="">
+        <div className={phone ? 'px-2 pb-3' : 'px-4 pb-3'} data-gx-paint-picker="">
           <PaintPicker palette={palette} />
         </div>
       )}

@@ -5,7 +5,7 @@
  * a WINDOW of texels around a centre, weighted by a profile (a plateau `hardness` wide with a
  * smoothstep shoulder), and a stroke is dabs laid along the pointer's path every `spacing`.
  * This module is that model and nothing else — no DOM, no store, no React. The face
- * (palette/components/paint/, hosted by the Explorer and GMT's Gradient Studio) owns the pointer,
+ * (palette/components/paint/, hosted by the Explorer and the gradient panel) owns the pointer,
  * the canvases and the commit; it hands this a texel coordinate and a pressure and reads the
  * texels back.
  *

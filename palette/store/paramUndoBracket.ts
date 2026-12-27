@@ -6,7 +6,7 @@
  * curve Track[]/slots, the favients shelf), so they ride Ctrl+Z via a registered
  * history provider (registerHistoryProvider): opening a bracket snapshots every
  * provider, closing it diffs + pushes a single entry. The engine-store cast lives
- * here in ONE place so generatorStore (genEdit*) and FavientsPanel (favEdit*) can't
+ * here in ONE place so generatorStore (genEdit*) and PresetsFace (favEdit*) can't
  * drift if beginParamTransaction/endParamTransaction is ever renamed.
  *
  * The lookup is optional-chained: hosts that never install the history slice (none

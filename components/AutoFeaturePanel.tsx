@@ -66,20 +66,18 @@ import { useInputSkin } from './inputs';
 import { AlertIcon } from './Icons';
 import { Hint } from './Hint';
 import { lazyWithFallback } from './ui/lazyWithFallback';
-import { useGradientParamPreview } from './gradient/gradientParamPreview';
+import { getGradientParamPanel, subscribeGradientParamPanel, type GradientParamPanelProps } from './gradient/gradientParamPanel';
 
 // Code-split: gradient editor only renders for gradient params. A failed
 // fetch (stale deploy, dev server gone) shows a notice in place of the editor
 // instead of crashing the app — see lazyWithFallback.
 const AdvancedGradientEditor = lazyWithFallback(() => import('./AdvancedGradientEditor'), 'The gradient editor');
 
-/** A DDFS gradient param's editor — the shared editor, plus the param's render-only PREVIEW when a
- *  tool has one live (GMT's Gradient Studio mid-face): the bar paints what the fractal is showing,
- *  and the knots read as the gradient underneath until the tool bakes.
- *  @see components/gradient/gradientParamPreview.ts */
-const GradientParamEditor: React.FC<React.ComponentProps<typeof AdvancedGradientEditor>> = (props) => {
-    const preview = useGradientParamPreview(props.featureId, props.paramKey);
-    return <AdvancedGradientEditor {...props} previewConfig={preview} />;
+/** A gradient param: the app's gradient panel, or the bare editor in an app without one.
+ *  @see components/gradient/gradientParamPanel.ts */
+const GradientParam: React.FC<GradientParamPanelProps> = (props) => {
+    const Panel = React.useSyncExternalStore(subscribeGradientParamPanel, getGradientParamPanel);
+    return Panel ? <Panel {...props} /> : <AdvancedGradientEditor {...props} layout="panel" />;
 };
 import { FractalEvents } from '../engine/FractalEvents';
 import { runUserEditHandlers } from '../store/userEditRegistry';
@@ -627,7 +625,7 @@ export const AutoFeaturePanel: React.FC<AutoFeaturePanelProps> = ({
              return (
                  <div className={`pr-1 ${isParamDisabled ? 'opacity-30 pointer-events-none' : ''}`}>
                      <Suspense fallback={null}>
-                         <GradientParamEditor
+                         <GradientParam
                             value={val}
                             onChange={(s) => handleUpdate(key, s)}
                             featureId={featureId}

@@ -26,7 +26,7 @@
  *     picture the engine does not draw here, Audio and Webcam feed Modulation,
  *     which this app does not install.
  *   - The palette suite (stage 5, 2026-10-09), at the foot of this file: My
- *     Gradients, the Gradient Studio, and this app's one Destination.
+ *     Gradients, the gradient panel, and this app's one gradient.
  */
 
 import { featureRegistry } from '../engine/FeatureSystem';
@@ -77,17 +77,15 @@ componentRegistry.register('dz-schedule-button', ScheduleButton);
 componentRegistry.register('dz-schedule-tool', ScheduleTool);
 
 // ── The palette suite (stage 5) ──────────────────────────────────────────────
-// The same seam app-gmt and fluid-toy use: the My Gradients panel and its
-// providers, Choose and the heart in the gradient editor's header, the starter presets.
-// Its generator / filters / image features come with it; the Studio's Adjust
+// The same seam app-gmt and fluid-toy use: My Gradients and its providers, the
+// starter presets.
+// Its generator / filters / image features come with it; the gradient panel's Adjust
 // dials are the generator's, so they are wanted here, not carried for nothing.
 import { registerPaletteUI } from '../palette/registerPaletteUI';
 registerPaletteUI();
 
-// The Gradient Studio — the Explorer's Curves / Adjust / Paint faces in a
-// floating window, opened from the button beside the editor's heart. After
-// registerPaletteUI, so that button sits after the heart. Its panel entry and
-// close watcher are in setup.ts.
+// The gradient panel: Presets and the Explorer's Curves / Adjust / Paint under the
+// gradient, or in a window. The window's panel entry and close watcher are in setup.ts.
 import { installGradientStudio } from '../palette/installGradientStudio';
 installGradientStudio();
 
@@ -96,7 +94,7 @@ installGradientStudio();
 // lights the texel, as GMT's coloring layers do - THE GRADIENT in
 // features/colour.ts. The same write leaves Plain, so the gradient is seen.
 // The store is reached through the global handle, at click time (the header).
-import { setFavientStudioAction } from '../palette/core/favientTargets';
+import { setGradientExplorerAction } from '../palette/core/gradientExplorerAction';
 import { registerSendTarget } from '../store/sendTargetRegistry';
 import type { FavientDragPayload } from '../palette/core/favientDnd';
 import type { GradientConfig } from '../types';
@@ -116,10 +114,10 @@ registerSendTarget<FavientDragPayload>({
     reveal: () => storeHandle()?.getState().setActiveTab?.('Colour'),
 });
 
-// The panel's Explorer button: the Gradient Explorer in a new tab, on this
+// Explorer in the gradient's Presets: the Gradient Explorer in a new tab, on this
 // gradient, with a "Back to Deep Zoom" link. Not while the surface is Plain: no
 // gradient is on show.
-setFavientStudioAction(explorerTrip('deep-zoom', () => {
+setGradientExplorerAction(explorerTrip('deep-zoom', () => {
     const colour = storeHandle()?.getState().dzColour;
     return !colour || colour.plain ? null : coerceGradientConfig(colour.gradient);
 }));

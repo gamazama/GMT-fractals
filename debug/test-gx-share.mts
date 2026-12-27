@@ -191,9 +191,8 @@ console.log('\n[5] "Back to GMT" — cameFromFor, and the opener that feeds it')
   check(cameFromFor('not a url', 'also not') === null, 'garbage is null, never a throw');
 
   // THE OPENER. The decoder above is only half of it — the page app-gmt actually opens has to
-  // carry the signal. Read as text rather than imported: installFavients pulls the panel
-  // registry and the store, which this node harness has no reason to boot.
-  const src = readFileSync(new URL('../palette/installFavients.ts', import.meta.url), 'utf8');
+  // carry the signal. Read as text: calling it opens a window, which a node harness has none of.
+  const src = readFileSync(new URL('../palette/core/explorerHandoff.ts', import.meta.url), 'utf8');
   // Two literals since 2026-10-09: the page with `?from=`, and the host a caller that names
   // none gets — app-gmt's call names none.
   const body = /export const openGradientExplorer[\s\S]*?\n};/.exec(src)?.[0] ?? '';

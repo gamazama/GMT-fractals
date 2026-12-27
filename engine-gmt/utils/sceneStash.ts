@@ -13,7 +13,7 @@
  *     restore are what `oauthSceneStash.ts` had before it was generalised into this file
  *     (2026-09-23); the dirty flag is not carried (a restored sign-in scene counts as saved,
  *     as it always did).
- *   • `'gx'` — the My Gradients panel's Explorer button opens the Gradient Explorer in a new tab
+ *   • `'gx'` — the Explorer button in a gradient's Presets opens the Gradient Explorer in a new tab
  *     and stashes the scene as a safety net (app-gmt/explorerTrip.ts). It is restored ONLY by a
  *     boot carrying `?from=gx`, which the Explorer's "Back to GMT" uses when it could not simply
  *     close itself and land the user in the tab they came from. 24 hours: the trip can be an
