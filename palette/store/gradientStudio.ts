@@ -263,8 +263,9 @@ export const applyStudioFace = (): void => {
 
 const LS_CLOSED = 'gmt.gradient.closed';
 
-/** What a panel that comes up fresh opens with: Presets, unless the user last closed theirs. */
-const freshFace = (): StudioFace | null => (safeLocalGet(LS_CLOSED) === '1' ? null : 'presets');
+/** What a panel that comes up fresh opens with: Presets, unless the user last closed theirs or the app
+ *  has it start closed. */
+const freshFace = (t: StudioTarget): StudioFace | null => (safeLocalGet(LS_CLOSED) === '1' || editing(t)?.startsClosed ? null : 'presets');
 
 const show = (target: StudioTarget, face: StudioFace | null): void => {
   const s = useGradientStudio.getState();
@@ -307,7 +308,7 @@ let replaced = false;
 const panelMounted = (t: StudioTarget): (() => void) => {
   const { target, face } = useGradientStudio.getState();
   if (replaced) show(t, face);
-  else if (!isStudioWindowOpen() && !isOnScreen(target)) show(t, freshFace());
+  else if (!isStudioWindowOpen() && !isOnScreen(target)) show(t, freshFace(t));
   replaced = false;
   onScreen.push(t);
   return () => {

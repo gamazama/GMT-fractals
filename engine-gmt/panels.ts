@@ -45,6 +45,9 @@ export const ENVIRONMENT_ITEMS: PanelItem[] = [
         labelOverrides: { fogColor: 'Color' },
         showIf: (s: any) => (s.materials?.envSource ?? 1) > 1.5,
     },
+    // The floor that takes the fractal's shadow, level with this ground (features/ground_plane.ts). It was
+    // in the Scene panel until 2026-12-27 (owner: with the environment's ground).
+    { type: 'feature', id: 'groundPlane', groupFilter: 'main' },
     { type: 'section', label: 'Sky' },
     // The Sky layer over that ground (ADR-0144), Haze nested under it.
     { type: 'feature', id: 'materials', whitelistParams: ['skyEnabled'] },
@@ -258,10 +261,6 @@ export const GmtPanels: PanelManifest = [
             // Its header says so outside path tracing (labelFn; Direct compiles nothing for it).
             { type: 'compilable', id: 'volumetric',
               labelFn: (s) => ((s as { renderMode?: string }).renderMode === 'PathTracing' ? undefined : 'Physical Fog (path tracing only)') },
-
-            // --- Ground plane: a floor for the fractal's shadow (features/ground_plane.ts) ---
-            { type: 'feature', id: 'groundPlane', groupFilter: 'main' },
-            { type: 'separator' },
 
             // --- Water plane (only when enabled) ---
             { type: 'section', label: 'Water Plane', showIf: 'waterPlane.waterEnabled' },

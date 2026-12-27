@@ -17,10 +17,9 @@ The **Scene** tab: the camera's lens, the fog, the floor and the water, and the 
 - **Exposure** and **Tone Mapping**: how bright the picture is, and how its brightest parts are held.
 - **Color Correction**: saturation, black and white points, gamma.
 - **Effects**: Bloom, Chromatic Aberration and Droste.
-- **Ground Plane**: a floor that takes the fractal's shadow.
 - **Water Plane**, once it is turned on.
 
-The sky and the background are not here: they are the **Environment**, the square at the left of the light bar.
+The sky, the background and the **Ground Plane** are not here: they are in the **Environment**, the square at the left of the light bar.
 `
     },
     'scene.background': {
@@ -44,6 +43,7 @@ For a background that does not light the fractal, set Strength to 0 and leave Vi
 - **Sky Image**: a photograph of a whole sky. **Skies** opens the library: click one to use it, or add your own.
 - **Lit**: the Ground is lit by your Suns and the Sky like real ground, so it changes with the time of day. With no Sun and the Sky off, it is black.
 - **Rotation**: turns the environment. **Align** makes its up the view's up.
+- **Ground Plane**: a real floor under the fractal, which takes its shadow.
 
 ## Sky
 The **Sky** switch adds a real sky above the Ground. Your **Sun** lights make the time of day: a high Sun gives noon, a low one gives sunset, and below the horizon it is night. If you have no Sun, turning the Sky on adds one.
@@ -102,9 +102,9 @@ Real fog, in **path tracing only**. Your lights and the sky shine through it, so
         id: 'scene.groundPlane',
         category: 'UI',
         title: 'Ground Plane',
-        parentId: 'panel.scene',
+        parentId: 'scene.background',
         content: `
-A flat, endless floor under the fractal that takes its shadow, in Direct and in path tracing.
+A flat, endless floor under the fractal that takes its shadow, in Direct and in path tracing. It is in the **Environment**, the square at the left of the light bar, under **Ground**.
 
 ![A sponge without the Ground Plane (left) and with it (right).](help/ground-plane.webp#480x238)
 

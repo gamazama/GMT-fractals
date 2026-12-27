@@ -117,6 +117,7 @@ registerSendTarget<FavientDragPayload>({
   id: 'env-gradient', label: 'Environment · Ground', group: 'host',
   apply: (p) => { noteGradientApplied('env-gradient', p); applyEnvGradient(p.config); },
   editsParam: { featureId: 'materials', paramKey: 'envGradientStops' },
+  startsClosed: true,   // the popup's other rows, the Ground Plane and the Sky, are under it
   reveal: (window) => { if (!window) requestSectionOpen('environment'); },   // its popup in the light bar (CenterHUD)
 });
 

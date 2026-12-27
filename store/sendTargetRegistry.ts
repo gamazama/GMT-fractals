@@ -68,6 +68,8 @@ export interface SendTarget<P = unknown> {
      * `window`: the gradient is in the gradient window, which a popup would cover.
      */
     reveal?: (window?: boolean) => void;
+    /** Its panel is one control among others where it stands (a popup), so it comes up with nothing open. */
+    startsClosed?: boolean;
     /**
      * Optional: the DDFS gradient param this target WRITES to, as a generic
      * `{ featureId, paramKey }` identity (e.g. coloring/gradient → "Coloring · Layer 1").

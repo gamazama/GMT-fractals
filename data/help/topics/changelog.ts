@@ -63,7 +63,7 @@ Every GMT release, newest first.
 - **Color from the start.** GMT opens on a copper Mandelbulb instead of a white one.
 - **New mappings, and a Rotation.** Gradient layers can now follow Height (Y), Facing, Cavity, Noise, Camera Distance, Normal Direction, Orbit Angle and Nearest Plane, and the ones with a direction can be turned.
 - **A better Bump.** Set a Gradient Map to Bump and any mapping can shape the surface, at any zoom. It replaces Layer 2's Bump blend mode. The Noise section's Bump works in Direct again: since May it only showed in path tracing.
-- **Ground Plane.** A floor under the fractal that takes its shadow, in the Scene panel, in Direct and path tracing. Turn it on and it finds its height; set its Color and Roughness. No waiting for a compile.
+- **Ground Plane.** A floor under the fractal that takes its shadow, in the Environment square under Ground, in Direct and path tracing. Turn it on and it finds its height; set its Color and Roughness. No waiting for a compile.
 - **Physical Fog.** Volume Scatter is now Physical Fog, a real fog in path tracing: light scatters through it, the sky and the scene behind it dim, and the sky and every light light it, within 0.4% of a reference renderer. **Reach** sets how far from the camera it goes. Path tracing only.
 - **Direct's god rays are gone.** Physical Fog does the job in path tracing, better and faster; in Direct it now compiles nothing.
 - **Color Haze.** Surface Color Scatter is now Color Haze, its own section beside Glow, in both modes. Its Strength no longer jumps with the fog's Density (at Density 0.1 it was 100× brighter) and rises gently from 0. Old scenes keep their look.
