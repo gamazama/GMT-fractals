@@ -977,11 +977,11 @@ ${M(`
 `)}
         // ONE environment-light read per bounce: envLight inlines the sky image's bicubic and
         // the Sky and Sun overlays, and the miss ray and the env-NEE sample both read it. They
-        // never run in the same bounce (a miss ends the path), so each sets the arguments
-        // below and envLight is called once, where the two paths join.
+        // never run in the same bounce (a miss ends the path), so each sets the direction
+        // below and envLight is called once, where the two paths join: sharp, at Strength, with
+        // the Sun lights (ADR-0144) at full strength whatever Strength is.
         // @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
         vec3  envLDir = currentRd;
-        float envLRough = 0.0, envLScale = 0.0, envLSun = 1.0;
         bool  envLRead = false;
         // The env-NEE sample's contribution but for its light, applied after the join.
         bool  envNEEOpen = false;
@@ -997,18 +997,9 @@ ${M(`
         if (!hit) {
             // The miss ray's environment light, read where the paths join (below).
             envLDir = currentRd;
-            // Primary-ray sky gets the camera-blur softening (mip-LOD scaled by
-            // DoF aperture, additive on the jittered ray); indirect bounce
-            // misses keep a sharp env. Mirrors main.ts — fourth-root curve
-            // calibrated to the log aperture slider (supersedes ADR-0072's
-            // subtle cap; owner: background blur must be meaningful).
-            envLRough = (bounce == 0) ? min(0.85, pow(uDOFStrength, 0.25) * 0.9) : 0.0;
-            // The intensity scales the sky only (envLight) — light-sphere overlays
-            // (sampleMissOver) keep their physical brightness regardless of env strength.
-            envLScale = (bounce == 0) ? uEnvBackgroundStrength : uEnvStrength;
-            // Sun lights live in the environment (ADR-0144): a bounce sees them at full
-            // strength, whatever Strength is; a camera ray at Visible.
-            envLSun = (bounce == 0) ? uEnvVisible : 1.0;
+            // @assumption a camera ray's miss never comes here: main() gives its backdrop, and calls
+            // this for a hit, or with Physical Fog for a miss that scatters (hit from the start). So a
+            // miss is always a bounce ray's, and pdfPrev is set.
             envLRead = true;
         } else {
             vec3 p_ray = currentRo + currentRd * d;
@@ -1189,7 +1180,7 @@ ${neeLightContrib}
                     // light — the profile is not linear. The CDF cells now hold area
                     // averages, so the sharp Le cannot outrun the pdf.) It is read where
                     // the paths join (below), and the contribution added there.
-                    envLDir = envDir; envLRough = 0.0; envLScale = uEnvStrength; envLSun = 1.0;
+                    envLDir = envDir;
                     envLRead = true;
                     envNEEOpen = true;
                     envNEEPre = w_nee * brdf_eval${M(' * mediumTransmittance(p_ray, envDir, 1.0e30)')};
@@ -1250,72 +1241,54 @@ ${neeLightContrib}
         PT_FRESH_ZERO(bounce + 2);
         // The paths join: this bounce's ONE environment-light read (envLRead, above).
         vec3 envL = vec3(0.0);
-        if (envLRead) envL = envLight(envLDir, envLRough, envLScale, envLSun);
+        if (envLRead) envL = envLight(envLDir);
 
         if (!hit) {
-            // The miss ray's fog radiance is read ONCE: a light sphere's own fog
-            // (sampleMissOver) and the backdrop fog below share it, one fogRadiance
-            // inline in the bounce loop instead of two.
-            // @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
-            vec3 missFog = fogRadiance(currentRd);
-            vec3 env = sampleMissOver(envL, currentRo, currentRd, envLRough, missFog);
-            // Only the camera ray sees a light's ball (sampleMissOver's light spheres). Every ball is
-            // a sized light's (UniformManager: type 2), whose light a bounce ray takes from the sphere
-            // test (the exit below): the ball's raw colour on top counted it again, and with several sized
-            // lights, the ones a ray was not tested against came back that way (ADR-0153).
-            if (bounce > 0) env = envL;
-            if (bounce == 0 && uFogFar < 1000.0) {
-                float fogFactor = smoothstep(uFogNear, uFogFar, uFogFar * 0.95);
-                env = mix(env, missFog, fogFactor * 0.5);
-            }
+            // Not a light's ball: every ball is a sized light's (UniformManager: type 2), whose light a
+            // bounce ray takes from the sphere test (the exit below). The ball's raw colour on top counted
+            // it again, and with several sized lights, the ones a ray was not tested against came back
+            // that way (ADR-0153).
+            vec3 env = envL;
 
-            // BSDF-side MIS weight when the bounce ray escaped to env. Pairs
-            // with the per-bounce NEE block above. Bounce 0's primary-ray sky
-            // has no surface BSDF source — pass through unweighted AND
-            // unclamped (it's the literal scene backdrop, not a path-traced
-            // contribution). Indirect bounces (≥1) carry the density they
-            // were drawn with (pdfPrev) and get firefly-clamped — that's where
-            // shiny multi-bounce chains catch sun discs.
-            if (bounce == 0) {
-                radiance += env * throughput;
-            } else {
-                float pdf_bsdf = pdfPrev;
-                #ifdef PT_ENV_MIS
-                float pdfOther = pdfEnvSample(currentRd);
+            // BSDF-side MIS weight where the bounce ray escaped to env: pairs with the per-bounce NEE
+            // block above. It carries the density it was drawn with (pdfPrev) and is firefly-clamped:
+            // that's where shiny multi-bounce chains catch sun discs.
+            float pdf_bsdf = pdfPrev;
+            #ifdef PT_ENV_MIS
+            float pdfOther = pdfEnvSample(currentRd);
+            #else
+            float pdfOther = 0.0;   // no sky sampling: the BSDF side takes all of it
+            #endif
+            // BSDF-side direct light hit: the bounce ray landed on a sized light (tracePTBounce),
+            // which takes the sky's place at this one exit, with its pdf. The sky code above stays
+            // as it is: under a branch, or with an exit of its own for the hit, a path-traced frame
+            // ran 35-38% slower (bonetower, ADR-0153); with the hit's emission worked out before the
+            // sky read and kept across it, 5% slower (the PT Lab, bonetower). pdf_light carries the
+            // light-selection divisor; pdfBSDF does not (the BSDF doesn't pick which light).
+            // Active-count from the PREVIOUS bounce isn't tracked, so we read the current count —
+            // exact when the light set is stable across bounces.
+            if (lightHit >= 0) {
+                int  pdfSelBsdf;
+                #ifdef PT_NEE_ALL_LIGHTS
+                    pdfSelBsdf = 1;
                 #else
-                float pdfOther = 0.0;   // no sky sampling: the BSDF side takes all of it
+                    pdfSelBsdf = activeCount;
                 #endif
-                // BSDF-side direct light hit: the bounce ray landed on a sized light (tracePTBounce),
-                // which takes the sky's place at this one exit, with its pdf. The sky code above stays
-                // as it is: under a branch, or with an exit of its own for the hit, a path-traced frame
-                // ran 35-38% slower (bonetower, ADR-0153); with the hit's emission worked out before the
-                // sky read and kept across it, 5% slower (the PT Lab, bonetower). pdf_light carries the
-                // light-selection divisor; pdfBSDF does not (the BSDF doesn't pick which light).
-                // Active-count from the PREVIOUS bounce isn't tracked, so we read the current count —
-                // exact when the light set is stable across bounces.
-                if (lightHit >= 0) {
-                    int  pdfSelBsdf;
-                    #ifdef PT_NEE_ALL_LIGHTS
-                        pdfSelBsdf = 1;
-                    #else
-                        pdfSelBsdf = activeCount;
-                    #endif
-                    // Mirror of the NEE site (neeLightSetup, read its comment first): pdf_light and the
-                    // radiance must be the pair NEE used, or the two MIS halves stop summing to one.
-                    // currentRo is the surface the bounce left — the receiver.
-                    float distC = length(uLightPos[lightHit] - currentRo);
-                    float solidAngle = max(1.0e-12, TAU * sphereLightConeExtent(distC, sphereLightApparentRadius(lightHit, distC)));
-                    pdfOther = 1.0 / (solidAngle * float(pdfSelBsdf));
-                    float attHit = 1.0;
-                    if ((uLightFalloff[lightHit] + uLightFalloffType[lightHit]) > 0.001) {
-                        attHit = 1.0 / (1.0 + uLightFalloff[lightHit] * distC * distC + uLightFalloffType[lightHit] * distC);
-                    }
-                    // The ray tested this one of the uSphereLightCount sized lights: its emission
-                    // counts for all of them.
-                    env = uLightColor[lightHit] * uLightIntensity[lightHit] * (attHit / solidAngle) * float(${SPHERE_LIGHT_COUNT});
+                // Mirror of the NEE site (neeLightSetup, read its comment first): pdf_light and the
+                // radiance must be the pair NEE used, or the two MIS halves stop summing to one.
+                // currentRo is the surface the bounce left — the receiver.
+                float distC = length(uLightPos[lightHit] - currentRo);
+                float solidAngle = max(1.0e-12, TAU * sphereLightConeExtent(distC, sphereLightApparentRadius(lightHit, distC)));
+                pdfOther = 1.0 / (solidAngle * float(pdfSelBsdf));
+                float attHit = 1.0;
+                if ((uLightFalloff[lightHit] + uLightFalloffType[lightHit]) > 0.001) {
+                    attHit = 1.0 / (1.0 + uLightFalloff[lightHit] * distC * distC + uLightFalloffType[lightHit] * distC);
                 }
-                radiance += clampByLuminance(misPower2(pdf_bsdf, pdfOther) * env * throughput);
+                // The ray tested this one of the uSphereLightCount sized lights: its emission
+                // counts for all of them.
+                env = uLightColor[lightHit] * uLightIntensity[lightHit] * (attHit / solidAngle) * float(${SPHERE_LIGHT_COUNT});
             }
+            radiance += clampByLuminance(misPower2(pdf_bsdf, pdfOther) * env * throughput);
             break;
         }
         // THE SIZED LIGHTS' sphere test for the next bounce ray (ADR-0153): ONE sized light per

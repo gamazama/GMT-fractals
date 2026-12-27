@@ -4,7 +4,7 @@
  * uniformly without callers needing to gate the render.
  *
  * Each hint carries a small `×` that turns hints off globally
- * (`setShowHints(false)`) and toasts how to bring them back (the `H` hotkey) —
+ * (`setShowHints(false)`) and toasts how to bring them back (the `H` hotkey, or the Help menu on a phone) —
  * a quick-off affordance so users don't have to hunt through the Help menu.
  * An optional `?` (when `helpId` is set) opens the help drawer for that
  * control and sits just to the left of the `×`. Both buttons are
@@ -15,6 +15,7 @@
 import React from 'react';
 import { useEngineStore } from '../store/engineStore';
 import { showToast } from '../engine/store/toastStore';
+import { isPhone } from '../engine/HardwareDetection';
 
 interface HintProps {
     /** Hint copy. */
@@ -33,7 +34,7 @@ export const Hint: React.FC<HintProps> = ({ text, helpId, className = '' }) => {
 
     return (
         <div className={`flex items-center gap-1 px-3 py-1.5 bg-line/[0.06] group/hint ${className}`}>
-            <p className="flex-1 text-[9px] text-fg-faint leading-tight group-hover/hint:text-fg-tertiary transition-colors cursor-default">
+            <p className="flex-1 text-[9px] text-fg-dim leading-tight group-hover/hint:text-fg-tertiary transition-colors cursor-default">
                 {text}
             </p>
             {helpId && openHelp && (
@@ -53,7 +54,7 @@ export const Hint: React.FC<HintProps> = ({ text, helpId, className = '' }) => {
                 onClick={(e) => {
                     e.stopPropagation();
                     setShowHints(false);
-                    showToast('Hints hidden — press H to show them again', 'info');
+                    showToast(isPhone() ? 'Hints hidden. Show Hints in the ? menu brings them back' : 'Hints hidden — press H to show them again', 'info');
                 }}
                 title="Turn off hints (press H to show again)"
                 aria-label="Turn off hints"

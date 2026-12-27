@@ -16,6 +16,7 @@ import { GROUND_NORMAL_LENGTH, GROUND_OFF, GROUND_PLANE_UNIFORM, SHADOW_FIRST_ST
 import { SPHERE_LIGHT_COUNT, SPHERE_LIGHT_IDX } from '../../shaders/chunks/pathtracer';
 import type { GeometryState } from '../../features/geometry';
 import type { DerivedRotationSpec } from '../../types/fractal';
+import { OFF_TICK_MS } from '../BandScheduler';
 import { mb3dEulerToMat3, mb3dSixPlaneToMat4, sinCosDeg, DEG_TO_RAD } from '../../utils/rotationMath';
 import {
     type AdaptiveResolutionState,
@@ -95,6 +96,14 @@ export class UniformManager {
         return this._adaptive.fullResFrameMs;
     }
 
+    /** A new program, timed (FractalEngine `tryOut`): what a whole sample takes at the size drawn now. A
+     *  gesture or an animation under way takes its resolution from it at the next tick. */
+    public setFrameCost(ms: number): void {
+        const a = this._adaptive;
+        a.fullResFrameMs = ms * a.scale * a.scale;
+        a.lastTickNow = 0; a.activeLast = 0;
+    }
+
     constructor(
         uniforms: { [key: string]: THREE.IUniform }, 
         virtualSpace: VirtualSpace,
@@ -170,7 +179,8 @@ export class UniformManager {
             // Returns the scale to apply; we translate it into target
             // pixel dimensions and gate on a 5% delta guard in smart
             // mode (EMA jitter would otherwise cause constant resizes).
-            const adaptiveTarget = runtimeState.quality?.adaptiveTarget ?? 0;
+            // Off (0), it still keeps one draw clear of the time after which Windows resets the card.
+            const adaptiveTarget = runtimeState.quality?.adaptiveTarget || (this._adaptive.fullResFrameMs > OFF_TICK_MS ? 1000 / OFF_TICK_MS : 0);
             // ADR-0061 P5 — adaptive engages on the InteractionSession, the SOLE
             // activity signal (the per-consumer flag + the legacy
             // `isGizmoInteracting || cameraInUse` proxy are gone). The session
@@ -451,6 +461,19 @@ export class UniformManager {
                 const comp = ch === 0 ? 'x' : ch === 1 ? 'y' : 'z';
                 fogLinear[comp] = (-B - D) / (2 * A);
             }
+
+            // THE FOG'S MIX (env.ts fogRadiance): how much of the sky it takes (w) and the custom Fog
+            // Color's part (xyz), by Fog Tint. Seen by the camera, the sky's part is at the backdrop's
+            // scale, so a full fog is as bright as the sky it hides (the owner's call, 2026-12-26: it
+            // used to stay at Strength 1), and the custom colour is as picked. On the light that
+            // surfaces receive, both are at Strength. Over a Solid ground Fog Tint is hidden, so it is
+            // not read. Fog off: neither, and the shader does not look the sky up for it.
+            const num = (k: string) => Number(this.uniforms[k]?.value) || 0;
+            const on = num('uFogIntensity') > 0, strength = num('uEnvStrengthSlider');
+            const tint = !on || num('uEnvSource') > 1.5 ? 0 : num('uFogTint') > 0.999 ? 1 : num('uFogTint');
+            const sky = on ? 1 - tint : 0, col = fogLinear;
+            (this.uniforms['uFogSeen']?.value as THREE.Vector4 | undefined)?.set(col.x * tint, col.y * tint, col.z * tint, sky * num('uEnvBackgroundStrength'));
+            (this.uniforms['uFogLit']?.value as THREE.Vector4 | undefined)?.set(col.x * tint * strength, col.y * tint * strength, col.z * tint * strength, sky * strength);
         }
 
         if (lighting && Array.isArray(lighting.lights)) {

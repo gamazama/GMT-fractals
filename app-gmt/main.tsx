@@ -51,6 +51,8 @@ import { gradientStudioPanelEntry, mountGradientStudio } from '../palette/instal
 import { isFavientsPanelShown, toggleFavientsPanel } from '../palette/store/favientsPanelPersist';
 import { installGradientFileClaim } from '../palette/installGradientFileClaim';
 import { isMobileSnapshot } from '../hooks/useMobileLayout';
+import { isPhone } from '../engine/HardwareDetection';
+import { safeLocalGet } from '../store/safeLocalStorage';
 import { AppGmt } from './AppGmt';
 import { registerUI } from '../engine/features/ui';
 import { registerGmtUi } from '../engine-gmt/features/ui';
@@ -409,6 +411,7 @@ registerGmtStepKinds();
 registerLessons(GMT_LESSONS);
 
 installHelp({
+    shortcutsWhen: () => !isPhone(),
     tutorials: { label: 'Tutorials' },
     extraItems: [feedbackMenuItem(), whatsNewMenuItem()],
     support: gmtSupportConfig(),
@@ -731,9 +734,14 @@ applyPanelManifest([
 // Closing the Gradient Studio commits its open face (a live Curves / Adjust bakes, Paint applies).
 mountGradientStudio();
 
-// Float the Favients shelf at its remembered (or default middle-left) spot, open by
-// default, persist later open/move/resize, and restore the picker filter prefs.
-mountFavientsPanel();
+// A first visit opens on the fractal alone: the lights' handles off (a light dragged into the picture turns
+// them on) and the shelf closed. The shelf writes its state on every visit's boot, so whoever has been here
+// has one, and keeps what they had.
+if (safeLocalGet('gmt.favients.panel') === null) useEngineStore.getState().setShowLightGizmo(false);
+
+// Float the Favients shelf at its remembered (or default middle-left) spot, persist later
+// open/move/resize, and restore the picker filter prefs.
+mountFavientsPanel({ open: false });
 
 // A gradient file (the Gradient Explorer's PNG, a set .zip, .ggr …) dropped on the scene drop zone
 // or picked in File ▸ Load Scene imports into My Gradients instead of failing as a scene. Scenes are

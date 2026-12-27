@@ -123,27 +123,36 @@ export const ViewportModeControls: React.FC<ViewportModeControlsProps> = ({
 
     if (mode === 'Fixed') {
         const [w, h] = fixedResolution;
+        // The render scale is centred on the viewport (about 210 px wide), the row above the picture's left
+        // edge (about 190 px). Over a narrow picture, or on a phone, the first would lie on the row and hide
+        // its Fill button: there it takes its place in the row, on a second line if it must.
+        const areaW = availableWidth ?? area[0] / dpr;
+        const scaleInRow = !inline && left + 190 > areaW / 2 - 110;
         return (
             <>
                 {/* Top-left: resolution drag-pill + Fill button */}
-                <div className={`${placed} z-50 flex flex-nowrap items-center gap-2 whitespace-nowrap`} style={at}>
+                <div
+                    className={`${placed} z-50 flex ${scaleInRow ? 'flex-wrap' : 'flex-nowrap'} items-center gap-2 whitespace-nowrap`}
+                    style={at && scaleInRow ? { ...at, maxWidth: areaW - left } : at}
+                >
                     <FixedResolutionControls
                         width={w}
                         height={h}
                         top={0}
                         left={0}
-                        inline={inline}
-                        maxAvailableWidth={availableWidth ?? area[0] / dpr}
+                        inline
+                        maxAvailableWidth={areaW}
                         maxAvailableHeight={availableHeight ?? area[1] / dpr}
                         onSetResolution={setFixedResolution}
                         onSetMode={setMode}
                     />
+                    {scaleInRow && <RenderScaleControl />}
                 </div>
                 {/* Top-center: render-scale (DPR multiplier) — only shown
                     in Fixed mode. Centred on the viewport via 50% + a
-                    translateX(-50%) to keep it visually balanced no
-                    matter how wide the canvas is. Not inline (header). */}
-                {!inline && (
+                    translateX(-50%) to keep it visually balanced on a
+                    wide canvas. Not inline (header). */}
+                {!inline && !scaleInRow && (
                     <div
                         className="absolute z-50 -translate-x-1/2"
                         style={{ top, left: '50%' }}

@@ -6,6 +6,7 @@ import { ContextMenuItem } from '../../types/help';
 import { Uniforms } from '../../engine/UniformNames';
 import { safeLocalGet, safeLocalSet } from '../safeLocalStorage';
 import { getPanelDefinition } from '../../engine/PanelManifest';
+import { isPhone } from '../../engine/HardwareDetection';
 
 // Mirrors Dock.tsx: on mobile the left dock isn't mounted (see AppGmt), so a
 // left-located panel is presented in the RIGHT dock. Panel activation must use
@@ -23,6 +24,7 @@ const effectiveDock = (panel: PanelState, mobile: boolean): DockZone =>
 const LS = {
     uiMode: 'gmt.uiModePreference',
     showHints: 'gmt.showHints',
+    showLightGizmo: 'gmt.showLightGizmo',
     invertY: 'gmt.invertY',
     advancedMode: 'gmt.advancedMode',
     lockSceneOnSwitch: 'gmt.lockSceneOnSwitch',
@@ -171,7 +173,7 @@ const DEFAULT_PANELS: Record<string, PanelState> = {};
 let hintsBeforeLesson: boolean | null = null;
 
 export const createUISlice: StateCreator<EngineStoreState & EngineActions, [["zustand/subscribeWithSelector", never]], [], UISlice> = (set, get) => ({
-    showLightGizmo: true,
+    showLightGizmo: readBool(LS.showLightGizmo, true),
     interactionMode: 'none',
     focusLock: false,
 
@@ -184,7 +186,7 @@ export const createUISlice: StateCreator<EngineStoreState & EngineActions, [["zu
     isUserInteracting: false,
 
     advancedMode: readBool(LS.advancedMode, false),
-    showHints: readBool(LS.showHints, true),
+    showHints: readBool(LS.showHints, !isPhone()),   // on a phone they take half of the panel
     uiModePreference: readUiModePreference(),
     // Initialized from window at slice creation; a single global
     // resize listener in hooks/useMobileLayout.ts keeps these in sync.
@@ -255,7 +257,7 @@ export const createUISlice: StateCreator<EngineStoreState & EngineActions, [["zu
 
     // --- ACTIONS ---
 
-    setShowLightGizmo: (v) => set({ showLightGizmo: v }),
+    setShowLightGizmo: (v) => { writeBool(LS.showLightGizmo, v); set({ showLightGizmo: v }); },
     setInteractionMode: (mode) => set({ interactionMode: mode }),
     setFocusLock: (v) => set({ focusLock: v }),
 

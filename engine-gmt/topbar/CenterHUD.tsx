@@ -485,7 +485,7 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
 
     return (
         <>
-        <div ref={hudRef} className="flex items-center bg-line/5 pr-2 pl-6 py-1.5 rounded-full border border-line/5 shadow-inner z-[65]">
+        <div ref={hudRef} className={`flex items-center bg-line/5 pr-2 ${isMobileMode ? 'pl-4' : 'pl-6'} py-1.5 rounded-full border border-line/5 shadow-inner z-[65]`}>
 
             {/* Environment square: OUTSIDE the orbs container, so the expanded grid's
                 offset (relative to that container) still lines up with the orbs. */}
@@ -513,14 +513,12 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                     {/* Always render 3 slots to maintain layout consistency */}
                     {[0, 1, 2].map(i => renderSlot(i))}
 
-                    {/* Expand Trigger — desktop only. The 3x3 grid (lights 4-8)
-                        doesn't fit comfortably on a phone topbar, and the
-                        first 3 lights cover the common case. With exactly 3
-                        lights the bar's slots are full and the grid would show
-                        nothing more than empty slots, so the trigger is a "+"
-                        instead: the same Add Light menu and drag-out as an
-                        empty slot's "+". */}
-                    {!isMobileMode && lights.length === 3 && (
+                    {/* Expand Trigger. With exactly 3 lights the bar's slots are full
+                        and the grid would show nothing more than empty slots, so it
+                        is a "+" instead: the same Add Light menu and drag-out as an
+                        empty slot's "+". A phone has the grid only for lights 4-8:
+                        with fewer than 3, its empty slots already have their "+". */}
+                    {lights.length === 3 && (
                         <button
                             ref={expandAnchor}
                             onPointerDown={handleAddSlotPointerDown}
@@ -529,17 +527,17 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                                 if (addDragStartedRef.current) { addDragStartedRef.current = false; return; }
                                 openAddLightMenu(e.currentTarget);
                             }}
-                            className="w-5 h-5 flex items-center justify-center rounded-full bg-line/5 hover:bg-line/10 text-fg-muted hover:text-accent-400 transition-colors ml-[-8px] touch-none"
+                            className={`${isMobileMode ? 'w-7 h-7' : 'w-5 h-5'} flex items-center justify-center rounded-full bg-line/5 hover:bg-line/10 text-fg-muted hover:text-accent-400 transition-colors ml-[-8px] touch-none`}
                             title="Add Light (or drag to place a Point)"
                         >
                             <PlusIcon />
                         </button>
                     )}
-                    {!isMobileMode && lights.length !== 3 && (
+                    {(isMobileMode ? lights.length > 3 : lights.length !== 3) && (
                         <button
                             onClick={() => { vibrate(5); setIsExpanded(true); }}
                             ref={expandAnchor}
-                            className="expand-trigger w-5 h-5 flex items-center justify-center rounded-full bg-line/5 hover:bg-line/10 text-fg-muted hover:text-fg transition-colors ml-[-8px]"
+                            className={`expand-trigger ${isMobileMode ? 'w-7 h-7' : 'w-5 h-5'} flex items-center justify-center rounded-full bg-line/5 hover:bg-line/10 text-fg-muted hover:text-fg transition-colors ml-[-8px]`}
                             title="Expand Light Studio"
                         >
                             <ChevronDown />
@@ -573,7 +571,7 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
                 )}
             </div>
 
-            <div className="h-6 w-px bg-line/10 mx-4" />
+            <div className={`h-6 w-px bg-line/10 ${isMobileMode ? 'mx-2' : 'mx-4'}`} />
 
             <div className="flex items-center gap-2">
                 <div className="relative" ref={shadowMenuRef}>

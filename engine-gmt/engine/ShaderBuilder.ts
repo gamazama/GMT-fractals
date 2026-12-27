@@ -346,8 +346,8 @@ export class ShaderBuilder {
 
     /** Position 16: Code injected inside applyPostProcessing(). All post-processing is feature-injected.
      *  It runs before the integrator, on the veil (main.ts, grep THE VEIL): dim and add, never read the picture.
-     *  Variables in scope: veil (modifiable), d, rd (primary ray direction — per-direction fog via
-     *  fogRadiance(dir), ADR-0097), glow, volumetric, fogScatter.
+     *  Variables in scope: veil (modifiable), d, fogRad (the fog's colour along the camera
+     *  ray: env.ts fogRadiance, ADR-0097), glow, volumetric, fogScatter.
      *  Injection order follows feature registration: Atmosphere (fog+glow) → Volumetric (scatter) → others.
      *  Used for: fog, glow, volumetric scatter, custom atmosphere effects. */
     addPostProcessLogic(code: string) {
@@ -383,8 +383,8 @@ export class ShaderBuilder {
     }
 
     /** Position 12: Code injected inside sampleMiss() to override the environment color.
-     *  Variables in scope: ro, rd, roughness, env (modifiable vec3 — already scaled by the
-     *  caller's envScale; overlays mix in unscaled emitter colour on top).
+     *  Variables in scope: ro, rd, roughness, env (modifiable vec3 — already scaled by
+     *  Strength; overlays mix in unscaled emitter colour on top).
      *  Used for: light sphere rendering on miss, portals, custom skyboxes. */
     addMissLogic(code: string) {
         this.missLogic.push(code);
@@ -393,31 +393,10 @@ export class ShaderBuilder {
     // Generates sampleMiss() — called by integrators when a ray misses geometry.
     // Features inject code via addMissLogic() to override env before it's returned.
     // Injected code has access to: ro, rd, roughness, env (modifiable).
-    //
-    // The path tracer gets sampleMissOver() instead (its only caller is pathtracer.ts):
-    // the same injections over an environment light and a fog radiance its miss branch
-    // has already read, so each is inlined once in the bounce loop. Inside it an
-    // injection's fogRadiance(rd) IS that missFog (a scoped macro).
-    // @assumption a miss injection fogs along rd only (today: light spheres,
-    //   shared.ts LIGHT_SPHERE_MISS_GLSL); fogRadiance(otherDir) there would read missFog.
-    // @see docs/adr/0149-one-call-site-in-an-opaque-loop.md
-    private buildMissHandler(isPathTracing: boolean): string {
+    // Direct only: the path tracer's misses are bounce rays, which see the environment alone
+    // (pathtracer.ts, the miss exit).
+    private buildMissHandler(): string {
         const injectedCode = this.missLogic.join('\n');
-        if (isPathTracing) return `
-float g_missSelfFogCover = 0.0;   // see the Direct form (ShaderBuilder.buildMissHandler)
-
-// A miss ray's composite in the path tracer: env is the environment light along rd and
-// missFog the fog radiance along it, both read once by the caller's miss branch
-// (pathtracer.ts). The injections run over env as in sampleMiss.
-#define fogRadiance(dir) missFog
-vec3 sampleMissOver(vec3 env, vec3 ro, vec3 rd, float roughness, vec3 missFog) {
-    // --- FEATURE INJECTION: MISS RAY OVERRIDE ---
-    ${injectedCode}
-
-    return env;
-}
-#undef fogRadiance
-`;
         return `
 // Coverage [0..1] of the last sampleMiss() ray by an overlay that already fogged
 // ITSELF by its own distance (light spheres). The flat far-plane env fog that
@@ -427,14 +406,11 @@ vec3 sampleMissOver(vec3 env, vec3 ro, vec3 rd, float roughness, vec3 missFog) {
 // injections that self-fog set it.
 float g_missSelfFogCover = 0.0;
 
-// envScale: the caller's env-strength factor, applied to the SKY SAMPLE ONLY —
-// injected overlays (light spheres) mix in unscaled, physical emitter colour on
-// top, matching the primary-view composite (a light's brightness must not track
-// the env/dome strength slider). sunScale: the same for the Sun lights the path
-// tracer keeps in the environment (envLight, env.ts; ADR-0144) — 1 for a bounce,
-// Visible for a camera ray (features/envLevels.ts).
-vec3 sampleMiss(vec3 ro, vec3 rd, float roughness, float envScale, float sunScale) {
-    vec3 env = envLight(rd, roughness, envScale, sunScale);
+// Strength scales the SKY SAMPLE ONLY — injected overlays (light spheres) mix in
+// unscaled, physical emitter colour on top, matching the primary-view composite (a
+// light's brightness must not track the environment's Strength slider).
+vec3 sampleMiss(vec3 ro, vec3 rd, float roughness) {
+    vec3 env = GetEnvMap(rd, roughness) * uEnvStrength;
 
     // --- FEATURE INJECTION: MISS RAY OVERRIDE ---
     ${injectedCode}
@@ -725,7 +701,7 @@ void main() {
         // --- VARIANT: MAIN (Full Render) ---
         const materialEval = generateMaterialEval(this.materialLogic.join('\n'));
         const isPathTracing = this.renderMode === 'PathTracing';
-        const missHandler = this.buildMissHandler(isPathTracing);
+        const missHandler = isPathTracing ? '' : this.buildMissHandler();
 
         const traceGLSL = getTraceGLSL({
             isMobile: this.isLite, enableGlow: true, precisionMode: this.precisionMode,

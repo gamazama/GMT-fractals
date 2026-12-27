@@ -149,7 +149,8 @@ export const FixedResolutionControls: React.FC<FixedResolutionControlsProps> = (
             {showResMenu && (
                 <div
                     ref={presetMenuRef}
-                    className="absolute top-8 left-0 w-48 bg-surface border border-line/20 rounded shadow-xl z-50 overflow-hidden flex flex-col py-1"
+                    className="absolute top-8 left-0 w-48 bg-surface border border-line/20 rounded shadow-xl z-50 overflow-y-auto flex flex-col py-1"
+                    style={{ maxHeight: 'calc(100dvh - 140px)' }}   // a phone on its side is shorter than the list
                 >
                     {/* Custom sits at the top — it's an explicit W×H entry, not a
                         fit-to-window preset, so it's separated from the list below. */}

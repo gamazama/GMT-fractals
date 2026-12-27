@@ -71,6 +71,12 @@ import { RenderContextLostOverlay } from './RenderContextLostOverlay';
 import MobileControls from '../components/MobileControls';
 import { MobileMenuHost } from '../engine/plugins/Menu';
 
+/** What leaves the top bar first in a narrow window or on a phone, so that the menus at its right end never
+ *  do. Each is reached another way too: File (share link, picture), the Quality tab (path tracing, the
+ *  adaptive resolution), Settings and the keyboard; the region and tiled-render tools are for a wide window. */
+const TOPBAR_YIELDS = ['share-link', 'gmt-div-1', 'fps', 'scene-snapshot', 'gmt-render-region', 'gmt-bucket-render',
+    'adaptive', 'gmt-path-tracing', 'gmt-div-2', 'gmt-viewport-quality', 'pause', 'redo', 'undo'] as const;
+
 export const AppGmt: React.FC = () => {
     // Narrow per-field subscriptions instead of one full-store `useEngineStore()`.
     // The previous full subscription re-ran AppGmt's body on every store
@@ -235,7 +241,7 @@ export const AppGmt: React.FC = () => {
                 {/* Broadcast / "Hide Interface" — strip all chrome (topbar, docks,
                     timeline, floating panels) for a clean recording feed, leaving
                     just the viewport. Mirrors App.tsx's clean-feed gating. */}
-                <BenchProfiler id="TopBarHost"><TopBarHost hidden={isBroadcastMode} /></BenchProfiler>
+                <BenchProfiler id="TopBarHost"><TopBarHost hidden={isBroadcastMode} yields={TOPBAR_YIELDS} /></BenchProfiler>
 
                 <div className="flex-1 flex overflow-hidden relative">
                     {workshopOpen ? (

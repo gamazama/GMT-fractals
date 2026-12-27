@@ -42,19 +42,19 @@ How this file is kept:
 
 ## Before the release
 
-6. **Distance Fog does not follow the environment's Strength.** At Strength 0.5 a full fog is brighter than the
-   sky behind it (grey level 127 to 181). The live version does the same with its Sky Visibility. Should the
-   fog dim with Strength? Old scenes with both would change. Recommendation: yes, for new scenes only. (2026-12-22)
-7. **Direct's surface normals lean a little toward +X +Y +Z.** On the boot Mandelbulb the average normal is 0.08 off
-   to one side, path tracing's 0.01: Direct takes one-sided samples. The tetrahedron path tracing uses takes the
-   same four samples and has no lean, but every Direct picture would change slightly. Recommendation: try it and
-   look at your saves side by side. (2026-12-22)
-8. **Still to try by hand** (your note, for the next round): Ambient Occlusion's Darken All Light on and off in Direct;
+6. **Still to try by hand** (your note, for the next round): Ambient Occlusion's Darken All Light on and off in Direct;
    Color Haze's Strength, which should rise gently from 0; the help pictures (right-click a light, shadow or fog
    control); Tutorials 3 and 4; the speed of Full and path tracing. Loaded on 2026-12-23 and not yet tried: how a
    still picture clears up (several samples a frame, ADR-0161); sliders with My Gradients open; the FPS and SPS
    readings; the Gradient panel's list; a Map's Copy, Paste and Delete; My Gradients on a Map, with Undo; Copy and
-   Paste Gradient; a Bump Map's strength in both modes. (2026-12-23)
+   Paste Gradient; a Bump Map's strength in both modes. (2026-12-23) Built on 2026-12-26 (the shading
+   is accepted, Facets' darker look with it, 2026-12-27): Distance Fog on a dim or hidden sky (on the default scene it fades to black until
+   Visible goes up or you pick a Fog Color), the Water Plane, the tabs' scroll, a narrow window's top bar, a phone
+   (hints off, the + in the light bar), a tablet upright, the first screen in a private window, brighter hints.
 
-9. **A scene of yours crashes Chrome with no recovery.** You asked to be asked about it in the morning: which scene,
-   what happens, and when. Not looked into yet. (2026-12-23)
+7. **The scene that crashed Chrome** (your Julia 3D save, `julia3d (14).png`, switched to path tracing): a 4K sample
+   takes 4 s and Windows resets the card at 2. Fixed on 2026-12-26 (`tryOut` in FractalEngine): the longest draw is
+   0.34 s at 4K. You are trying it (2026-12-27); it stays here until you say it holds.
+8. **Gradients in all three apps: choose where you edit.** Second version, after your "not wholistic enough" of
+   2026-12-27: `debug/scratch/gradients-proposal-2.html`, five questions (A to E), research in `gradient-research.md`
+   beside it. Recommendation: steps 1 (four faults) and 2 (one header with Choose and a heart) first. (2026-12-27)

@@ -34,6 +34,13 @@ export function isMobileViewport(): boolean {
     );
 }
 
+/** A phone, held either way: a touch screen whose short side is under 600 px. Tablets are not phones, though
+ *  `isMobileViewport` counts them as mobile. For what a phone alone goes without: hints, names of keys. */
+export function isPhone(): boolean {
+    return typeof window !== 'undefined'
+        && window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth, window.innerHeight) < 600;
+}
+
 /**
  * Detect device hardware capabilities.
  *

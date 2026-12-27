@@ -108,6 +108,14 @@ export const coerceGradientConfig = (snap: unknown): GradientConfig | null => {
     return { stops: ensureStopIds(stops), colorSpace, blendSpace };
 };
 
+/** A layer's own gradient may be ONE stop, a flat colour: the default scene's Layer 1 is. The gate above takes
+ *  two or more, so the stop is given at both ends. Anything else comes back as it was. */
+export const flatAsTwoStops = (raw: unknown): unknown => {
+    const stops = (raw as GradientConfig | null | undefined)?.stops;
+    if (!Array.isArray(stops) || stops.length !== 1) return raw;
+    return { ...(raw as GradientConfig), stops: [{ ...stops[0], position: 0 }, { ...stops[0], id: `${stops[0].id}-end`, position: 1 }] };
+};
+
 /**
  * Snapshot a config as a plain JSON-value (deep clone — stable against later store
  * mutation). A persistence boundary, so a stale `ramp` on a stop gradient is stripped

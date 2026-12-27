@@ -128,6 +128,9 @@ export class BandScheduler {
     }
 }
 
+/** What one draw may take with UI Responsiveness off: well under the 2 s at which Windows resets the card. */
+export const OFF_TICK_MS = 700;
+
 /** At most this many whole samples in one tick. */
 const MAX_SAMPLES = 16;
 
@@ -157,6 +160,9 @@ export class BandPacer {
 
     get bands(): number { return Math.min(MAX_BANDS, Math.max(1, Math.round(1 / this.share))); }
     get samples(): number { return Math.max(1, this.share); }
+
+    /** A new program: how many samples of the last one fitted says nothing of this one. */
+    forget(): void { this.set(1); }
 
     /** A new picture. `fullMs`: what a whole sample is thought to take (0 = unknown). `pageFps`: the
      *  page's frame rate now; the fastest one said counts, as a busy card slows the page. */

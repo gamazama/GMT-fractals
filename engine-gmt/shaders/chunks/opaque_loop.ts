@@ -34,9 +34,7 @@
  * Sites (grep uOpaqueZero; each @sees the ADR): the Layer 3 noise value and bump taps
  * (material_eval.ts getSurfaceMaterial); the tetrahedron normal's four taps (material_eval.ts
  * GetNormal); a bounce's QMC samples (pathtracer.ts); a bounce's environment-light read
- * (pathtracer.ts, envLRead); a miss ray's fog radiance (pathtracer.ts, read once for
- * ShaderBuilder.buildMissHandler's sampleMissOver); NEE's visibility marches (pathtracer.ts
- * neeVisibility).
+ * (pathtracer.ts, envLRead); NEE's visibility marches (pathtracer.ts neeVisibility).
  *
  * PINNED UNIFORMS (pinUniformsGLSL, below) are the same zero put to another use: registers. fxc moves every
  * sum that depends on uniforms alone (`uSpecular * 0.04`, `uColorMode + 0.1`, `uFogDensity > 0.001`) out of

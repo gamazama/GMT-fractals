@@ -73,6 +73,7 @@ import { ChevronDown } from '../../components/Icons2';
 import { useDismiss } from '../../hooks/useDismiss';
 import { useRenderPause } from '../../hooks/useRenderPause';
 import { Layer } from '../../components/ui';
+import { isPhone } from '../HardwareDetection';
 
 // ── Types ──────────────────────────────────────────────────────────────
 
@@ -497,6 +498,10 @@ interface MenuItemViewProps {
     close: () => void;
 }
 
+/** The key that does the same as the row. Not on a phone, which has no keys. */
+const ShortcutName: React.FC<{ keys?: string }> = ({ keys }) =>
+    keys && !isPhone() ? <span className="text-[9px] text-fg-dim font-mono">[{keys}]</span> : null;
+
 const MenuItemView: React.FC<MenuItemViewProps> = ({ item, close }) => {
     switch (item.type) {
         case 'separator':
@@ -528,9 +533,7 @@ const MenuItemView: React.FC<MenuItemViewProps> = ({ item, close }) => {
                     <span className="flex items-center gap-2 min-w-0">
                         {renderIcon(b.icon)}
                         <span className="truncate">{labelText}</span>
-                        {b.shortcut && (
-                            <span className="text-[9px] text-fg-dim font-mono">[{b.shortcut}]</span>
-                        )}
+                        <ShortcutName keys={b.shortcut} />
                     </span>
                     {hasBadge && (
                         <span className="shrink-0 px-1.5 py-0.5 text-[8px] font-bold rounded-sm bg-accent-500/25 text-accent-200 border border-accent-500/40">NEW</span>
@@ -554,9 +557,7 @@ const MenuItemView: React.FC<MenuItemViewProps> = ({ item, close }) => {
                     <span className="flex items-center gap-2 min-w-0">
                         {renderIcon(t.icon)}
                         <span className="truncate">{labelText}</span>
-                        {t.shortcut && (
-                            <span className="text-[9px] text-fg-dim font-mono">[{t.shortcut}]</span>
-                        )}
+                        <ShortcutName keys={t.shortcut} />
                     </span>
                     <OnOffBadge active={active} color={t.color || 'cyan'} />
                 </button>

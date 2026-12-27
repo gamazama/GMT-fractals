@@ -1,8 +1,9 @@
 
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useMemo } from 'react';
 import { FractalState, FractalActions } from '../types';
 import { useEngineStore as useFractalStore } from '../../store/engineStore';
 import { useTutorAnchor, mergeRefs, actionBus } from '../../engine/plugins/Tutorial';
+import { darkThemeVars, useColorScheme } from '../../engine/store/colorSchemeStore';
 import { INTERACTION_SOURCES } from '../interaction/interactionSources';
 // Tutorial hint system isn't ported — the HUD renders without the
 // <HintDisplay> overlay. Keep the optional `activeHint` / `onDismissHint`
@@ -52,6 +53,11 @@ const HudOverlay: React.FC<HudOverlayProps> = ({ isMobile, activeHint: _activeHi
     const canUndoCamera = useFractalStore((s) => (s as any).canUndo?.('camera') ?? false);
     const state = { tabSwitchCount, cameraMode, navigation, showHints } as unknown as FractalState;
     const actions = { incrementTabSwitchCount, setNavigation, resetCamera } as unknown as FractalActions;
+    // The HUD lies on the picture, not on a panel: it keeps the theme's dark pole, whose light text has a
+    // dark shadow or pill of its own. In a Light theme its hints were dark on a black background.
+    const themeRev = useColorScheme((s) => s.themeRev);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- darkThemeVars reads the store; themeRev says when
+    const hudTheme = useMemo(() => darkThemeVars() as React.CSSProperties, [themeRev]);
     const hudSpeedSliderRef = useRef<HTMLDivElement>(null);
     const speedSliderAnchorRef = useTutorAnchor('speed-slider');
     const resetCameraAnchorRef = useTutorAnchor('reset-camera');
@@ -159,7 +165,7 @@ const HudOverlay: React.FC<HudOverlayProps> = ({ isMobile, activeHint: _activeHi
     const isStepBack = cameraRecoveryMode === 'stepback';
 
     return (
-        <div className="absolute inset-0 pointer-events-none z-10">
+        <div className="absolute inset-0 pointer-events-none z-10" style={hudTheme}>
             {/* Crosshair layer — fades quickly (2s) */}
             {showTop && (
             <div

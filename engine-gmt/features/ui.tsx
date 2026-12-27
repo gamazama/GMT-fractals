@@ -29,6 +29,7 @@ import React, { useEffect } from 'react';
 import { componentRegistry, FeatureComponentProps } from '../../components/registry/ComponentRegistry';
 import { registerTick, TICK_PHASE } from '../engine/TickRegistry';
 import { useEngineStore } from '../../store/engineStore';
+import { isPhone } from '../../engine/HardwareDetection';
 import { lowFpsTick } from '../components/viewport/LowFpsWarning';
 
 // --- Widget components ---
@@ -144,7 +145,7 @@ const ConnectedFormulaSelect: React.FC = () => {
 // so it reads as one of the hints it describes.
 const HintsFooter: React.FC = () => {
     const showHints = useEngineStore((s) => s.showHints);
-    if (!showHints) return null;
+    if (!showHints || isPhone()) return null;
     return (
         <div className="text-[9px] text-fg-dim text-center mt-6 pb-2 opacity-50 font-mono">
             PRESS 'H' TO TOGGLE HINTS

@@ -774,6 +774,7 @@ export const FormulaPicker = forwardRef<FormulaPickerRef, FormulaPickerProps>(
                 headerLinks={headerLinks}
                 headerSlot={headerSlot}
                 footerSlot={footerSlot}
+                onClose={variant === 'popover' && isSheet() ? onClose : undefined}
                 // hover preview rendering is handled by the variant shell
                 // for popover; inline/modal keep it inline (or off).
                 showInlineHoverPreview={showHoverPreview && variant === 'modal'}
@@ -804,6 +805,11 @@ export const FormulaPicker = forwardRef<FormulaPickerRef, FormulaPickerProps>(
 // Shells
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** On a phone the popover is a sheet that fills the screen, so it has a Close button of its own: there is
+ *  next to nothing outside it to tap. */
+const isSheet = (): boolean =>
+    (window.matchMedia?.('(pointer: coarse)').matches ?? false) || window.innerWidth < 768;
+
 function PopoverShell({
     anchorRect, onClose, viewMode, hoveredId, showHoverPreview, children,
 }: {
@@ -829,8 +835,7 @@ function PopoverShell({
         // inset by `padding` + safe-area insets, sized with dvh/vw so it tracks
         // address-bar / keyboard viewport changes and never overflows. Not
         // anchored to the trigger.
-        const isMobile = (window.matchMedia?.('(pointer: coarse)').matches ?? false) || winW < 768;
-        if (isMobile) {
+        if (isSheet()) {
             setBoxStyle({
                 position: 'fixed',
                 left:   `calc(${padding}px + env(safe-area-inset-left))`,
@@ -924,8 +929,7 @@ function PopoverShell({
             // resize — closing then would dismiss the picker the instant the
             // search field focuses. The sheet re-fits via CSS (dvh), so only
             // close on desktop, where a resize moves the anchored trigger.
-            const isMobile = (window.matchMedia?.('(pointer: coarse)').matches ?? false) || window.innerWidth < 768;
-            if (!isMobile) onClose?.();
+            if (!isSheet()) onClose?.();
         };
         window.addEventListener('mousedown', handleDown, true);
         window.addEventListener('resize', handleResize);
@@ -1025,6 +1029,8 @@ function InlineShell({ children }: { children: React.ReactNode }) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface PickerBodyProps {
+    /** Shows a Close button (isSheet). */
+    onClose?: () => void;
     bodyRef: React.RefObject<HTMLDivElement>;
     cats: Cat[];
     activeCat: string | null;
@@ -1122,6 +1128,12 @@ function PickerBody(p: PickerBodyProps) {
                         </button>
                     )}
                     <ViewToggle mode={p.viewMode} onChange={p.onViewMode} />
+                    {p.onClose && (
+                        <button onClick={p.onClose} title="Close" aria-label="Close"
+                            className="ml-2 w-8 h-7 rounded border bg-surface-tabbar border-line/10 text-fg-tertiary flex items-center justify-center">
+                            <CloseIcon size={12} strokeWidth={2.5} />
+                        </button>
+                    )}
                 </div>
             </div>
 
