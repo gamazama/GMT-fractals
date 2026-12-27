@@ -19,7 +19,7 @@ The **Scene** tab: the camera's lens, the fog, the floor and the water, and the 
 - **Effects**: Bloom, Chromatic Aberration and Droste.
 - **Water Plane**, once it is turned on.
 
-The sky, the background and the **Ground Plane** are not here: they are in the **Environment**, the square at the left of the light bar.
+The sky, the background and the **Floor** are not here: they are in the **Environment**, the square at the left of the light bar.
 `
     },
     'scene.background': {
@@ -30,30 +30,42 @@ The sky, the background and the **Ground Plane** are not here: they are in the *
         content: `
 Everything around the fractal: the background you see, the light it gives, what glossy surfaces reflect, and the colour of Distance Fog. Click the **square at the left of the light bar** to open it. Drag it by its handle to keep it open.
 
-![A Gradient ground, the Sky, and the Sky with Clouds.](help/environment.webp#480x158)
+![A Gradient, the Sky, and the Sky with Clouds.](help/environment.webp#480x158)
 
+## The pad
+The picture at the top shows what surrounds the fractal, the same way as a light's own pad: the **middle** is over your shoulder, the **ring** is straight to the side, above or below, and the **left and right ends** are what you see behind the fractal.
+
+- **Drag a Sun** to move it. High is noon, near the horizon is sunset, below it is night. A **click** opens its settings.
+- **Drag anywhere else** to take hold of the surroundings: sideways turns them, up and down tilts them. The Suns go with them.
+
+## Looks
+Click a picture to put that look on your scene. It replaces the environment and its Suns; your other lights stay. **Undo** brings back what you had.
+
+## Brightness
 - **Strength** (0 to 5, default 1): how bright it is, both as light on the fractal and as the background.
 - **Visible** (0 to 4, default 1): how much of it shows behind the fractal. 0 gives a black background and leaves the light as it is.
 
-For a background that does not light the fractal, set Strength to 0 and leave Visible up. For no environment, use a black Solid.
+For a background that does not light the fractal, set Strength to 0 and leave Visible up. For no environment, use a black Color.
 
-## Ground
-- **Solid**: one **Color**.
-- **Gradient**: the **Sky Gradient**, from straight down (left end) to straight up (right end).
-- **Sky Image**: a photograph of a whole sky. **Skies** opens the library: click one to use it, or add your own.
-- **Lit**: the Ground is lit by your Suns and the Sky like real ground, so it changes with the time of day. With no Sun and the Sky off, it is black.
-- **Rotation**: turns the environment. **Align** makes its up the view's up.
-- **Ground Plane**: a real floor under the fractal, which takes its shadow.
+## Color, Gradient, Image or Sky
+- **Color**: one colour all round.
+- **Gradient**: from straight down (left end) to straight up (right end).
+- **Image**: a photograph of everything around. Click one of the four, or **Load…** your own panorama; yours stay in the row.
+- **Sky**: a real sky. Your **Sun** lights make the time of day; with no Sun, it adds one.
+- **Rotation**: turns the environment by numbers, and holds its keyframes. The Suns stay where they are. **Align** makes its up the view's up.
 
 ## Sky
-The **Sky** switch adds a real sky above the Ground. Your **Sun** lights make the time of day: a high Sun gives noon, a low one gives sunset, and below the horizon it is night. If you have no Sun, turning the Sky on adds one.
-
 - **Haze** (1 to 10, default 3): from crystal clear to milky.
 - **Horizon** (−30° to 30°): raises or lowers the edge of the sky. A Sun sets at this line.
 - **Clouds** (0 to 1): from none to overcast. **Size**, **Density** and **Drift** appear with them; keyframe Drift to make them move. Heavy cloud softens and dims the Sun.
 - **Stars** (0 to 2): how bright the stars are at night. A Moon washes out the faint ones.
+- **Ground**: what lies below the horizon: a Color, a Gradient or an Image.
+- **Lit**: your Suns and the Sky light the Ground like real ground, so it changes with the time of day.
 
 A Moon (a Sun light's **Shape**) lights the night blue.
+
+## Floor
+A real floor under the fractal, which takes its shadow.
 `
     },
     'fog.settings': {
@@ -68,7 +80,7 @@ Fades distant parts into the colour of the sky, in both render modes. It is chea
 
 - **Distance Fog** (0 to 1, default 0): how much. The others appear above 0.
 - **Fog Range**: where the fog starts, and where it is full.
-- **Fog Tint** (0 to 1, default 0): 0 follows the sky. Higher moves to a **Fog Color** you choose. With a Solid Ground the fog simply takes its colour.
+- **Fog Tint** (0 to 1, default 0): 0 follows the sky. Higher moves to a **Fog Color** you choose. With a Color environment the fog simply takes its colour.
 - **Fog Density** (default 0.01): thickens the fog right against surfaces.
 
 The fog is as bright as the sky you see: it follows the environment's **Strength** and **Visible**. A **Fog Color** you choose stays as you picked it.
@@ -101,12 +113,12 @@ Real fog, in **path tracing only**. Your lights and the sky shine through it, so
     'scene.groundPlane': {
         id: 'scene.groundPlane',
         category: 'UI',
-        title: 'Ground Plane',
+        title: 'Floor',
         parentId: 'scene.background',
         content: `
-A flat, endless floor under the fractal that takes its shadow, in Direct and in path tracing. It is in the **Environment**, the square at the left of the light bar, under **Ground**.
+A flat, endless floor under the fractal that takes its shadow, in Direct and in path tracing. It is the last row of the **Environment**, the square at the left of the light bar.
 
-![A sponge without the Ground Plane (left) and with it (right).](help/ground-plane.webp#480x238)
+![A sponge without the Floor (left) and with it (right).](help/ground-plane.webp#480x238)
 
 Turn it on and it places itself under the lowest part of the fractal in view. If the fractal fills the view there is no lowest part to find, so raise it by hand.
 
@@ -132,7 +144,7 @@ An endless sheet of water with moving waves. In Advanced mode, turn on **Water P
 - **Height (Y)**: the water's level. If you cannot see it, raise it toward the fractal.
 - **Water Color**: its colour. Dark blues and greens look most like water.
 - **Roughness**: 0 is a mirror, 1 is matte.
-- **Wave Height**: 0 is perfectly flat. For a plain floor use the **Ground Plane**, which is much faster.
+- **Wave Height**: 0 is perfectly flat. For a plain floor use the **Floor** in the Environment, which is much faster.
 - **Wave Speed** and **Wave Freq**: how fast the waves move, and how close together they are.
 
 In Direct, set **Reflections** to **Raymarched** in the Viewport Quality menu to see the fractal in the water. Path tracing always shows it.

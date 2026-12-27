@@ -91,6 +91,22 @@ export const padCoordToLightEuler = (
 };
 
 /**
+ * Where a light lies on the pad: `padCoordToLightEuler` the other way. `angle` is how far it is off
+ * the middle, radians (over 90 deg it lights the fractal from behind).
+ */
+export const lightEulerToPadCoord = (
+    rotation: { x: number; y: number; z: number },
+    isFixed: boolean,
+    camQuat: THREE.Quaternion
+): { x: number; y: number; angle: number } => {
+    const d = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(rotation.x, rotation.y, rotation.z, 'YXZ'));
+    if (!isFixed) d.applyQuaternion(camQuat.clone().invert());
+    const angle = d.angleTo(new THREE.Vector3(0, 0, -1));
+    const phi = Math.atan2(d.y, d.x), r = angle / (Math.PI / 2);
+    return { x: -Math.cos(phi) * r, y: Math.sin(phi) * r, angle };
+};
+
+/**
  * Project an axis tip to screen-space and return delta from the origin.
  * Delegates to the shared getScreenAxisTip utility.
  */

@@ -350,6 +350,30 @@ void main() {
 }
 `;
 
+// PICTURE: the surroundings for the light pads (features/sunsky/envPicture.ts): the Ground, lit, under the
+// Sky with its clouds, at Strength 1, an equirect in the environment's frame, rows from straight down,
+// linear. Without the Sun lights, which the pads show as handles. Drawn only while a pad is open.
+export const ENV_PICTURE_W = 256;
+export const ENV_PICTURE_H = 128;
+export const ENV_PICTURE_FRAG = `${GROUND_COMMON}
+uniform vec3 uEnvPicture;              // size, and the overlay's mip at that size
+layout(location = 0) out vec4 o0;
+
+void main() {
+    vec2 uv = gl_FragCoord.xy / uEnvPicture.xy;
+    float th = (1.0 - uv.y) * PI, ph = (uv.x - 0.5) * TAU;
+    vec3 dEnv = vec3(cos(ph) * sin(th), cos(th), sin(ph) * sin(th));
+    g_envConeAngle = PI / uEnvPicture.y;
+    vec3 L = envSampleCore(dEnv * uEnvRotationMatrix, 0.0, false);
+    g_envConeAngle = 0.0;
+    if (uEnvOverlayOn > 0.5) {
+        vec4 ov = textureLod(uEnvOverlay, uv, uEnvPicture.z);
+        L = L * (1.0 - ov.a) + ov.rgb;
+    }
+    o0 = vec4(L, 1.0);
+}
+`;
+
 // BACKDROP: one output pixel's ray (the main shader's camera, unjittered: CAMERA_PROJECTION_GLSL),
 // the environment along it at the pixel's footprint: the Ground (its image filtered to the pixel),
 // the Sky and its clouds over the pixel's span of elevation, the Sun lights anti-aliased to it

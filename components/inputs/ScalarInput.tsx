@@ -440,9 +440,10 @@ export const ScalarInput: React.FC<ScalarInputProps> = ({
                         </label>
                     </div>
                     
-                    {/* Value display */}
+                    {/* Value display. Half the row, or --slider-value of it where two share a line (AutoFeaturePanel):
+                        a name needs more of a short row than a number does. */}
                     <div 
-                        className="w-1/2 relative bg-line/[0.02] border-l border-line/10 group/num-area touch-none"
+                        className="w-[var(--slider-value,50%)] relative bg-line/[0.02] border-l border-line/10 group/num-area touch-none"
                         style={!disabled ? { backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(255,255,255,0.03) 5px, rgba(255,255,255,0.03) 10px)' } : {}}
                     >
                         <DraggableNumber

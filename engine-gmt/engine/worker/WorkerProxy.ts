@@ -423,6 +423,7 @@ export class WorkerProxy implements AccumulationController {
                 // Notify listeners — used to push deferred state (uniforms, camera)
                 // that was set in the store before the worker engine existed.
                 if (this._onBootedCallback) this._onBootedCallback();
+                if (this._envPictureWatchers.size) this.post({ type: 'WATCH_ENV_PICTURE', on: true });
                 FractalEvents.emit(FRACTAL_EVENTS.WORKER_BOOTED, undefined);
                 break;
             case 'GPU_INFO':
@@ -447,6 +448,9 @@ export class WorkerProxy implements AccumulationController {
                 break;
             case 'ENVIRONMENT_RESULT':
                 this._resolveRequest(msg.id, this._pendingEnvironment, msg.result);
+                break;
+            case 'ENV_PICTURE':
+                this._envPictureWatchers.forEach((cb) => cb(msg.width, msg.height, msg.data));
                 break;
             case 'LINEAR_RESULT':
                 this._resolveRequest(msg.id, this._pendingLinear, msg.result);
@@ -1020,6 +1024,17 @@ export class WorkerProxy implements AccumulationController {
     captureEnvironment(): Promise<{ width: number; height: number; data: Float32Array } | null> {
         return this._pendingRequest(this._pendingEnvironment,
             id => ({ type: 'CAPTURE_ENVIRONMENT', id }), null, 10000);
+    }
+
+    private _envPictureWatchers = new Set<(width: number, height: number, data: Float32Array) => void>();
+    /** The surroundings as a small equirect picture (envPasses.ts ENV_PICTURE_FRAG: linear RGBA, rows
+     *  from straight down), now and whenever they change, until the returned function is called. */
+    watchEnvPicture(cb: (width: number, height: number, data: Float32Array) => void): () => void {
+        this._envPictureWatchers.add(cb);
+        this.post({ type: 'WATCH_ENV_PICTURE', on: true });
+        return () => {
+            if (this._envPictureWatchers.delete(cb) && !this._envPictureWatchers.size) this.post({ type: 'WATCH_ENV_PICTURE', on: false });
+        };
     }
 
     captureEnvMap(maxEdge: number = 1024): Promise<Blob | null> {

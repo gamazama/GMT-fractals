@@ -10,8 +10,8 @@
  *   daylight band over the top half.
  * - `EnvironmentContent`: the popup / torn-off card. A header (tear-off handle, or the X once
  *   detached), then `ENVIRONMENT_ITEMS` (engine-gmt/panels.ts) through PanelRouter's
- *   `PanelItems`: the controls are manifest items, the same ones the Scene tab's Background &
- *   Sky section rendered before it moved here.
+ *   `PanelItems`: the pad (components/widgets/EnvironmentPad.tsx), the looks, the one choice
+ *   (EnvironmentKind) and its rows, the Floor.
  *
  * Pitfall: the popup holds a gradient editor, an image loader that opens an OS file dialog and
  * the Sky Library, so it opens on click, never on hover (a hover popup closes mid-use).
@@ -22,6 +22,7 @@ import { PanelItems } from '../../components/PanelRouter';
 import { DetachablePopupHeader } from '../components/DetachablePopupHeader';
 import { LandscapeIcon } from '../../components/Icons';
 import { getGradientCssString } from '../../utils/colorUtils';
+import { colorCss } from '../utils/colorCss';
 import { ENVIRONMENT_ITEMS } from '../panels';
 
 /** The `detachedPanels` key of the torn-off Environment card. */
@@ -35,13 +36,6 @@ export const ENV_PANEL_WIDTH = 'w-80';
 const SKY_BAND = '#7fb2e5';
 
 const GRADIENT = 1;
-
-/** A colour param's value as CSS (a THREE.Color in the store, a hex string from a preset). */
-const colorCss = (v: unknown): string => {
-    if (typeof v === 'string') return v;
-    const c = v as { getHexString?: () => string } | null | undefined;
-    return c?.getHexString ? `#${c.getHexString()}` : '#000000';
-};
 
 export const EnvironmentSwatch: React.FC<{
     open: boolean;
@@ -84,7 +78,7 @@ export const EnvironmentContent: React.FC<{
     onHandlePointerDown?: (e: React.PointerEvent) => void;
     onClose?: () => void;
 }> = ({ detached = false, onHandlePointerDown, onClose }) => (
-    <div className="relative space-y-2" data-env-popup data-help-id="scene.background">
+    <div className="relative" data-env-popup data-help-id="scene.background">
         <DetachablePopupHeader detached={detached} onHandlePointerDown={onHandlePointerDown} onClose={onClose} label="Environment" />
         <PanelItems items={ENVIRONMENT_ITEMS} />
     </div>

@@ -27,7 +27,7 @@ export interface MaterialState {
     envIntensity: number;
     /** Visible: how much of it the camera sees, a multiplier of Strength (features/envLevels.ts). */
     envVisible: number;
-    envSource: number; // the GROUND layer: 0=Sky Image, 1=Gradient, 2=Solid (ADR-0098, ADR-0144)
+    envSource: number; // the GROUND layer: 0=Image, 1=Gradient, 2=Color ("Solid" in the code; ADR-0098, ADR-0144)
     /** The Ground is a surface lit by the suns and the Sky: its colour is a reflectance (env.ts uGroundLight). */
     groundLit: boolean;
     envMapData: string | null;
@@ -302,6 +302,7 @@ export const MaterialFeature: FeatureDefinition = {
         envIntensity: {
             type: 'float',
             default: 1.0,
+            layout: 'half',
             label: 'Strength',
             shortId: 'ei',
             // The LIGHTING scale (MAIN_HEADER's uEnvStrength; MaterialController's importance map).
@@ -317,6 +318,7 @@ export const MaterialFeature: FeatureDefinition = {
             // rule), a background that lights nothing.
             type: 'float',
             default: 1.0,
+            layout: 'half',
             label: 'Visible',
             shortId: 'ew',
             // Read as-is only by the Sun lights a camera ray sees (chunks/envPasses.ts backdrop).
@@ -332,15 +334,16 @@ export const MaterialFeature: FeatureDefinition = {
             type: 'float',
             default: 1.0,
             label: 'Source',
+            layout: 'half',
             shortId: 'eo',
             uniform: 'uEnvSource',
             group: 'env',
             // The GROUND layer (ADR-0144): the Sky toggle below lays the atmosphere over its upper
             // half, and Sun lights are drawn over both.
             options: [
-                { label: 'Solid', value: 2.0 },
+                { label: 'Color', value: 2.0 },
                 { label: 'Gradient', value: 1.0 },
-                { label: 'Sky Image', value: 0.0 }
+                { label: 'Image', value: 0.0 }
             ],
             description: 'The environment: a solid colour, a gradient or an image. Under a Sky, it is the Ground.',
             helpId: 'scene.background',
@@ -349,7 +352,7 @@ export const MaterialFeature: FeatureDefinition = {
         // (MaterialController, grep GROUND LIGHT; env.ts multiplies the ground by uGroundLight).
         // A runtime uniform: no recompile. Under Source, for every Source.
         groundLit: {
-            type: 'boolean', default: false, label: 'Lit', shortId: 'gl', uniform: 'uGroundLit',
+            type: 'boolean', layout: 'half', default: false, label: 'Lit', shortId: 'gl', uniform: 'uGroundLit',
             group: 'env', parentId: 'envSource',
             description: 'Lights the Ground like real ground, by your Sun lights and the Sky.',
             helpId: 'scene.background',
@@ -362,10 +365,8 @@ export const MaterialFeature: FeatureDefinition = {
             group: 'env',
             parentId: 'envSource',
             condition: { eq: 0.0 },
-            // Hidden: the 'sky-library' customUI component owns the whole
-            // loader row for this param ([Load Image | Skies | profile chip] +
-            // the sample/user sky shelf) — the generic image widget would
-            // duplicate it. State/serialisation unchanged.
+            // Hidden: the 'sky-library' widget (engine-gmt/components/SkyLibrary.tsx, placed by
+            // ENVIRONMENT_ITEMS) is its control: the photos, the user's own images, Load and the profile.
             hidden: true,
             uniform: 'uEnvMapTexture',
             textureSettings: {
@@ -460,33 +461,33 @@ export const MaterialFeature: FeatureDefinition = {
             helpId: 'scene.background',
         },
         skyTurbidity: {
-            type: 'float', default: 3, label: 'Haze', shortId: 'sh', uniform: 'uSkyTurbidity',
+            type: 'float', layout: 'half', default: 3, label: 'Haze', shortId: 'sh', uniform: 'uSkyTurbidity',
             min: 1, max: 10, step: 0.01, group: 'env', parentId: 'skyEnabled', condition: { bool: true },
             description: '1 is crystal clear, 10 hazy with a redder sun.',
         },
         // The Sky's edge (sunsky/sunSky.ts aboveHorizon): the sky and the suns' heights count from
         // it; the Ground does not move.
         skyHorizon: {
-            type: 'float', default: 0, label: 'Horizon', shortId: 'shz', uniform: 'uSkyHorizon',
+            type: 'float', layout: 'half', default: 0, label: 'Horizon', shortId: 'shz', uniform: 'uSkyHorizon',
             min: -30, max: 30, step: 0.1, group: 'env', parentId: 'skyEnabled', condition: { bool: true },
             description: 'Raises or lowers the horizon, in degrees.',
             helpId: 'scene.background',
         },
         // Clouds (sunsky/clouds.ts): a layer baked into the Sky with it, lit by the sky's Sun.
         cloudCover: {
-            type: 'float', default: 0, label: 'Clouds', shortId: 'cc', uniform: 'uCloudCover',
+            type: 'float', layout: 'half', default: 0, label: 'Clouds', shortId: 'cc', uniform: 'uCloudCover',
             min: 0, max: 1, step: 0.01, group: 'env', parentId: 'skyEnabled', condition: { bool: true },
             description: '0 is clear, 1 overcast.',
             helpId: 'scene.background',
         },
         cloudSize: {
-            type: 'float', default: 1.5, label: 'Size', shortId: 'cz', uniform: 'uCloudSize',
+            type: 'float', layout: 'half', default: 1.5, label: 'Size', shortId: 'cz', uniform: 'uCloudSize',
             min: 0.25, max: 8, step: 0.01, scale: 'log', group: 'env', parentId: 'cloudCover', condition: { gt: 0 },
             description: 'Cloud size, in kilometres.',
             helpId: 'scene.background',
         },
         cloudDensity: {
-            type: 'float', default: 0.5, label: 'Density', shortId: 'cd', uniform: 'uCloudDensity',
+            type: 'float', layout: 'half', default: 0.5, label: 'Density', shortId: 'cd', uniform: 'uCloudDensity',
             min: 0, max: 1, step: 0.01, group: 'env', parentId: 'cloudCover', condition: { gt: 0 },
             description: 'Thin and wispy at 0, thick and dark at 1.',
             helpId: 'scene.background',
@@ -500,7 +501,7 @@ export const MaterialFeature: FeatureDefinition = {
         // Stars (chunks/lighting/sky.ts envStars): drawn per pixel by the backdrop pass, at night only
         // (uEnvNight, set by the bake). A runtime uniform: no recompile.
         skyStars: {
-            type: 'float', default: 1, label: 'Stars', shortId: 'st', uniform: 'uSkyStars',
+            type: 'float', layout: 'half', default: 1, label: 'Stars', shortId: 'st', uniform: 'uSkyStars',
             min: 0, max: 2, step: 0.01, group: 'env', parentId: 'skyEnabled', condition: { bool: true },
             description: 'Brightness of the night\'s stars. 0 hides them.',
             helpId: 'scene.background',
@@ -568,12 +569,6 @@ export const MaterialFeature: FeatureDefinition = {
             helpId: 'mat.emission',
         }
     },
-    // Sky loader + library — owns the envMapData row (the param is hidden):
-    // [Load Image | Skies ▾ | profile chip] with bundled samples + IndexedDB
-    // user skies behind the toggle. App-registered ('sky-library',
-    // app-gmt/registerFeatures.ts); apps that don't register it (fluid-toy)
-    // silently skip the entry — but then have no env upload UI, so register
-    // it if the env section is surfaced there.
     // The environment OVERLAY (ADR-0144), written by the render worker (MaterialController, grep
     // ENV OVERLAY), read by chunks/lighting/env.ts. Both textures are equirect in the
     // environment's frame, like the ground: the Sky (rgb premultiplied, a = how much it covers
@@ -608,15 +603,6 @@ export const MaterialFeature: FeatureDefinition = {
         // world frame, 9 x 1 float (texel k = coefficient k), rendered by the environment's
         // irradiance pass (MaterialController, grep IRRADIANCE); read by shading.ts envIrradiance.
         { name: 'uEnvIrradiance', type: 'sampler2D', default: null },
-    ],
-    customUI: [
-        {
-            componentId: 'sky-library',
-            group: 'env',
-            parentId: 'envSource',
-            condition: { eq: 0.0 }, // Sky Image source
-            placement: 'top',       // loader row ABOVE Rotation (owner)
-        },
     ],
     inject: (builder, _config, variant) => {
         if (variant === 'Mesh') return; // Mesh SDF library doesn't use materials or env map

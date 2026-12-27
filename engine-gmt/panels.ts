@@ -21,36 +21,39 @@ import { registry } from './engine/FractalRegistry';
  * (engine-gmt/topbar/EnvironmentSlot.tsx renders them through PanelRouter's
  * `PanelItems`), formerly the Scene tab's Background & Sky collapsible.
  *
- * ONE environment (owner's order, 2026-12-18): its two levels first, Strength (how
- * bright it is: it lights the scene and is what you see) and Visible (how much of it
- * the camera sees, a share of Strength; features/envLevels.ts), then the Ground (what
- * surrounds the fractal), then the Sky layer over it (ADR-0144). Fog stays in the
- * Scene tab, its Fog Tint reaching over to the same environment.
+ * The picture first (the owner's plan of 2026-12-27, his words: "grab the sky", "looks are
+ * pictures"): the pad with the surroundings and the Suns on it, the looks, then its two
+ * levels, Strength (how bright it is: it lights the scene and is what you see) and Visible
+ * (how much of it the camera sees, a share of Strength; features/envLevels.ts), then ONE
+ * choice of what surrounds the fractal and only that one's rows, then the Floor. Under it
+ * are still the two layers of ADR-0144: the Sky over a Ground, which without a Sky is the
+ * whole environment. Fog stays in the Scene tab, its Fog Tint reaching over to the same
+ * environment.
  * @see docs/adr/0144-the-environment-is-a-ground-a-sky-and-suns.md
  */
+const skyOn = (s: any) => !!s.materials?.skyEnabled;
+const groundIs = (lo: number, hi: number) => (s: any) => { const v = s.materials?.envSource ?? 1; return v > lo && v < hi; };
 export const ENVIRONMENT_ITEMS: PanelItem[] = [
+    { type: 'widget', id: 'env-pad' },
+    { type: 'widget', id: 'env-looks' },
     { type: 'feature', id: 'materials', whitelistParams: ['envIntensity', 'envVisible'] },
-    { type: 'section', label: 'Ground' },
-    // SOURCE first — what the ground is. Its own sub-controls nest beneath it
-    // via parentId (the Sky Image loader row, Rotation + Align, the Gradient)...
-    { type: 'feature', id: 'materials', whitelistParams: ['envSource'], labelSuffixes: { envRotationVec: 'env-align' } },
-    // ...and the Solid colour picker follows as a sibling row. The param lives
-    // on atmosphere NESTED under Fog Tint (its Gradient/Image home) —
-    // liftChildrenOf surfaces it as a root here, relabelled. One visible home at
-    // a time (ADR-0098 + 0097 update #4).
-    {
-        type: 'feature', id: 'atmosphere',
-        whitelistParams: ['fogColor'],
-        liftChildrenOf: 'fogTint',
-        labelOverrides: { fogColor: 'Color' },
-        showIf: (s: any) => (s.materials?.envSource ?? 1) > 1.5,
-    },
-    // The floor that takes the fractal's shadow, level with this ground (features/ground_plane.ts). It was
-    // in the Scene panel until 2026-12-27 (owner: with the environment's ground).
+    { type: 'widget', id: 'env-kind' },
+    // The Sky's own, two to a line; its clouds' under them once there are clouds.
+    { type: 'feature', id: 'materials', liftChildrenOf: 'skyEnabled', whitelistParams: ['skyTurbidity', 'skyHorizon', 'cloudCover', 'skyStars'],
+        excludeParams: ['cloudSize', 'cloudDensity', 'cloudDrift'], showIf: skyOn },
+    { type: 'feature', id: 'materials', liftChildrenOf: 'cloudCover', whitelistParams: ['cloudSize', 'cloudDensity', 'cloudDrift'],
+        showIf: (s: any) => skyOn(s) && (s.materials?.cloudCover ?? 0) > 0 },
+    // Under a Sky, what lies below its horizon: the same Color, Gradient or Image, by name. Lit shows without a
+    // Sky too where a scene has it on.
+    { type: 'feature', id: 'materials', liftChildrenOf: 'envSource', whitelistParams: ['envSource', 'groundLit'], labelOverrides: { envSource: 'Ground' }, showIf: skyOn },
+    { type: 'feature', id: 'materials', liftChildrenOf: 'envSource', whitelistParams: ['groundLit'], showIf: (s: any) => !skyOn(s) && !!s.materials?.groundLit },
+    { type: 'widget', id: 'sky-library', showIf: groundIs(-1, 0.5) },
+    { type: 'feature', id: 'materials', liftChildrenOf: 'envSource', whitelistParams: ['envGradientStops'], showIf: groundIs(0.5, 1.5) },
+    // Color: the shared Sky/Fog colour (atmosphere.fogColor), normally nested under Fog Tint.
+    { type: 'feature', id: 'atmosphere', whitelistParams: ['fogColor'], liftChildrenOf: 'fogTint', labelOverrides: { fogColor: '' }, showIf: groundIs(1.5, 9) },
+    { type: 'feature', id: 'materials', liftChildrenOf: 'envSource', whitelistParams: ['envRotationVec'], labelSuffixes: { envRotationVec: 'env-align' } },
+    // The floor that takes the fractal's shadow, level with the environment (features/ground_plane.ts).
     { type: 'feature', id: 'groundPlane', groupFilter: 'main' },
-    { type: 'section', label: 'Sky' },
-    // The Sky layer over that ground (ADR-0144), Haze nested under it.
-    { type: 'feature', id: 'materials', whitelistParams: ['skyEnabled'] },
 ];
 
 /**

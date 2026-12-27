@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useEngineStore } from '../../../store/engineStore';
 import { CameraUtils } from '../../utils/CameraUtils';
 import type { LabelSuffixProps } from '../../../engine/PanelManifest';
+import { environmentRotation, environmentTurn } from '../../features/sunsky/environmentTurn';
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -23,14 +24,12 @@ export const EnvAlignButton: React.FC<LabelSuffixProps> = () => (
             e.stopPropagation();
             const s = useEngineStore.getState();
             const m = s.materials;
-            const env = new THREE.Quaternion().setFromEuler(new THREE.Euler(m.envRotationX ?? 0, m.envRotation ?? 0, m.envRotationZ ?? 0, 'YXZ'));
+            const env = environmentTurn(m);
             const envUp = UP.clone().applyQuaternion(env);
             const camUp = UP.clone().applyQuaternion(CameraUtils.getRotationFromEngine());
             const turned = new THREE.Quaternion().setFromUnitVectors(envUp, camUp).multiply(env);
-            const e3 = new THREE.Euler().setFromQuaternion(turned, 'YXZ');
-            const TAU = Math.PI * 2;
             s.handleInteractionStart('param');
-            s.setMaterials({ envRotationX: e3.x, envRotation: ((e3.y % TAU) + TAU) % TAU, envRotationZ: e3.z });
+            s.setMaterials(environmentRotation(turned, m.envRotation));
             s.handleInteractionEnd();
         }}>
         Align

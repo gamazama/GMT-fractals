@@ -1,6 +1,7 @@
 /**
  * engine-gmt/features/ground_plane.ts - the Ground Plane: a flat floor under the fractal that takes its
- * shadows, in both render modes.
+ * shadows, in both render modes. On screen it is the **Floor** (the light bar's Environment popup): the
+ * Ground there is what lies below the Sky's horizon.
  *
  * NOT PART OF THE DISTANCE ESTIMATOR, unlike the Water Plane. A plane's distance to a ray is one
  * division, so each ray finds it once (`groundRay`) and the fractal's march stops there: no per-step
@@ -84,12 +85,12 @@ const GROUND_MATERIAL_LOGIC = `
 export const GroundPlaneFeature: FeatureDefinition = {
     id: 'groundPlane',
     shortId: 'gp',
-    name: 'Ground Plane',
+    name: 'Floor',
     category: 'Scene',
     dependsOn: ['materials'],   // its material overrides theirs: injected after
     groups: {
         main: {
-            label: 'Ground Plane',
+            label: 'Floor',
             description: 'A flat floor under the fractal that takes its shadows.',
             helpId: 'scene.groundPlane',
         },
@@ -100,25 +101,25 @@ export const GroundPlaneFeature: FeatureDefinition = {
     ],
     params: {
         active: {
-            type: 'boolean', default: false, label: 'Ground Plane', shortId: 'on', uniform: 'uGroundPlaneOn', group: 'main',
+            type: 'boolean', default: false, label: 'Floor', shortId: 'on', uniform: 'uGroundPlaneOn', group: 'main',
             description: 'A flat floor under the fractal that takes its shadows. It is level with the Environment\'s horizon.',
             helpId: 'scene.groundPlane',
         },
         height: {
-            type: 'float', default: GROUND_HEIGHT_DEFAULT, label: 'Height', shortId: 'ht', uniform: 'uGroundPlaneHeight', min: -5.0, max: 5.0, step: 0.001, group: 'main',
+            type: 'float', layout: 'half', default: GROUND_HEIGHT_DEFAULT, label: 'Height', shortId: 'ht', uniform: 'uGroundPlaneHeight', min: -5.0, max: 5.0, step: 0.001, group: 'main',
             parentId: 'active', condition: { bool: true },
             description: 'Raise it until the fractal stands on it.',
+            helpId: 'scene.groundPlane',
+        },
+        roughness: {
+            type: 'float', layout: 'half', default: 0.6, label: 'Roughness', shortId: 'ro', uniform: 'uGroundPlaneRoughness', min: 0.0, max: 1.0, step: 0.01, group: 'main',
+            parentId: 'active', condition: { bool: true },
+            description: 'Low is polished, high is matte.',
             helpId: 'scene.groundPlane',
         },
         color: {
             type: 'color', default: new THREE.Color('#9a9a9a'), label: 'Color', shortId: 'cl', uniform: 'uGroundPlaneColor', group: 'main',
             parentId: 'active', condition: { bool: true },
-            helpId: 'scene.groundPlane',
-        },
-        roughness: {
-            type: 'float', default: 0.6, label: 'Roughness', shortId: 'ro', uniform: 'uGroundPlaneRoughness', min: 0.0, max: 1.0, step: 0.01, group: 'main',
-            parentId: 'active', condition: { bool: true },
-            description: 'Low is polished, high is matte.',
             helpId: 'scene.groundPlane',
         },
     },

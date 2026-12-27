@@ -10,7 +10,7 @@
  * Composition:
  *   - Environment square (EnvironmentSlot.tsx), first in the bar, outside the
  *     orbs container: a CSS preview of the Ground and the Sky. Click toggles its
- *     popup (Ground + Sky, ENVIRONMENT_ITEMS); never on hover, as the popup holds
+ *     popup (the pad, looks, Color/Gradient/Image/Sky, the Floor: ENVIRONMENT_ITEMS); never on hover, as it holds
  *     a gradient editor, a file dialog and the Sky Library. It closes on an
  *     outside press, Escape, or the square again, and tears off like a light
  *     panel (`detachedPanels` key 'environment'). Right-click: its help.
@@ -49,6 +49,7 @@ import { EnvironmentSwatch, EnvironmentContent, ENV_PANEL_KEY, ENV_PANEL_WIDTH }
 import { Z } from '../../components/ui/zIndex';
 import { ShadowIcon, GizmoIcon, ChevronDown, ChevronUp, PlusIcon } from '../../components/Icons';
 import { getLightFromSlice } from '../features/lighting';
+import { LIGHT_PANEL } from '../components/widgets/EnvironmentPad';
 import { activeLightPopup } from '../features/lighting/utils/GizmoMath';
 import { buildCoreLightMenuItems, buildLightActionItems, newLightPatch, newLightSizePatch, markNewLightPlacing } from '../features/lighting/utils/lightMenuUtils';
 import { replaceWithSunAndSky } from '../features/sunsky/skyTurnOn';
@@ -190,9 +191,20 @@ export const CenterHUD: React.FC<{ isMobileMode: boolean, vibrate: (ms: number |
         onClose: () => setEnvOpen(false),
         enabled: envOpen,
         capture: true,
-        ignore: '[data-popover], .fractal-context-menu',
+        ignore: '[data-popover], [data-light-popup], .fractal-context-menu',
     });
-    useEffect(() => subscribeSectionOpen((id) => { if (id === ENV_PANEL_KEY) setEnvOpen(true); }), []);
+    useEffect(() => subscribeSectionOpen((id) => {
+        if (id === ENV_PANEL_KEY) setEnvOpen(true);
+        // LIGHT_PANEL: a Sun clicked on the Environment's pad. Its settings come up beside the popup, as a
+        // torn-off panel; a phone has no room beside it, so there they take the popup's place.
+        if (!id.startsWith(LIGHT_PANEL)) return;
+        const lightId = id.slice(LIGHT_PANEL.length), all = useEngineStore.getState().lighting?.lights ?? [];
+        const index = all.findIndex((l: { id?: string; visible: boolean }) => l.id === lightId && l.visible);
+        if (index < 0) return;
+        if (isMobileMode) { setEnvOpen(false); if (index > 2) setIsExpanded(true); setActiveMenuIndex(index); return; }
+        const r = document.querySelector('[data-env-popup]')?.getBoundingClientRect();
+        setDetachedPanels((was) => (was[lightId] ? was : { ...was, [lightId]: { x: (r?.right ?? 700) + 10, y: r?.top ?? 70 } }));
+    }), [isMobileMode]);
     // It makes way for the gradient window (palette/store/gradientStudio.ts), which it would cover.
     const gradientWindow = useEngineStore((s) => !!s.panels.GradientStudio?.isOpen);
     useEffect(() => { if (gradientWindow) setEnvOpen(false); }, [gradientWindow]);

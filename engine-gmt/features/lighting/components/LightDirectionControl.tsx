@@ -1,16 +1,16 @@
 
-import React, { useRef, useState, useMemo } from 'react';
+import React, { useRef, useState } from 'react';
 import { useEngineStore } from '../../../../store/engineStore';
 import { useAnimationStore } from '../../../../store/animationStore';
 import { KeyframeButton } from '../../../../components/KeyframeButton';
 import { KeyStatus } from '../../../../components/Icons';
-import * as THREE from 'three';
 import { CameraUtils } from '../../../utils/CameraUtils';
 import { evaluateTrackValue } from '../../../../utils/timelineUtils';
 import { DraggableNumber } from '../../../../components/Slider';
 import { useInteractionDrag } from '../../../../engine/hooks/useInteractionDrag';
 import { INTERACTION_SOURCES } from '../../../interaction/interactionSources';
-import { padCoordToLightEuler } from '../utils/GizmoMath';
+import { padCoordToLightEuler, lightEulerToPadCoord } from '../utils/GizmoMath';
+import { PadSurroundings, useLiveCamera } from './PadSurroundings';
 
 interface LightDirectionControlProps {
     index: number;
@@ -55,54 +55,17 @@ export const LightDirectionControl: React.FC<LightDirectionControlProps> = ({
     // begin/end are co-located with the param-transaction boundary below. The
     // <DraggableNumber> fields are the already-wired connected component.
     const padSession = useInteractionDrag(INTERACTION_SOURCES.slider);
-    // Read live camera rotation — store values lag behind teleports/transitions
-    const getCameraQuat = () => {
-        const rot = CameraUtils.getRotationFromEngine();
-        return new THREE.Quaternion(rot.x, rot.y, rot.z, rot.w);
-    };
+    // The live camera, not the store's, which lags behind teleports and transitions.
+    const camera = useLiveCamera();
     const { sequence, currentFrame, isPlaying, addTrack, addKeyframe, removeKeyframe, removeTracks, snapshot, isRecording } = useAnimationStore();
-
-    // --- MATH HELPERS ---
 
     const safeValue = value ?? { x: 0, y: 0, z: 0 };
 
-    // 1. Get Current Light Direction Vector (from Euler)
-    const getBaseVector = () => {
-        // Light default forward is (0,0,-1).
-        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(safeValue.x, safeValue.y, safeValue.z, 'YXZ'));
-        return new THREE.Vector3(0, 0, -1).applyQuaternion(q);
-    };
+    // Where the light lies on the pad (GizmoMath: the inverse of padCoordToLightEuler).
+    const at = lightEulerToPadCoord(safeValue, isFixed, camera);
+    const handlePos = { x: centerX + at.x * rx, y: centerY + at.y * ry, isBacklit: at.angle > Math.PI / 2 };
 
-    // 2. Map Direction to Screen Position (View Space Projection)
-    const getHandlePosition = () => {
-        const baseVec = getBaseVector();
-        let viewSpaceVec = baseVec.clone();
-
-        // If World Mode (!isFixed), we must transform the World Vector into Camera View Space
-        if (!isFixed) {
-             viewSpaceVec.applyQuaternion(getCameraQuat().invert());
-        }
-        
-        // Standard (0,0,-1) -> Angle to Forward is 0.
-        const forward = new THREE.Vector3(0, 0, -1);
-        const angle = viewSpaceVec.angleTo(forward); // 0 to PI
-        
-        // Map Angle to Radius (Normalized 0..1 at 90 degrees)
-        const rNorm = angle / (Math.PI / 2);
-        
-        // Determine Angle on Screen (Phi)
-        const phi = Math.atan2(viewSpaceVec.y, viewSpaceVec.x);
-        
-        // Elliptical Projection
-        // x = -cos(phi) * rNorm * rx
-        // y = sin(phi) * rNorm * ry
-        const x = -Math.cos(phi) * rNorm * rx;
-        const y = Math.sin(phi) * rNorm * ry;
-        
-        return { x: centerX + x, y: centerY + y, isBacklit: angle > (Math.PI/2) };
-    };
-
-    // 3. Map Screen Position to World Direction
+    // Map Screen Position to World Direction
     // Normalize coordinates to the unit circle based on ellipse radii (the
     // stretched phi keeps the handle visually under the mouse), then defer to
     // the shared pad→direction mapping (also used by the drag-a-Directional-
@@ -117,10 +80,8 @@ export const LightDirectionControl: React.FC<LightDirectionControlProps> = ({
         const nx = (clientX - cx) / rx;
         const ny = (clientY - cy) / ry;
 
-        onChange(padCoordToLightEuler(nx, ny, isFixed, getCameraQuat()));
+        onChange(padCoordToLightEuler(nx, ny, isFixed, CameraUtils.getRotationFromEngine()));
     };
-
-    const handlePos = getHandlePosition();
 
     // --- INTERACTION HANDLERS ---
 
@@ -238,10 +199,11 @@ export const LightDirectionControl: React.FC<LightDirectionControlProps> = ({
                     : "World Mode: Light is fixed in space. Center = Direction you are looking."
                 }
             >
+                <PadSurroundings width={w} height={h} rx={rx} ry={ry} camera={camera} />
                 {/* Zones */}
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20">
                     {/* The 90 Degree Ring (Ellipse) */}
-                    <div className="border border-accent-500 rounded-full" style={{ width: rx*2, height: ry*2 }} /> 
+                    <div className="border border-accent-500 rounded-[50%]" style={{ width: rx*2, height: ry*2 }} /> 
                     {/* Crosshairs */}
                     <div className="absolute w-full h-px bg-line/20" />
                     <div className="absolute h-full w-px bg-line/20" />
@@ -260,7 +222,7 @@ export const LightDirectionControl: React.FC<LightDirectionControlProps> = ({
 
                 {/* Sun Handle */}
                 <div 
-                    className={`absolute w-3 h-3 -ml-1.5 -mt-1.5 rounded-full shadow-[0_0_10px_white] pointer-events-none transition-transform duration-75 ${isDragging ? 'scale-125 bg-fg' : 'bg-yellow-400'} ${handlePos.isBacklit ? 'border-2 border-red-500' : ''}`}
+                    className={`absolute w-3 h-3 -ml-1.5 -mt-1.5 rounded-full shadow-[0_0_0_1.5px_rgba(0,0,0,.6),0_0_10px_white] pointer-events-none transition-transform duration-75 ${isDragging ? 'scale-125 bg-fg' : 'bg-yellow-400'} ${handlePos.isBacklit ? 'border-2 border-red-500' : ''}`}
                     style={{ 
                         left: handlePos.x, 
                         top: handlePos.y 

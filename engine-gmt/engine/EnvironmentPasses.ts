@@ -20,6 +20,8 @@
  * - `irradiance()` renders Direct mode's ambient, the environment's irradiance on nine spherical
  *   harmonics, into `irradianceTexture` (9 x 1 float, no readback); the main shader reads it
  *   (shading.ts envIrradiance). Its own small program (Stage H).
+ * - `picture()` renders the surroundings small, for the light pads, and starts its readback. Its own
+ *   small program, compiled when a pad first opens.
  * - `ready()` compiles the programs in the background at their first use; until then the caller
  *   keeps its change pending.
  *
@@ -35,7 +37,7 @@
  */
 import * as THREE from 'three';
 import { VERTEX_SHADER } from '../shaders/chunks/vertex';
-import { ENV_BAKE_FRAG, ENV_BACKDROP_FRAG, ENV_CLOUD_FRAG, ENV_IRRADIANCE_FRAG, ENV_IRR_GRID, ENV_AMB_COLS, ENV_AMB_ROWS, ENV_TOTAL_COLS, ENV_OCT } from '../shaders/chunks/envPasses';
+import { ENV_BAKE_FRAG, ENV_BACKDROP_FRAG, ENV_CLOUD_FRAG, ENV_IRRADIANCE_FRAG, ENV_PICTURE_FRAG, ENV_PICTURE_W, ENV_PICTURE_H, ENV_IRR_GRID, ENV_AMB_COLS, ENV_AMB_ROWS, ENV_TOTAL_COLS, ENV_OCT } from '../shaders/chunks/envPasses';
 import type { SkyPack } from '../features/sunsky/sunSky';
 import type { CloudPack } from '../features/sunsky/clouds';
 import type { SunPack } from '../features/sunsky/sunShapes';
@@ -110,6 +112,7 @@ export class EnvironmentPasses {
     private cloudMat: THREE.ShaderMaterial;
     private backdropMat: THREE.ShaderMaterial;
     private irradianceMat: THREE.ShaderMaterial;
+    private pictureMat: THREE.ShaderMaterial;
     private scene = new THREE.Scene();
     private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     private quad: THREE.Mesh;
@@ -130,6 +133,8 @@ export class EnvironmentPasses {
 
     readonly statsRead = new Readback();
     readonly compositeRead = new Readback();
+    readonly pictureRead = new Readback();
+    private pictureTarget: THREE.WebGLRenderTarget | null = null;
 
     /** Each program: compiling in parallel, or compiled (and its cost logged, CompileScheduler style). */
     private programs = new Map<THREE.ShaderMaterial, 'pending' | 'done'>();
@@ -182,6 +187,7 @@ export class EnvironmentPasses {
         this.backdropMat = mat(ENV_BACKDROP_FRAG, { ...shared, ...this.own });
         // The irradiance reads the main uniforms only (the Lit ground's light as the main shader has it).
         this.irradianceMat = mat(ENV_IRRADIANCE_FRAG, { ...shared, uEnvIrrGrid: { value: [...ENV_IRR_GRID] } });
+        this.pictureMat = mat(ENV_PICTURE_FRAG, { ...shared, uEnvPicture: { value: new THREE.Vector3(ENV_PICTURE_W, ENV_PICTURE_H, Math.log2(ENV_W / ENV_PICTURE_W)) } });
         this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bakeMat);
         this.quad.frustumCulled = false;
         this.scene.add(this.quad);
@@ -295,14 +301,14 @@ export class EnvironmentPasses {
      * flush). Each compiles once and never again: every input is a uniform. Its cost goes to the
      * app's own [Compile] log.
      */
-    ready(renderer: THREE.WebGLRenderer, job: 'bake' | 'bake+clouds' | 'backdrop' | 'irradiance', sync = false): boolean {
-        const want = job === 'backdrop' ? [this.backdropMat] : job === 'irradiance' ? [this.irradianceMat]
+    ready(renderer: THREE.WebGLRenderer, job: 'bake' | 'bake+clouds' | 'backdrop' | 'irradiance' | 'picture', sync = false): boolean {
+        const want = job === 'backdrop' ? [this.backdropMat] : job === 'irradiance' ? [this.irradianceMat] : job === 'picture' ? [this.pictureMat]
             : job === 'bake+clouds' ? [this.bakeMat, this.cloudMat] : [this.bakeMat];
         let ok = true;
         for (const mat of want) {
             const state = this.programs.get(mat);
             if (state === 'done') continue;
-            const name = mat === this.bakeMat ? 'bake' : mat === this.cloudMat ? 'clouds' : mat === this.irradianceMat ? 'irradiance' : 'backdrop';
+            const name = mat === this.bakeMat ? 'bake' : mat === this.cloudMat ? 'clouds' : mat === this.irradianceMat ? 'irradiance' : mat === this.pictureMat ? 'picture' : 'backdrop';
             if (sync) {
                 const t0 = performance.now();
                 this.quad.material = mat;
@@ -323,7 +329,7 @@ export class EnvironmentPasses {
                 this.programs.set(mat, 'done');
                 // Permanent compile timing log, as CompileScheduler's.
                 console.log(`[Compile] Environment ${name}: ${(performance.now() - t0).toFixed(0)}ms`);
-                this.onReady?.();
+                if (mat !== this.pictureMat) this.onReady?.();   // the render shows nothing of the pads' picture
             });
         }
         return ok;
@@ -398,6 +404,15 @@ export class EnvironmentPasses {
         this.within(renderer, () => this.draw(renderer, this.irradianceMat, this.irradianceTarget));
     }
 
+    /** The light pads' picture (ENV_PICTURE_W x ENV_PICTURE_H, linear); `pictureRead` has it a little later. */
+    picture(renderer: THREE.WebGLRenderer) {
+        const target = this.pictureTarget ??= floatTarget(ENV_PICTURE_W, ENV_PICTURE_H);
+        this.within(renderer, () => {
+            this.draw(renderer, this.pictureMat, target);
+            this.pictureRead.start(renderer, target, ENV_PICTURE_W, ENV_PICTURE_H, 0);
+        });
+    }
+
     /** The cloud field's FIELD_SAMPLES² samples (r: the field, g: one octave's noise), read at once. */
     fieldSamples(renderer: THREE.WebGLRenderer): Float32Array {
         const target = floatTarget(FIELD_SAMPLES, FIELD_SAMPLES);
@@ -438,11 +453,12 @@ export class EnvironmentPasses {
     }
 
     dispose() {
-        for (const t of [this.amb, this.totals, this.consts, this.sunT, this.scratch, this.stats, this.irradianceTarget, this.overlay, this.sunsOct, this.composited, this.backdropTarget]) t?.dispose();
+        for (const t of [this.amb, this.totals, this.consts, this.sunT, this.scratch, this.stats, this.irradianceTarget, this.overlay, this.sunsOct, this.composited, this.backdropTarget, this.pictureTarget]) t?.dispose();
         this.bakeMat.dispose();
         this.cloudMat.dispose();
         this.backdropMat.dispose();
         this.irradianceMat.dispose();
+        this.pictureMat.dispose();
         this.quad.geometry.dispose();
     }
 }

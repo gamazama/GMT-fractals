@@ -569,6 +569,50 @@ export class MaterialController {
         this.renderer = renderer;
         if (this.envDirty) this.updateEnvironment(renderer, false);
         this.stepComposite(renderer, false);
+        if (this.pictureWanted && !this.pictureTimer) this.followPicture();
+    }
+
+    /** THE LIGHT PADS' PICTURE (features/sunsky/envPicture.ts): while a pad is open, the surroundings are
+     *  drawn small and handed to `onPicture` whenever they change. No render reads it. */
+    private pictureWanted = false;
+    private pictureKey = '';
+    private pictureTimer: ReturnType<typeof setTimeout> | null = null;
+    public onPicture: ((data: Float32Array) => void) | null = null;
+    public wantPicture(on: boolean) {
+        this.pictureWanted = on;
+        this.pictureKey = '';
+        if (on) this.followPicture();
+    }
+    /** Until the pads have the surroundings as they are, on its own clock: a finished render draws no frames. */
+    private followPicture() {
+        this.pictureTimer = null;
+        if (this.pictureWanted && this.renderer && this.stepPicture(this.renderer)) this.pictureTimer = setTimeout(() => this.followPicture(), 8);
+    }
+    /** One step towards it. Whether there is more to do. */
+    private stepPicture(renderer: THREE.WebGLRenderer): boolean {
+        const passes = this.ensurePasses();
+        if (passes.pictureRead.pending) {
+            const data = passes.pictureRead.collect(renderer);
+            if (!data) return true;
+            this.onPicture?.(data);
+        }
+        // What it shows: the irradiance's inputs without the Rotation (it is in the environment's frame).
+        const key = this.surroundingsKey();
+        if (this.envDirty || key === this.pictureKey) return false;   // a bake to come brings the next frame, and that this
+        if (passes.ready(renderer, 'picture')) {
+            this.pictureKey = key;
+            passes.picture(renderer);
+        }
+        return true;
+    }
+
+    /** Text that changes with the Ground (lit) and the Sky, as the shaders read them, bar the Rotation. */
+    private surroundingsKey(): string {
+        const vec = (k: string) => this.uniformKey(k);
+        const tex = (k: string) => this.textureKey(k);
+        return [this.envVersion, vec('uEnvSource'), vec('uFogColorLinear'), tex('uEnvGradient'),
+            vec('uUseEnvMap'), tex('uEnvMapTexture'), vec('uEnvMapColorSpace'), vec('uEnvAvgColor'), vec('uEnvMaxMip'),
+            vec('uGroundLight'), vec('uEnvOverlayOn'), tex('uEnvOverlay')].join('|');
     }
 
     /**
@@ -667,11 +711,7 @@ export class MaterialController {
     private renderIrradiance(renderer: THREE.WebGLRenderer, sync: boolean): boolean {
         if (this.currentMode === 'PathTracing') return false;
         const passes = this.ensurePasses();
-        const vec = (k: string) => this.uniformKey(k);
-        const tex = (k: string) => this.textureKey(k);
-        const key = [this.envVersion, vec('uEnvRotationMatrix'), vec('uEnvSource'), vec('uFogColorLinear'), tex('uEnvGradient'),
-            vec('uUseEnvMap'), tex('uEnvMapTexture'), vec('uEnvMapColorSpace'), vec('uEnvAvgColor'), vec('uEnvMaxMip'),
-            vec('uGroundLight'), vec('uEnvOverlayOn'), tex('uEnvOverlay')].join('|');
+        const key = `${this.uniformKey('uEnvRotationMatrix')}|${this.surroundingsKey()}`;
         if (key === this.irradianceKey) return false;
         if (!passes.ready(renderer, 'irradiance', sync)) return false;
         this.irradianceKey = key;

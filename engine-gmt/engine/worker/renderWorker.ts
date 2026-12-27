@@ -16,6 +16,7 @@ import type { Capability } from '../../types/capabilities';
 import { WorkerExporter } from './WorkerExporter';
 import { bucketRenderer } from '../BucketRenderer';
 import { handleHistogramReadback } from './WorkerHistogram';
+import { ENV_PICTURE_W, ENV_PICTURE_H } from '../../shaders/chunks/envPasses';
 import { WorkerDepthReadback } from './WorkerDepthReadback';
 import { BloomPass } from '../BloomPass';
 import { createFullscreenPass, type FullscreenPass } from '../utils/FullscreenQuad';
@@ -597,6 +598,13 @@ self.onmessage = (e: MessageEvent<MainToWorkerMessage>) => {
                 postMsg({ type: 'ENVIRONMENT_RESULT', id: msg.id, result }, result ? [result.data.buffer] : undefined);
                 break;
             }
+
+            case 'WATCH_ENV_PICTURE':
+                if (engine) {
+                    engine.materials.onPicture = (data) => postMsg({ type: 'ENV_PICTURE', width: ENV_PICTURE_W, height: ENV_PICTURE_H, data }, [data.buffer]);
+                    engine.materials.wantPicture(msg.on);
+                }
+                break;
 
             case 'CAPTURE_ENV_MAP':
                 if (engine) {

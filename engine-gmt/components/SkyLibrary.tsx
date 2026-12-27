@@ -1,28 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { FeatureComponentProps } from '../../components/registry/ComponentRegistry';
+import { useEngineStore } from '../../store/engineStore';
+import { SKY_PHOTOS, isSkyPhoto, skyPhotoPatch } from '../features/sunsky/skyPhotos';
 
 /**
- * SkyLibrary — the Sky Image source's loader row + sky library.
+ * SkyLibrary — the Image environment's one row: the four photos GMT ships, the user's own, then Load
+ * and the image's colour profile (`materials.envMapData`, whose param is `hidden`: this is its control).
  *
- * Owns the WHOLE image row for materials.envMapData (the param itself is
- * `hidden` — this replaces AutoFeaturePanel's generic image widget for the env
- * map): [Load Image | Skies ▾ | profile chip], with the library collapsed
- * behind the Skies button (owner spec — the sample list must not be
- * permanently open).
+ *  - A shipped photo is set by its short address, so a scene carries a string, not a picture
+ *    (features/sunsky/skyPhotos.ts).
+ *  - An image the user loads is kept in this browser (IndexedDB 'gmt-sky-library') and shown here, with
+ *    a button to take it off the row. Stored as dataURLs (HDRs are megabytes: IndexedDB, never
+ *    localStorage). A scene still embeds the image it uses; the row is a convenience, not a format.
  *
- * Library contents:
- *  - Four BUNDLED sample skies (public/skies/*.hdr, ~1–1.7 MB each, fetched on
- *    pick). Selecting sets envMapData to the plain URL — the texture pipeline
- *    fetches http/path .hdr URLs and RGBE-parses them in the worker (the
- *    gallery-sky path), so saved scenes carry a short string, not base64.
- *  - USER skies: every custom upload is auto-saved to IndexedDB
- *    ('gmt-sky-library') and listed here with a delete button. Stored as
- *    dataURLs (HDRs are megabytes — IndexedDB, never localStorage). Scenes
- *    still embed the dataURL as before; the library is a local convenience
- *    shelf, not a new scene format.
- *
- * Registered as 'sky-library' (app-gmt/registerFeatures.ts); mounted by the
- * materials feature's customUI under Source = Sky Image.
+ * Registered as 'sky-library' (app-gmt/registerFeatures.ts), a widget of ENVIRONMENT_ITEMS
+ * (engine-gmt/panels.ts) while the environment, or the Ground under a Sky, is an Image.
  */
 
 type UserSky = { id: string; name: string; data: string; colorSpace: number };
@@ -67,27 +58,16 @@ const idbDelete = async (id: string): Promise<void> => {
     });
 };
 
-const SAMPLE_SKIES = [
-    { id: 'sky-cloudy', label: 'Cloudy Sky' },
-    { id: 'studio-natural', label: 'Natural Studio' },
-    { id: 'studio-softbox', label: 'Softbox Studio' },
-    { id: 'studio-window', label: 'Window Studio' },
-] as const;
-
 const PROFILE_LABELS: Record<number, string> = { 0: 'sRGB', 1: 'LIN', 2: 'ACES' };
-
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // Cheap active-check for megabyte dataURLs: length + prefix, no full compare.
 const sameData = (a?: string | null, b?: string | null) =>
     !!a && !!b && a.length === b.length && a.slice(0, 64) === b.slice(0, 64);
 
-export const SkyLibrary: React.FC<FeatureComponentProps> = ({ featureId, sliceState, actions }) => {
-    const setter = (actions as Record<string, (u: Record<string, unknown>) => void>)[`set${cap(featureId)}`];
-    const current: string | null = sliceState?.envMapData ?? null;
-    const colorSpace: number = sliceState?.envMapColorSpace ?? 0;
+export const SkyLibrary: React.FC = () => {
+    const current = useEngineStore((s) => s.materials?.envMapData as string | null | undefined);
+    const colorSpace = useEngineStore((s) => s.materials?.envMapColorSpace ?? 0);
 
-    const [open, setOpen] = useState(false);
     const [userSkies, setUserSkies] = useState<UserSky[]>([]);
     const fileRef = useRef<HTMLInputElement>(null);
 
@@ -95,17 +75,19 @@ export const SkyLibrary: React.FC<FeatureComponentProps> = ({ featureId, sliceSt
         idbAll().then(setUserSkies).catch(() => setUserSkies([]));
     }, []);
 
-    const applySky = (data: string, cs: number) => {
-        const updates: Record<string, unknown> = { envMapData: data, useEnvMap: true, envMapColorSpace: cs };
-        // A freshly loaded sky lights nothing at Strength 0 and is unseen at Visible 0
-        // — the load would look like a no-op. Lift each that is 0 to 1 (as turning
-        // the Sky on does, sunsky/skyTurnOn.ts) so the image shows and lights.
-        // Values above 0 are the user's and are left alone. Lifting Strength from 0
-        // keeps the backdrop as it was (features/envLevels.ts: Strength 0 reads as 1).
-        if (!((sliceState?.envIntensity ?? 1) > 0)) updates.envIntensity = 1;
-        if (!((sliceState?.envVisible ?? 1) > 0)) updates.envVisible = 1;
-        setter?.(updates);
+    const applySky = (image: Record<string, unknown>) => {
+        const s = useEngineStore.getState(), m = s.materials;
+        s.handleInteractionStart('param');
+        s.setMaterials({ ...image,
+            // A freshly loaded sky lights nothing at Strength 0 and is unseen at Visible 0: the load would
+            // look like a no-op. Lift each that is 0 to 1 (as turning the Sky on does, sunsky/skyTurnOn.ts).
+            // Values above 0 are the user's and are left alone. Lifting Strength from 0 keeps the
+            // backdrop as it was (features/envLevels.ts: Strength 0 reads as 1).
+            ...((m?.envIntensity ?? 1) > 0 ? {} : { envIntensity: 1 }),
+            ...((m?.envVisible ?? 1) > 0 ? {} : { envVisible: 1 }) });
+        s.handleInteractionEnd();
     };
+    const own = (data: string, profile: number) => ({ envMapData: data, useEnvMap: true, envMapColorSpace: profile });
 
     const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -117,7 +99,7 @@ export const SkyLibrary: React.FC<FeatureComponentProps> = ({ featureId, sliceSt
         reader.onload = async (ev) => {
             const data = ev.target?.result as string;
             if (!data) return;
-            applySky(data, cs);
+            applySky(own(data, cs));
             // Auto-save to the local shelf (owner spec). Oversize skies still
             // load — they just don't persist.
             if (data.length <= MAX_SAVE_CHARS) {
@@ -141,85 +123,39 @@ export const SkyLibrary: React.FC<FeatureComponentProps> = ({ featureId, sliceSt
         setUserSkies((prev) => prev.filter((s) => s.id !== id));
     };
 
-    const cycleProfile = () => setter?.({ envMapColorSpace: (colorSpace + 1) % 3 });
+    const cycleProfile = () => {
+        const s = useEngineStore.getState();
+        s.handleInteractionStart('param');
+        s.setMaterials({ envMapColorSpace: (colorSpace + 1) % 3 });
+        s.handleInteractionEnd();
+    };
 
+    const tile = (active: boolean) => `relative shrink-0 w-14 h-10 rounded-[5px] overflow-hidden border transition-colors ${active ? 'border-accent-400 shadow-[0_0_0_1px_rgb(var(--accent-400))]' : 'border-line/20 hover:border-line/60'}`;
     return (
-        <div className="pb-1">
-            {/* Loader row: [Load Image | Skies toggle | profile chip] */}
-            <div className="flex items-stretch bg-surface-header border border-line/5 overflow-hidden">
-                <input ref={fileRef} type="file" accept="image/*,.hdr,.exr" onChange={handleFile} className="hidden" />
-                <button
-                    onClick={() => fileRef.current?.click()}
-                    className="flex-1 bg-accent-900/40 hover:bg-accent-800/60 text-accent-300 py-2 text-xs font-bold transition-colors"
-                >
-                    {current ? 'Replace Texture' : 'Load Image'}
-                </button>
-                <button
-                    onClick={() => setOpen((o) => !o)}
-                    title="Sample + saved skies"
-                    className={`px-2.5 text-[10px] font-bold border-l border-line/10 transition-colors ${open ? 'bg-accent-800/60 text-accent-200' : 'bg-surface-header text-fg-dim hover:text-fg hover:bg-line/10'}`}
-                >
-                    Skies {open ? '▴' : '▾'}
-                </button>
-                <div
-                    onClick={cycleProfile}
-                    title="Input Color Profile: sRGB / Linear / ACES"
-                    className="flex items-center px-1.5 text-[8px] font-bold text-fg-dim bg-surface/50 border-l border-line/10 cursor-pointer hover:text-fg hover:bg-accent-900/80 transition-colors select-none"
-                >
-                    {PROFILE_LABELS[colorSpace] ?? 'sRGB'}
-                </div>
-            </div>
-
-            {/* Library — collapsed behind the Skies button */}
-            {open && (
-                <div className="mt-1 px-0.5">
-                    <div className="text-[8px] text-fg-faint mb-1">Sample skies</div>
-                    <div className="grid grid-cols-4 gap-1">
-                        {SAMPLE_SKIES.map((s) => {
-                            const url = `/skies/${s.id}.hdr`;
-                            const active = current === url;
-                            return (
-                                <button
-                                    key={s.id}
-                                    title={s.label}
-                                    onClick={() => applySky(url, 1)}
-                                    className={`relative rounded overflow-hidden border transition-all hover:scale-105 active:scale-95 ${active ? 'border-accent-400 shadow-[0_0_5px_rgb(var(--accent-glow))]' : 'border-line/10 hover:border-line/40'}`}
-                                >
-                                    <img src={`/skies/${s.id}.thumb.jpg`} alt={s.label} draggable={false} className="w-full h-7 object-cover select-none" />
-                                </button>
-                            );
-                        })}
+        <div className="flex gap-1.5 px-2 py-2 bg-surface-raised">
+            <div className="flex gap-1.5 min-w-0 flex-1 overflow-x-auto custom-scroll p-px">
+                {SKY_PHOTOS.map((p) => (
+                    <button key={p.id} type="button" title={p.name} aria-label={p.name} aria-pressed={isSkyPhoto(current, p.id)}
+                        onClick={() => applySky(skyPhotoPatch(p.id))} className={tile(isSkyPhoto(current, p.id))}>
+                        <img src={`/skies/${p.id}.thumb.jpg`} alt="" draggable={false} className="w-full h-full object-cover" />
+                    </button>
+                ))}
+                {userSkies.map((sky) => (
+                    <div key={sky.id} className={`group ${tile(sameData(current, sky.data))}`}>
+                        <button type="button" title={sky.name} onClick={() => applySky(own(sky.data, sky.colorSpace))}
+                            className="w-full h-full px-1 text-[9px] leading-tight text-fg-muted hover:text-fg break-all bg-surface-section">{sky.name}</button>
+                        <button type="button" title="Remove from this row" aria-label={`Remove ${sky.name}`} onClick={() => removeSky(sky.id)}
+                            className="absolute top-0 right-0 px-1 text-[10px] leading-3 bg-black/60 text-fg-muted hover:text-danger opacity-0 group-hover:opacity-100 focus:opacity-100">×</button>
                     </div>
-                    {userSkies.length > 0 && (
-                        <>
-                            <div className="text-[8px] text-fg-faint mt-2 mb-1">My skies</div>
-                            <div className="flex flex-col gap-0.5">
-                                {userSkies.map((s) => {
-                                    const active = sameData(current, s.data);
-                                    return (
-                                        <div key={s.id} className={`flex items-center rounded border transition-colors ${active ? 'border-accent-400 bg-accent-900/20' : 'border-line/10 hover:border-line/30'}`}>
-                                            <button
-                                                onClick={() => applySky(s.data, s.colorSpace)}
-                                                className="flex-1 text-left px-2 py-1 text-[9px] text-fg-muted hover:text-fg truncate"
-                                                title={s.name}
-                                            >
-                                                {s.name}
-                                            </button>
-                                            <button
-                                                onClick={() => removeSky(s.id)}
-                                                title="Remove from library"
-                                                className="px-1.5 text-[9px] text-fg-faint hover:text-danger"
-                                            >
-                                                ×
-                                            </button>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </>
-                    )}
-                </div>
-            )}
+                ))}
+            </div>
+            <input ref={fileRef} type="file" accept="image/*,.hdr,.exr" onChange={handleFile} className="hidden" />
+            <div className="shrink-0 w-12 flex flex-col gap-px">
+                <button type="button" onClick={() => fileRef.current?.click()} title="Load a panorama from your computer: HDR, EXR, JPG or PNG"
+                    className="flex-1 rounded-t-[5px] bg-accent-900/40 hover:bg-accent-800/60 text-accent-300 text-[11px] font-bold transition-colors">Load…</button>
+                <button type="button" onClick={cycleProfile} title="The image's colour profile: sRGB, Linear or ACES"
+                    className="h-4 rounded-b-[5px] bg-line/10 text-[9px] text-fg-muted hover:text-fg transition-colors">{PROFILE_LABELS[colorSpace] ?? 'sRGB'}</button>
+            </div>
         </div>
     );
 };

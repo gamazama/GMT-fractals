@@ -94,6 +94,8 @@ The round pad in a Directional light's or a Sun's settings aims it. **The dot is
 - **On the ring**: exactly from the side.
 - **Outside the ring**: from behind the fractal. The frame turns red. Only the edges are lit, which is good for outlines and for fog.
 
+The pad shows the environment behind the dot, so you can see which part of the sky the light comes from. The **Environment** has the same pad with all your Suns on it.
+
 **Pitch** and **Yaw** under the pad are the same direction as angles. Pitch −90° shines straight down, 90° straight up.
 
 You can also drag the light's orb from the light bar into the view.

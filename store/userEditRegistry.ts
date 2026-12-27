@@ -13,7 +13,8 @@
  *
  * @assumption Host-agnostic: imports nothing app-specific; apps register into it
  *   (app-gmt: engine-gmt/features/sunsky/skyTurnOn.ts).
- * @assumption Only `AutoFeaturePanel` runs it (its direct-setter and confirmed paths). The other
+ * @assumption Only `AutoFeaturePanel` runs it (its direct-setter and confirmed paths), and a widget that is a
+ *   param's own switch (engine-gmt's EnvironmentKind, for the Sky). The other
  *   panel writers (FeatureSection, CompilableFeatureSection, CompileDropdownSection,
  *   RuntimeSection) do not, so a handler fires only where its param is shown by AutoFeaturePanel.
  * @see docs/adr/0145-every-sun-lights-the-sky.md

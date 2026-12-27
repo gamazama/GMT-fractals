@@ -352,8 +352,8 @@ export const AutoFeaturePanel: React.FC<AutoFeaturePanelProps> = ({
             const overrides = config_raw.dynamicConfig(sliceState);
             if (overrides) config = { ...config_raw, ...overrides };
         }
-        // Static label overrides take final precedence
-        if (labelOverrides[key]) {
+        // Static label overrides take final precedence ('' = no label, for a row whose place says what it is)
+        if (labelOverrides[key] !== undefined) {
             config = config === config_raw ? { ...config_raw, label: labelOverrides[key] } : { ...config, label: labelOverrides[key] };
         }
         // For composed vec3/vec2, always assemble from individual scalar fields
@@ -653,10 +653,20 @@ export const AutoFeaturePanel: React.FC<AutoFeaturePanelProps> = ({
         if (!ignoreDynamicVisible && config.dynamicVisible && !config.dynamicVisible(sliceState)) return null;
         if (config.isAdvanced && !advancedMode) return null;
         const control = renderControl(id, config);
-        const childIds = Object.keys(feature.params).filter(k => feature.params[k].parentId === id);
+        // Children lifted to rows of their own (liftChildrenOf) are not nested here as well.
+        const childIds = id === liftChildrenOf ? [] : Object.keys(feature.params).filter(k => feature.params[k].parentId === id);
         // Children render nested inside this node's bracket — their own closing
         // divider uses the flat rail-tone variant, not the card end-cap.
-        const renderedChildren: React.ReactNode[] = childIds.map(cid => renderNode(cid, false, true)).filter(Boolean);
+        // Two in a row marked `layout: 'half'` share a line, as at the root (buildFlatItems).
+        const shown = (cid: string | undefined) => !!cid && !feature.params[cid].hidden && !excludeParams.includes(cid) && checkParamActive(feature.params[cid].condition, sliceState, globalState, id);
+        const renderedChildren: React.ReactNode[] = [];
+        for (let i = 0; i < childIds.length; i++) {
+            const a = childIds[i], b = childIds[i + 1];
+            const paired = variant !== 'dense' && feature.params[a].layout === 'half' && shown(a) && shown(b) && feature.params[b].layout === 'half';
+            const node = paired ? <div key={`${a}-${b}`} className="flex gap-0.5">{renderNode(a, true, true)}{renderNode(b, true, true)}</div> : renderNode(a, false, true);
+            if (paired) i++;
+            if (node) renderedChildren.push(node);
+        }
         // Include customUI entries that declare this param as their parent.
         // `placement: 'top'` renders BEFORE the param's child rows (e.g. the
         // sky-library loader above Rotation); default 'bottom' appends after.
@@ -670,7 +680,7 @@ export const AutoFeaturePanel: React.FC<AutoFeaturePanelProps> = ({
             if (c.placement === 'top') renderedChildren.unshift(node);
             else renderedChildren.push(node);
         });
-        const containerClass = isHalfWidth ? "flex-1 min-w-0" : "flex flex-col";
+        const containerClass = isHalfWidth ? "flex-1 min-w-0 [--slider-value:42%]" : "flex flex-col";
         const hasCustomUIChildren = feature.customUI?.some(c => c.parentId === id) ?? false;
         const isParentSlider = childIds.length > 0 || hasCustomUIChildren;
 
