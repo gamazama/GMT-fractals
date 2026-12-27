@@ -47,15 +47,14 @@ How this file is kept:
    control); Tutorials 3 and 4; the speed of Full and path tracing. Loaded on 2026-12-23 and not yet tried: how a
    still picture clears up (several samples a frame, ADR-0161); sliders with My Gradients open; the FPS and SPS
    readings; the Gradient panel's list; a Map's Copy, Paste and Delete; My Gradients on a Map, with Undo; Copy and
-   Paste Gradient; a Bump Map's strength in both modes. (2026-12-23) Built on 2026-12-26: Direct's truer shading
-   (your deep views change most), Distance Fog on a dim or hidden sky (on the default scene it fades to black until
+   Paste Gradient; a Bump Map's strength in both modes. (2026-12-23) Built on 2026-12-26 (the shading
+   is accepted, Facets' darker look with it, 2026-12-27): Distance Fog on a dim or hidden sky (on the default scene it fades to black until
    Visible goes up or you pick a Fog Color), the Water Plane, the tabs' scroll, a narrow window's top bar, a phone
    (hints off, the + in the light bar), a tablet upright, the first screen in a private window, brighter hints.
 
 7. **The scene that crashed Chrome** (your Julia 3D save, `julia3d (14).png`, switched to path tracing): a 4K sample
    takes 4 s and Windows resets the card at 2. Fixed on 2026-12-26 (`tryOut` in FractalEngine): the longest draw is
-   0.34 s at 4K. Try that scene in the new build; the crash itself was not reproduced here. (2026-12-26)
-8. **Gradients: one way in.** The proposal is a page with a working mock (`debug/scratch/gradients-proposal.html`):
-   pick on the strip, one kind of layer, no dead ends. Recommendation: steps 1 and 2 first; Layer 2 turns on at 50%;
-   "Map" becomes "Layer" before the release; a coloured Layer 1 in the default scene. (2026-12-26)
-9. **Update the test site** (v099): your yes is in, once you have tried the 26 December build. (2026-12-26)
+   0.34 s at 4K. You are trying it (2026-12-27); it stays here until you say it holds.
+8. **Gradients in all three apps: choose where you edit.** Second version, after your "not wholistic enough" of
+   2026-12-27: `debug/scratch/gradients-proposal-2.html`, five questions (A to E), research in `gradient-research.md`
+   beside it. Recommendation: steps 1 (four faults) and 2 (one header with Choose and a heart) first. (2026-12-27)
