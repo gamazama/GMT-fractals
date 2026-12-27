@@ -6,7 +6,7 @@
 
 import type { GradientConfig } from '../../types';
 import type { CatalogOrigin } from './catalogOrigin';
-import { beginNativeDrag, setDragPayload } from '../store/dragVisual';
+import { beginNativeDrag, hasDragAvatar, setDragPayload } from '../store/dragVisual';
 import { isStopGradient, normalizeGradientConfig } from '../../utils/gradientRamp';
 
 export const FAVIENT_DND_MIME = 'application/x-gmt-favient';
@@ -85,13 +85,13 @@ const EMPTY_DRAG_IMG: HTMLImageElement | null = (() => {
  *     every custom-avatar source funnels through, so future sources get it for free just by
  *     calling this; the signal self-clears when the drag ends (drop / dragend / mousemove).
  *  2. SUPPRESS the browser's default frozen-bitmap drag image so the cursor-following avatar
- *     can stand in.
+ *     can stand in, where one is mounted (the Explorer).
  *
  * Call right after `setFavientDrag` in a gradient drag source's `onDragStart`.
  */
 export const beginCustomAvatarDrag = (dt: DataTransfer): void => {
   beginNativeDrag();
-  if (!EMPTY_DRAG_IMG) return;
+  if (!EMPTY_DRAG_IMG || !hasDragAvatar()) return;
   try {
     dt.setDragImage(EMPTY_DRAG_IMG, 0, 0);
   } catch {

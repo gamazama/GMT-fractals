@@ -16,7 +16,7 @@
  */
 
 import React from 'react';
-import { FavientsIcon, FAVIENTS_ACCENT } from './FavientsIcon';
+import { FavientsIcon } from './FavientsIcon';
 import { useFavientsPanelShown, toggleFavientsPanel } from '../store/favientsPanelPersist';
 import { TopBarToggle } from '../../components/TopBarToggle';
 
@@ -31,9 +31,9 @@ export const FavientsToggleButton: React.FC<{ desktopOnly?: boolean; className?:
       onClick={toggleFavientsPanel}
       title="Show or hide My Gradients (saved gradients)"
       desktopOnly={desktopOnly}
-      icon={<FavientsIcon className="text-sm leading-none" />}
+      icon={<FavientsIcon />}
       label="My Gradients"
-      activeClassName={`${FAVIENTS_ACCENT.text} bg-line/10`}
+      activeClassName="text-accent-300 bg-line/10"
       inactiveClassName="text-fg-muted hover:text-fg hover:bg-line/10"
       className={className}
     />

@@ -128,7 +128,7 @@ const REVEAL_DOUBLE_MS = 450;
  *  again" (HT-14). The strings are the ones the shell passes to `use` (grep `.use(` in
  *  ./GradientExplorerV2App and ./fromGmt). */
 const NOT_A_PICK: ReadonlySet<string> = new Set(['New', 'Mix', 'Image', 'Shared link', FROM_HOST_SOURCE]);
-import { useFavientsStore, favientSig, isRecentGroup, DEFAULT_GROUP } from '../../palette/store/favientsStore';
+import { useFavientsStore, keptAs, landingGroup, DEFAULT_GROUP } from '../../palette/store/favientsStore';
 import { KEPT_LABEL } from '../../palette/core/groundSets';
 import { setSimilarityAnchor } from '../../palette/store/pickerSimilarity';
 import { usePaletteEditorStore, editorEditStart, editorEditEnd, editorEdit } from '../../palette/store/paletteEditorStore';
@@ -426,10 +426,7 @@ export const WorkingHero: React.FC<Props> = ({ derived, source, tray, onTray, on
   const favOf = useMemo(() => {
     const c = derived.config ?? lastGood.current?.config;
     if (!c) return null;
-    const sig = favientSig(c);
-    // Kept = filed by the user. The Recent session entry always matches (it follows the
-    // work), so it must not light the star.
-    return favients.find((f) => !isRecentGroup(f.group) && favientSig(f.config) === sig) ?? null;
+    return keptAs(favients, c) ?? null;
   }, [favients, config, derived.config]);
   /**
    * WHERE THE ♥ FILES, named on its title (owner, 2026-09-24: "Keep — save to {group}"). The group
@@ -439,9 +436,7 @@ export const WorkingHero: React.FC<Props> = ({ derived, source, tray, onTray, on
    * (grep `KEPT_LABEL` in palette/core/groundSets). Read-only: the store is not touched.
    */
   const keepInto = useMemo((): string => {
-    const lg = lastGroupId;
-    const present = lg === DEFAULT_GROUP || !!groupLabels[lg] || favients.some((f) => (f.group ?? DEFAULT_GROUP) === lg);
-    const group = present && !isRecentGroup(lg) ? lg : DEFAULT_GROUP;
+    const group = landingGroup({ lastGroupId, groupLabels, favients });
     return groupLabels[group] ?? (group === DEFAULT_GROUP ? KEPT_LABEL : group);
   }, [lastGroupId, groupLabels, favients]);
   const paletteHex = useMemo(() => derived.palette.map((s) => hexOf(s.color)), [derived.palette]);

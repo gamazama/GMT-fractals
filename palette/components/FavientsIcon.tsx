@@ -1,40 +1,9 @@
-/**
- * FavientsIcon + FAVIENTS_ACCENT — the single source of truth for the Favients look.
- *
- * The icon (a white/cyan star: cyan filled = a favourite/active, white outline otherwise)
- * AND the brand accent classes used by every entrance live here, so restyling the whole
- * Favients look — glyph or colour — is a one-file edit. Each entrance imports the relevant
- * `FAVIENTS_ACCENT.*` token instead of hardcoding `text-cyan-…` at the call site.
- *
- * (Tailwind's JIT scans these literal class strings here, so the generated CSS exists even
- * though the call sites apply them via the imported constants.)
- */
-
+/** FavientsIcon — the mark of My Gradients in every app: the ♥ that keeps a gradient, in its gold. */
 import React from 'react';
+import { Icon } from '../../components/ui/Icon';
 
-export const FAVIENTS_ACCENT = {
-  /** Filled star colour. */
-  iconFilled: 'text-accent-400',
-  /** Dimmed / outline star colour. */
-  iconDim: 'text-fg/60',
-  /** Inline "Favients" text-link buttons (picker hero, overlay header). */
-  link: 'text-accent-300/90 hover:text-accent-300 transition-colors',
-  /** Solid accent text for an active / selected state (topbar toggle). */
-  text: 'text-accent-300',
-  /** Hover border accent for compact icon buttons (gradient editor). */
-  border: 'hover:border-accent-300/40',
-} as const;
-
-interface FavientsIconProps {
-  /** Filled (a favourite / active) = cyan, vs white outline. */
-  filled?: boolean;
-  className?: string;
-}
-
-export const FavientsIcon: React.FC<FavientsIconProps> = ({ filled = true, className = '' }) => (
-  <span className={`leading-none ${filled ? FAVIENTS_ACCENT.iconFilled : FAVIENTS_ACCENT.iconDim} ${className}`} aria-hidden="true">
-    {filled ? '★' : '☆'}
-  </span>
+export const FavientsIcon: React.FC<{ size?: number; className?: string }> = ({ size = 13, className = '' }) => (
+  <Icon name="heart" size={size} className={`text-kept ${className}`} />
 );
 
 export default FavientsIcon;

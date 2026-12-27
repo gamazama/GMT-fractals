@@ -32,7 +32,7 @@ import { GeneratorModifierActions } from './components/GeneratorModifierActions'
 import { NoiseTargetsControl } from './components/NoiseTargetsControl';
 import { ModifyTogglesControl } from './components/ModifyTogglesControl';
 import { FavientsPanel } from './components/FavientsPanel';
-import { FavientsEditorEntrance } from './components/FavientsEditorEntrance';
+import { ChooseButton, ChooserGrid, KeepButton } from './components/GradientChooser';
 import { StopsDockPanel } from './components/StopsDockPanel';
 import { useFavientsStore, captureFavientsHistory, restoreFavientsHistory } from './store/favientsStore';
 import { generatorHistoryProvider, useGeneratorStore } from './store/generatorStore';
@@ -49,9 +49,10 @@ import { setGradientStopReducer } from '../components/gradient/gradientStopReduc
 import { REDUCE_STEPS, REDUCE_SEARCH_SPACES, reduceStopsPlan } from './core/reduceStops';
 import { useEngineStore } from '../store/engineStore';
 import { addStopsToConfig } from './core/workingPipeline';
-import { configToName } from './core/facetName';
 import { GRADIENT_PRESETS } from '../data/gradientPresets';
-import { PRESETS_GROUP } from './store/favientsStore';
+import { PRESETS_GROUP, keptAs } from './store/favientsStore';
+import { toggleKept } from './store/sendGradient';
+import { installGradientDrop } from './core/gradientDrop';
 import type { GradientConfig } from '../types';
 import { registerLiveSource } from './core/catalogLoader';
 import { GX_GLOBAL_SOURCE } from './store/globalSetStore';
@@ -88,29 +89,20 @@ export const registerPaletteUI = (opts: { standaloneStopsMode?: boolean } = {}):
   // the centre stage; this keeps the "Stops" tab from being a dead empty panel.
   componentRegistry.register('palette-editor-dock', StopsDockPanel);
 
-  // The Stops editor's header Favients entrance (engine-core can't import palette,
-  // so it renders whatever a host injects through this seam). Registering it here
-  // means every host that calls registerPaletteUI gets the entrance — ALL THREE do,
-  // fluid-toy included. A host that never calls it leaves the slot empty (the old
-  // `hasFavients` gating); there is no such host in-tree today, so treat "the slot is
-  // empty" as an untested path rather than shipped behaviour.
+  // The gradient editor's shared header, Choose and the ♥ (engine-core can't import palette, so
+  // the editor renders whatever a host injects through this seam).
   setGradientEditorEntrance({
     id: 'favients',
-    render: (ctx) => React.createElement(FavientsEditorEntrance, { config: ctx.config, featureId: ctx.featureId, paramKey: ctx.paramKey }),
+    render: ({ config, featureId, paramKey }) => React.createElement(React.Fragment, null,
+      React.createElement(ChooseButton, { featureId, paramKey }), React.createElement(KeepButton, { config })),
+    renderUnder: (ctx) => React.createElement(ChooserGrid, ctx),
   });
 
-  // The Stops editor's menus ("Save to My Gradients") AND its header Favients button add the
-  // current gradient to the shelf through this seam (engine-core can't import palette).
-  // Dedupe + auto-name happen here, exactly like the drag-to-shelf add paths: a repeat add
-  // is a no-op, and an unnamed gradient gets a perceptual label via configToName. Every
-  // host that mounts the palette suite registers it (incl. fluid-toy, which has a shelf).
-  setGradientFavientsBridge({
-    add: (config) => {
-      const store = useFavientsStore.getState();
-      if (!store.isFav(config)) store.add(config, configToName(config), 'Stops');
-    },
-    isFav: (config) => useFavientsStore.getState().isFav(config),
-  });
+  installGradientDrop();
+
+  // The Stops editor's menus ("Save to My Gradients") say and do what the ♥ does.
+  const kept = (config: GradientConfig): boolean => !!keptAs(useFavientsStore.getState().favients, config);
+  setGradientFavientsBridge({ add: (config) => { if (!kept(config)) toggleKept(config); }, isFav: kept });
 
   // The Stops editor's RAMP MODE "Add stops" (ADR-0122) for a host that passes no `onAddStops`
   // of its own — app-gmt's DDFS gradient param is the one that matters: AutoFeaturePanel wires

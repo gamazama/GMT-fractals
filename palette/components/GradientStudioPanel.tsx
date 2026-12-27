@@ -43,6 +43,7 @@ import {
   deriveStudio,
   displayRampOf,
   previewGradient,
+  readTargetConfig,
   targetLabel,
   toStudioConfig,
   writeTarget,
@@ -51,6 +52,7 @@ import {
 import { InputSkinProvider } from '../../components/inputs';
 import { useFloatingPanelChrome } from '../../components/ui/FloatingPanel';
 import { Icon } from '../../components/ui/Icon';
+import { KeepButton } from './GradientChooser';
 import { FaceTabs, type FaceTab } from './faces/FaceTabs';
 import { CurvesFace } from './faces/CurvesFace';
 import { AdjustFace } from './faces/AdjustFace';
@@ -197,6 +199,8 @@ export const GradientStudioPanel: React.FC = () => {
             {/* the output profile the texture bakes in (the bar's row already counts the stops) */}
             {src && <span className="shrink-0 text-[12px] text-fg-muted">{src.colorSpace === 'linear' ? 'Linear' : src.colorSpace === 'srgb' ? 'sRGB' : 'ACES'}</span>}
             <span className="flex-1 self-stretch" />
+            {/* an open face is applied first, as closing the window does */}
+            {src && <KeepButton config={src} read={() => { setStudioFace('stops'); return readTargetConfig(target) ?? src; }} size={15} className="shrink-0 w-7 h-7 justify-center rounded-lg" />}
             {chrome.close && (
               <button
                 type="button"

@@ -306,6 +306,22 @@ export const favientSig = (c: GradientConfig): string => {
   return `${body}@${String(c?.blendSpace || 'oklab')}`;
 };
 
+/** Where the ♥ files, and what the Explorer says it will: the last-used group, or the default one if
+ *  that has since vanished (never resurrect an orphan group). Never Recent, which the app fills and
+ *  caps, nor the starter presets: a user save there would not read as the user's own. */
+export const landingGroup = (s: { lastGroupId: string; groupLabels: Record<string, string>; favients: Favient[] }): string => {
+  const g = s.lastGroupId;
+  const present = !!s.groupLabels[g] || s.favients.some((f) => (f.group ?? DEFAULT_GROUP) === g);
+  return present && !isRecentGroup(g) && g !== PRESETS_GROUP ? g : DEFAULT_GROUP;
+};
+
+/** The favourite that makes `config` KEPT: one in a group of the user's. Recent follows the work and
+ *  the starter presets were not the user's choice, so neither lights the ♥. */
+export const keptAs = (favients: Favient[], config: GradientConfig): Favient | undefined => {
+  const sig = favientSig(config);
+  return favients.find((f) => !isRecentGroup(f.group) && f.group !== PRESETS_GROUP && favientSig(f.config) === sig);
+};
+
 let _seq = 0;
 const newId = (): string => `fav-${Date.now().toString(36)}-${_seq++}`;
 /** A producer's config, in one of the two forms before it reaches the shelf (a stale `ramp` off a
@@ -547,17 +563,7 @@ export const useFavientsStore = create<FavientsState>((set, get) => ({
 
   add: (rawConfig, name, source, origin) => {
     const config = cleanConfig(rawConfig);
-    // Land in the last-used group — but fall back to the default if it has since vanished
-    // (group deleted / its only favourites removed) so we never resurrect an orphan group.
-    const lg = get().lastGroupId;
-    const present =
-      lg === DEFAULT_GROUP ||
-      !!get().groupLabels[lg] ||
-      get().favients.some((f) => (f.group ?? DEFAULT_GROUP) === lg);
-    // Never land a deliberate user save in Recent. lastGroupId can only BE Recent if the
-    // user dragged a favourite into the Recent run (moveFavient writes lastGroupId), and
-    // Recent is auto-managed churn — a save parked there would silently fall off the cap.
-    const group = present && !isRecentGroup(lg) ? lg : DEFAULT_GROUP;
+    const group = landingGroup(get());
     const fav: Favient = { id: newId(), name, source, ...withOrigin(origin), config, createdAt: clock(), group };
     const favients = [...get().favients];
     // Insert at the START of the target group's contiguous run so the new favourite

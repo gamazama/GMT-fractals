@@ -28,7 +28,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNativeDragging, useDragPayload } from '../store/dragVisual';
+import { registerDragAvatar, useNativeDragging, useDragPayload } from '../store/dragVisual';
 import { generateGradientTextureBuffer } from '../../utils/colorUtils';
 import { isRampGradient, isStopGradient } from '../../utils/gradientRamp';
 import { z } from '../../components/ui/zIndex';
@@ -46,6 +46,7 @@ export const GradientDragAvatar: React.FC = () => {
   const payload = useDragPayload();
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  useEffect(registerDragAvatar, []);
 
   // `dragover` is the only event that carries coordinates during a drag (pointermove and
   // mousemove are suppressed by the browser while one is in flight). Capture phase, so a

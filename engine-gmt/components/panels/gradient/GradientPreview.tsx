@@ -21,16 +21,20 @@ import { MenuIcon } from '../../../../components/Icons';
 import type { MapsState } from '../../../features/gradientMaps';
 import { mapMenu, mapTarget, mapTargetLabel } from './mapActions';
 
-const Strip: React.FC<{ stops: any }> = ({ stops }) => {
+/** `param` ("coloring.gradient"): what a gradient dropped here becomes (palette/core/gradientDrop.ts).
+ *  The drop area is the row's height, not the strip's. */
+const Strip: React.FC<{ stops: any; param: string }> = ({ stops, param }) => {
     const bg = useMemo(() => {
         if (!stops) return 'linear-gradient(to right, #000, #fff)';
         return getGradientCssString(stops);
     }, [stops]);
     return (
-        <div
-            className="flex-1 h-2.5 rounded-sm overflow-hidden opacity-80"
-            style={{ backgroundImage: bg, backgroundSize: '100% 100%' }}
-        />
+        <div className="flex-1 -my-1.5 py-1.5 rounded-sm" data-gradient-param={param}>
+            <div
+                className="h-2.5 rounded-sm overflow-hidden opacity-80"
+                style={{ backgroundImage: bg, backgroundSize: '100% 100%' }}
+            />
+        </div>
     );
 };
 
@@ -38,13 +42,13 @@ export const GradientPreviewLayer1: React.FC = () => {
     const stops = useEngineStore((s) => (s as any).coloring?.gradient);
     // a live render-only preview (the Gradient Studio mid-face) is what the fractal shows
     const preview = useGradientParamPreview('coloring', 'gradient');
-    return <Strip stops={preview ?? stops} />;
+    return <Strip stops={preview ?? stops} param="coloring.gradient" />;
 };
 
 export const GradientPreviewLayer2: React.FC = () => {
     const stops = useEngineStore((s) => (s as any).coloring?.gradient2);
     const preview = useGradientParamPreview('coloring', 'gradient2');
-    return <Strip stops={preview ?? stops} />;
+    return <Strip stops={preview ?? stops} param="coloring.gradient2" />;
 };
 
 /** The Map's menu alone while it is off: the header says so itself. */
@@ -62,9 +66,9 @@ const MapPreview: React.FC<{ map: number }> = ({ map }) => {
             {mapTarget(maps, map) ? (
                 <>
                     <span className="text-[10px] text-fg-muted whitespace-nowrap">{mapTargetLabel(map)}</span>
-                    <Strip stops={preview ?? maps?.[`gradient${map}`]} />
+                    <Strip stops={preview ?? maps?.[`gradient${map}`]} param={`maps.gradient${map}`} />
                 </>
-            ) : <div className="flex-1" />}
+            ) : <div className="flex-1 self-stretch rounded-sm" data-gradient-param={`maps.gradient${map}`} />}
             <button type="button" title={`Copy, paste or delete Map ${map}`} onClick={openMenu}
                 className="shrink-0 px-1 text-fg-dim hover:text-fg [&>svg]:w-3 [&>svg]:h-3">
                 <MenuIcon />

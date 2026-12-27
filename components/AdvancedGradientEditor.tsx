@@ -153,7 +153,7 @@ interface AdvancedGradientEditorProps {
     edit?: (mutate: () => void) => void;
     /** Generic identity of the DDFS param this editor edits (set by AutoFeaturePanel
      *  when the editor is a feature-panel gradient widget). Forwarded to the host
-     *  header entrance so its Favients button can resolve the matching send target. */
+     *  header entrances so Choose can resolve the matching send target. */
     featureId?: string;
     paramKey?: string;
     /**
@@ -601,20 +601,19 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
     const [colourDropAt, setColourDropAt] = useState<number | null>(null);
     const previewCanvasRef = useRef<HTMLCanvasElement>(null);
 
-    // Host-injected header entrance (app-gmt / explorer mount the Favients shelf
-    // button here). Engine-core can't import palette, so it renders whatever the
+    // Host-injected header entrances. Engine-core can't import palette, so it renders whatever the
     // host registered through the gradientEditorEntrance seam — or nothing.
     const entrances = useSyncExternalStore(subscribeGradientEditorEntrance, getGradientEditorEntrances);
 
-    // The editor's current gradient as a config — handed to the header entrance so the
-    // host's Favients button can add it (when the shelf is already open), and reused for
-    // the menu's "Send to Favients".
+    // The editor's current gradient as a config — handed to the header entrances (what the ♥
+    // keeps), and reused for the menu's "Save to My Gradients".
     // On a ramp it is the ramp value itself — the knot array is empty, and `{ stops: [] }`
     // alone is a config of neither form (the shelf would refuse it).
     const currentConfig = useMemo<GradientConfig>(
         () => rampValue ?? ({ stops: knots, colorSpace, blendSpace }),
         [rampValue, knots, colorSpace, blendSpace],
     );
+    const entranceContext = { config: currentConfig, featureId, paramKey, host: entranceHost };
 
     /** Blend space under the cursor in BlendSpacePicker — preview only, never emitted. */
     const [hoverBlend, setHoverBlend] = useState<BlendColorSpace | null>(null);
@@ -1476,10 +1475,8 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
                         {colorSpace === 'srgb' ? 'sRGB' : colorSpace === 'linear' ? 'Linear' : 'ACES'}
                     </div>
 
-                    {/* Host-injected header entrance (app-gmt / explorer mount the
-                        Favients saved-gradients shelf button here; engine-core renders
-                        whatever the host registered, or nothing). */}
-                    {entrances.map((en) => <React.Fragment key={en.id}>{en.render({ config: currentConfig, featureId, paramKey, host: entranceHost })}</React.Fragment>)}
+                    {/* Host-injected header entrances (Choose, the ♥, the Studio's popout). */}
+                    {entrances.map((en) => <React.Fragment key={en.id}>{en.render(entranceContext)}</React.Fragment>)}
 
                     {/* Utility menu (clipboard) */}
                     <button
@@ -1528,6 +1525,7 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
                     backgroundRepeat: 'no-repeat',
                 } : undefined}
                 onContextMenu={openTrackContextMenu}
+                data-gradient-param={featureId && paramKey ? `${featureId}.${paramKey}` : undefined}
             >
                 {/* a TAKEOVER covers the bar AND its 8 px gutters (the `px-2` either side): the host
                     paints the ends itself, so a painted end is not left wearing the stops' colour */}
@@ -1766,6 +1764,8 @@ const AdvancedGradientEditor = React.forwardRef<AdvancedGradientEditorHandle, Ad
                     )}
                 </div>
             </div>
+
+            {chrome === 'full' && entrances.map((en) => en.renderUnder && <React.Fragment key={en.id}>{en.renderUnder(entranceContext)}</React.Fragment>)}
 
             {isExpanded && chrome === 'strip' && (() => {
                 // A phone's hero row (v2, the inspector hosted): tabs + "N stops · blend · ☰" must

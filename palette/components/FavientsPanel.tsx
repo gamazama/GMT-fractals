@@ -37,6 +37,7 @@ import { getSendTargets, sendTargetText, subscribeSendTargets, type SendTarget }
 import { setFavientDrag, beginCustomAvatarDrag, readFavientDrag, FAVIENT_DND_MIME, type FavientDragPayload } from '../core/favientDnd';
 import { useHeroPick, useActiveHeroMode, setHeroDrag, setHeroPick } from '../store/heroSelection';
 import { setSimilarityAnchor } from '../store/pickerSimilarity';
+import { sendGradient } from '../store/sendGradient';
 import { gradientDisplayRamp } from '../core/gmtGradient';
 import { configToName } from '../core/facetName';
 import { GradientHoverPreview, type GradientHover } from './GradientHoverPreview';
@@ -116,7 +117,7 @@ const insertIndexFromPointer = (container: HTMLElement, x: number, y: number): n
 /** List-row strip width (px) for the `list` view; height tracks the swatch height. */
 const LIST_STRIP_W = 56;
 
-const FavientSwatch: React.FC<{
+export const FavientSwatch: React.FC<{
   fav: Favient;
   /** Swatch click: SELECT (select-mode hosts) or APPLY (dropdown hosts) — the parent decides. */
   onActivate: (fav: Favient) => void;
@@ -150,7 +151,9 @@ const FavientSwatch: React.FC<{
   onRenameOpened?: () => void;
   /** Whether a drag also sets the hero pick — see `FavientsPanelProps.pickOnDrag`. */
   pickOnDrag?: boolean;
-}> = ({ fav, onActivate, onHover, onDragBegin, swatchW, swatchH, view, groupLabel, canDrag, onRename, onDragBlocked, selected, selectMode, onMenu, onRemove, autoRename, onRenameOpened, pickOnDrag = true }) => {
+  /** What its drag is for, on the tooltip. */
+  dragTo?: string;
+}> = ({ fav, onActivate, onHover, onDragBegin, swatchW, swatchH, view, groupLabel, canDrag, onRename, onDragBlocked, selected, selectMode, onMenu, onRemove, autoRename, onRenameOpened, pickOnDrag = true, dragTo = 'to reorder / onto a target' }) => {
   const radius = 'rounded';
   const ref = useRef<HTMLCanvasElement>(null);
   const list = view === 'list';
@@ -249,7 +252,7 @@ const FavientSwatch: React.FC<{
     // Hover-enlarge is GRID-only: in list mode the popover would obscure the name and
     // fight double-click-to-rename, so list rows stay a stable size with no enlarge.
     ...(list ? {} : { onMouseEnter: showHover, onMouseLeave: () => onHover(null) }),
-    title: `${fav.name}${fav.source ? ` · ${fav.source}` : ''}\nClick to ${selectMode ? 'select' : 'apply'}${canDrag ? ' · drag to reorder / onto a target' : ''}`,
+    title: `${fav.name}${fav.source ? ` · ${fav.source}` : ''}\nClick to ${selectMode ? 'select' : 'apply'}${canDrag ? ` · drag ${dragTo}` : ''}`,
   };
 
   if (list) {
@@ -347,7 +350,7 @@ const Placeholder: React.FC<{ w: number; h: number; list?: boolean }> = ({ w, h,
 /** `fixed` = an auto-managed group (Recent): same divider chrome, static label, no rename.
  *  The user still drags OUT of it into their own groups — that is the organising gesture —
  *  they just don't get to name a group the app fills and caps. */
-const GroupDivider: React.FC<{ label: string; onRename: (v: string) => void; autoFocus: boolean; fixed?: boolean }> = ({ label, onRename, autoFocus, fixed }) => {
+export const GroupDivider: React.FC<{ label: string; onRename: (v: string) => void; autoFocus: boolean; fixed?: boolean }> = ({ label, onRename, autoFocus, fixed }) => {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (autoFocus && !fixed) ref.current?.focus();
@@ -516,8 +519,7 @@ export const FavientsPanel: React.FC<FavientsPanelProps> = ({ hint, pickOnDrag =
     }
     // `favId` says WHICH favourite landed: app-gmt remembers it so the Explorer button can open
     // the Gradient Explorer on this favourite, shown selected (app-gmt/explorerTrip.ts).
-    // One undo step: until 2026-12-22 it was none, and Undo took back the edit before it.
-    favEdit(() => activeTarget.apply({ config: fav.config, name: fav.name, source: fav.source, favId: fav.id }));
+    sendGradient(activeTarget, { config: fav.config, name: fav.name, source: fav.source, favId: fav.id });
     // Surface WHERE it landed: activate the destination's panel tab + open its section. Not from a
     // docked shelf (a phone's always is): the tab it opens is the one the shelf would leave.
     if (floats) activeTarget.reveal?.();
@@ -798,7 +800,7 @@ export const FavientsPanel: React.FC<FavientsPanelProps> = ({ hint, pickOnDrag =
         {favients.length === 0 ? (
           <div className="flex-1 flex items-center justify-center text-center px-4">
             <div className="text-[11px] text-fg-dim leading-relaxed">
-              <FavientsIcon className="text-2xl mb-2 opacity-60 block mx-auto" />
+              <FavientsIcon size={24} className="mb-2 opacity-60 mx-auto" />
               Drag a gradient here to save it, or import one from a file.
               <div className="mt-1 text-fg-faint">Click a swatch to {selectMode ? 'select' : 'apply'} · drag to reorder · right-click for rename and remove.</div>
               <div className="mt-1.5 text-fg-faint">Saved gradients are shared with the main GMT studio.</div>

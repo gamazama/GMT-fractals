@@ -91,19 +91,25 @@ registerSendTarget<FavientDragPayload>({
 registerSendTarget<FavientDragPayload>({
   id: 'coloring-2', label: 'Coloring · Layer 2', group: 'host',
   detail: () => ((useEngineStore.getState() as { coloring?: { blendOpacity?: number } }).coloring?.blendOpacity ? '' : 'Off'),
-  apply: (p) => { noteGradientApplied('coloring-2', p); applyGradientConfig(p.config, 2); },
+  apply: (p) => {
+    noteGradientApplied('coloring-2', p);
+    applyGradientConfig(p.config, 2);
+    const { coloring, setColoring } = useEngineStore.getState() as { coloring?: { blendOpacity?: number }; setColoring?: (patch: Record<string, unknown>) => void };
+    if (!coloring?.blendOpacity) setColoring?.({ blendOpacity: 0.5 });
+  },
   editsParam: { featureId: 'coloring', paramKey: 'gradient2' },
   reveal: () => revealGradientSection('Gradient', 'layer2'),
 });
 // Gradient Maps: their brightness is what most of them use, so the picked colours must be the read ones.
-// One that is off is turned on as a Color Map: off, it shows neither the gradient nor its editor.
+// One that is off is turned on as a Color Map: off, it shows neither the gradient nor its editor. At
+// half, as Layer 2 is (owner, 2026-12-27): at full strength it hides what is under it.
 for (const k of [1, 2, 3, 4]) registerSendTarget<FavientDragPayload>({
   id: `map-${k}`, label: `Map ${k}`, group: 'host',
   detail: () => mapTargetLabel(k),
   apply: (p) => {
     noteGradientApplied(`map-${k}`, p);
     const { maps, setMaps } = useEngineStore.getState() as { maps?: MapsState; setMaps?: (patch: Record<string, unknown>) => void };
-    setMaps?.({ [`gradient${k}`]: { ...p.config, colorSpace: 'linear' }, ...(mapTarget(maps, k) ? {} : { [`target${k}`]: MAP_TARGET.color }) });
+    setMaps?.({ [`gradient${k}`]: { ...p.config, colorSpace: 'linear' }, ...(mapTarget(maps, k) ? {} : { [`target${k}`]: MAP_TARGET.color, [`amount${k}`]: 0.5 }) });
   },
   editsParam: { featureId: 'maps', paramKey: `gradient${k}` },
   reveal: () => revealGradientSection('Gradient', `map${k}`),

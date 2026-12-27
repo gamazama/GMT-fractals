@@ -3,9 +3,8 @@
  * (`components/AdvancedGradientEditor.tsx`).
  *
  * The editor lives in engine-core, but app hosts want to hang an app-specific
- * affordance in its header — all three palette hosts (app-gmt, the Gradient
- * Explorer, fluid-toy) mount the Favients "saved gradients & presets" shelf
- * entrance there. Engine-core can't import
+ * affordance in its header — every palette host mounts Choose and the ♥ there
+ * (`palette/components/GradientChooser.tsx`). Engine-core can't import
  * `palette/` (that would invert the palette→engine dependency), so the host
  * REGISTERS the node here and the editor renders whatever is registered (or
  * nothing). This mirrors the existing `setFavientStudioAction` / favientTargets
@@ -15,10 +14,8 @@
  * Side-effect-free at import; the setter touches no store, so it is safe to call
  * before `createEngineStore()` (the registries-freeze boundary).
  *
- * SEVERAL ENTRANCES, IN REGISTRATION ORDER (2026-09-26). It was one slot, last-writer-wins, until
- * app-gmt's Gradient Studio added a second affordance beside the Favients star (the popout,
- * `palette/components/GradientStudioEntrance.tsx`, registered by `palette/installGradientStudio.ts`
- * — app-gmt only, so fluid-toy and the Explorer keep the star alone). Keyed by `id`: registering an
+ * SEVERAL ENTRANCES, IN REGISTRATION ORDER (2026-09-26): the Gradient Studio's popout
+ * (`palette/installGradientStudio.ts`) sits after them. Keyed by `id`: registering an
  * id again replaces that entrance in place (HMR, a re-run registration), `clear…(id)` removes it.
  * The editor renders every entrance, in order, handed the same context.
  *
@@ -35,12 +32,12 @@ import { createListRegistry } from '../../store/createListRegistry';
 /** Live editor context handed to the entrance on every render. */
 export interface GradientEditorEntranceContext {
   /** The editor's CURRENT gradient (stops + colour/blend space) — lets the entrance
-   *  act on it (e.g. the Favients button adds it when the shelf is already open). */
+   *  act on it (the ♥ keeps it). */
   config: GradientConfig;
   /** Generic identity of the DDFS param this editor edits, when mounted inside a
    *  feature panel (AutoFeaturePanel passes it). Absent for standalone editors (the
    *  Gradient Explorer / Generator stage). Lets the host map the editor to a Favients
-   *  send target — e.g. the star pointing the "Destination" dropdown at this section. */
+   *  send target: what Choose colours. */
   featureId?: string;
   paramKey?: string;
   /** Which surface the editor is mounted in, when its host says (`AdvancedGradientEditor`'s
@@ -55,6 +52,8 @@ export interface GradientEditorEntrance {
   /** Render the header affordance. Called on every editor render with the current
    *  gradient, so the host's component should be cheap / memo-friendly. */
   render: (ctx: GradientEditorEntranceContext) => ReactNode;
+  /** A block under the bar and its stops, as wide as they are (My Gradients, while Choose is open). */
+  renderUnder?: (ctx: GradientEditorEntranceContext) => ReactNode;
 }
 
 const _registry = createListRegistry<GradientEditorEntrance>();

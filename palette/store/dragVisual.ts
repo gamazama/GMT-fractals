@@ -127,5 +127,11 @@ export const beginNativeDrag = (): void => {
   listeners.forEach((l) => l());
 };
 
+/** Whether the host draws its own image under the pointer (GradientDragAvatar): without one, a drag
+ *  keeps the browser's. */
+let avatars = 0;
+export const hasDragAvatar = (): boolean => avatars > 0;
+export const registerDragAvatar = (): (() => void) => { avatars++; return () => { avatars--; }; };
+
 export const useNativeDragging = (): boolean =>
   useSyncExternalStore(subscribe, () => nativeDrag, () => nativeDrag);
