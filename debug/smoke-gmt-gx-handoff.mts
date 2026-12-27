@@ -4,10 +4,9 @@
  * palette/core/explorerHandoff.ts, engine-gmt/utils/sceneStash.ts). Real clicks throughout: the
  * favourite swatch, the Destination select, the Explorer button, Back to GMT.
  *
- *   [1a] A FRESH BOOT, default Destination (layer 1): gradient 1 on a fresh Mandelbulb is ONE
- *       white stop — one flat colour, nothing to explore — so NOTHING is sent and the Explorer
- *       opens as it would on its own (owner, 2026-09-24; it used to arrive as solid white).
- *       If the default scene ever ships a real gradient 1, the step expects that instead.
+ *   [1a] A FRESH BOOT, default Destination (layer 1): the Explorer opens on gradient 1, a copper
+ *       ramp on a fresh Mandelbulb since 2026-12-27. Were it ONE flat colour (it was one white
+ *       stop), the step expects NOTHING to be sent (owner, 2026-09-24).
  *   [1] NO FAVOURITE APPLIED: with the Destination on Coloring · Layer 2, the Explorer button
  *       opens a GX tab whose working gradient is layer 2's gradient (the Destination's, not
  *       gradient 1), used "From GMT", nothing shown selected; the one-shot key is gone
