@@ -133,7 +133,7 @@ export const ChooserGrid: React.FC<Param & { config: GradientConfig }> = ({ conf
           All ↗
         </button>
       </div>
-      <div className="max-h-[132px] overflow-y-auto p-1.5">
+      <div className="max-h-[132px] overflow-y-auto px-2.5 py-1.5">
         {shown.length === 0 && <div className="text-[10px] text-fg-dim py-1">{EMPTY[tab]}</div>}
         {buildBlocks(shown).map((block) => (
           <React.Fragment key={block.key}>

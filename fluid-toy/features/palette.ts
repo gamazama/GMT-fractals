@@ -178,16 +178,16 @@ const ORBIT_POINT = 5, ORBIT_CIRCLE = 6, ORBIT_CROSS = 7, ORBIT_LINE = 8, STRIPE
 
 export const PaletteFeature: FeatureDefinition = {
     id: 'palette',
-    name: 'Palette',
+    name: 'Gradient',
     category: 'Look',
 
     tabConfig: {
-        label: 'Palette',
+        label: 'Gradient',
     },
 
     params: {
         gradient: {
-            type: 'gradient', default: DEFAULT_DYE_GRADIENT, label: 'Palette',
+            type: 'gradient', default: DEFAULT_DYE_GRADIENT, label: 'Gradient',
             description: 'Colors both the fractal AND the dye injected into the fluid. In Hue-mode (Coupling), this IS the vector field.',
         },
 

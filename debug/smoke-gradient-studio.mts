@@ -1,6 +1,6 @@
 /**
  * smoke:gradient-studio — GMT's GRADIENT STUDIO wired (2026-09-26): the popout beside a gradient
- * editor's ★ opens a floating window on that param, and its Curves / Adjust / Paint faces (the
+ * editor's ♥ opens a floating window on that param, and its Curves / Adjust / Paint faces (the
  * Gradient Explorer's, shared from `palette/`) preview on the fractal WITHOUT writing the param, then
  * bake as one undo entry on Apply, on leaving the face and on closing the window.
  *

@@ -1,9 +1,8 @@
 /**
  * installGradientStudio — bring up GMT's Gradient Studio in a host: the panel's manifest entry,
  * its component, the popout in every gradient editor's header, the Paint face's sink, and the
- * close watcher that bakes a live face. app-gmt and (since 2026-10-09) Deep Zoom call it; the
- * Explorer never does (it IS the faces' first host), and fluid-toy does not today — nothing in
- * here is GMT-specific, so it could. A host whose picture is not driven by uniform events shows
+ * close watcher that bakes a live face. app-gmt, Deep Zoom and Fluid Toy call it; the Explorer never
+ * does (it IS the faces' first host). A host whose picture is not driven by uniform events shows
  * a live face by reading the published preview: grep `useGradientParamPreview` in
  * `deep-zoom/GradientSync.tsx`.
  *
@@ -11,7 +10,7 @@
  *     panel with BARE chrome (`PanelDefinition.chrome`): no title bar, float-only, the card's
  *     name row is its handle; closed at boot (the manifest's default).
  *   • `installGradientStudio()` — registrations; call before the first render, after
- *     `registerPaletteUI()` (so the popout sits after the ★ in the editor header).
+ *     `registerPaletteUI()` (so the popout sits after the ♥ in the editor header).
  *   • `mountGradientStudio()` — the close watcher; call AFTER `applyPanelManifest`.
  *
  * @see palette/store/gradientStudio.ts (what the Studio does) · palette/components/GradientStudioPanel.tsx

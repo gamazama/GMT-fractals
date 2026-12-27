@@ -43,7 +43,7 @@ const forceModeParam = defineEnumParam(
             'curl':     'Swirl along level sets. Divergence-free.',
             'iterate':  'Push along ∇S with magnitude ∝ S itself.',
             'c-track':  'React to frame-to-frame change in S.',
-            'hue':      'Palette colour IS the velocity field. Ignores Source.',
+            'hue':      'The gradient colour IS the velocity field. Ignores Source.',
         },
     },
 );
@@ -59,7 +59,7 @@ const forceSourceParam = defineEnumParam(
             'smoothPot':   'Smooth potential',
             'de':          'Distance estimate',
             'stripe':      'Stripe average',
-            'paletteLuma': 'Palette luminance',
+            'paletteLuma': 'Gradient luminance',
             'mask':        'Collision mask',
         },
         optionHints: {

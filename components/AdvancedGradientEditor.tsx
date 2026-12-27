@@ -165,7 +165,7 @@ interface AdvancedGradientEditorProps {
      *            is always available below (it shows when a knot is selected), and the
      *            blend/output-space indicators + the clipboard menu sit in the inspector's LEFT
      *            column next to the host's `stripAside`, beside the colour picker. No raised
-     *            backdrop. The host entrance is not rendered (the v2 hero has its own star).
+     *            backdrop. The host entrances are not rendered (the v2 hero and the Studio have their own ♥).
      */
     chrome?: 'full' | 'strip';
     /** Height of the colour strip in px (default 32, the panel size). The v2 hero uses ~60. */

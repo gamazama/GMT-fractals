@@ -37,6 +37,7 @@ import { getSendTargets, sendTargetText, subscribeSendTargets, type SendTarget }
 import { setFavientDrag, beginCustomAvatarDrag, readFavientDrag, FAVIENT_DND_MIME, type FavientDragPayload } from '../core/favientDnd';
 import { useHeroPick, useActiveHeroMode, setHeroDrag, setHeroPick } from '../store/heroSelection';
 import { setSimilarityAnchor } from '../store/pickerSimilarity';
+import { COARSE_POINTER } from '../../components/gradient/BlendSpacePicker';
 import { sendGradient } from '../store/sendGradient';
 import { gradientDisplayRamp } from '../core/gmtGradient';
 import { configToName } from '../core/facetName';
@@ -250,8 +251,9 @@ export const FavientSwatch: React.FC<{
       onDragBegin(fav.id);
     },
     // Hover-enlarge is GRID-only: in list mode the popover would obscure the name and
-    // fight double-click-to-rename, so list rows stay a stable size with no enlarge.
-    ...(list ? {} : { onMouseEnter: showHover, onMouseLeave: () => onHover(null) }),
+    // fight double-click-to-rename, so list rows stay a stable size with no enlarge. Nor on touch:
+    // nothing takes it away after a tap.
+    ...(list || COARSE_POINTER ? {} : { onMouseEnter: showHover, onMouseLeave: () => onHover(null) }),
     title: `${fav.name}${fav.source ? ` · ${fav.source}` : ''}\nClick to ${selectMode ? 'select' : 'apply'}${canDrag ? ` · drag ${dragTo}` : ''}`,
   };
 

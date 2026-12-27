@@ -1,7 +1,7 @@
 /**
- * GradientStudioEntrance — the POPOUT in a gradient editor's header (beside the My Gradients ★):
- * it points GMT's Gradient Studio at this editor's param and shows the Studio. Registered through
- * the editor's header seam by `palette/installGradientStudio.ts` — app-gmt only.
+ * GradientStudioEntrance — the POPOUT in a gradient editor's header (beside the ♥):
+ * it points the Gradient Studio at this editor's param and shows the Studio. Registered through
+ * the editor's header seam by `palette/installGradientStudio.ts`.
  *
  * Renders nothing for an editor with no param identity (a standalone editor has nothing for the
  * Studio to write) or inside the Studio itself (`host === 'studio'`). Lit while the Studio is open

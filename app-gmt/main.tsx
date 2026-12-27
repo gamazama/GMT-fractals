@@ -159,7 +159,7 @@ menu.registerItem('system', {
 });
 
 // My Gradients — show / hide the shelf wherever it lives (floating or docked). Before
-// 2026-09-26 the only way back to a closed shelf was the gradient editor's star.
+// 2026-09-26 the only way back to a closed shelf was in the gradient editor.
 menu.registerItem('system', {
   id: 'my-gradients',
   type: 'toggle',
@@ -171,7 +171,7 @@ menu.registerItem('system', {
 });
 
 // Favients — the floating gradient-favourites shelf. No topbar toggle in app-gmt; the
-// shelf floats by default and is reachable from the gradient editor's ★ + the picker.
+// shelf floats by default and is reachable from All in a gradient's Choose and System ▸ My Gradients.
 
 // GMT camera slice — savedCameras / undo / redo / addCamera / resetCamera.
 // Patches the store with actions engine-core doesn't provide. Must land

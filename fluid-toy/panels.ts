@@ -2,7 +2,7 @@
  * Fluid-toy panel manifest — dock layout for the Julia ↔ fluid playground.
  *
  * Layout split:
- *   Left dock  → authoring (View, Deep Zoom, Palette, Modulation, Presets)
+ *   Left dock  → authoring (View, Deep Zoom, Gradient, Modulation, Presets)
  *   Right dock → sim / look (Coupling, Fluid, Collision, Brush, Post-FX, Composite)
  *
  * Sectioning is done via the manifest's `items` array — one
@@ -91,9 +91,10 @@ export const FluidToyPanels: PanelManifest = [
         ],
     },
     {
-        id: 'Palette', dock: 'left', order: 3,
+        // The id is what a saved dock holds; the name is the one every gradient app uses.
+        id: 'Palette', label: 'Gradient', dock: 'left', order: 3,
         items: [
-            { type: 'section', label: 'Mode + LUT' },
+            { type: 'section', label: 'Outside' },
             { type: 'feature', id: 'palette', whitelistParams: ['colorMapping', 'colorNormV2', 'gradient'] },
             // Interior ("island") colouring — solid swatch self-hides when a
             // non-solid interior mode is active; the interior gradient + density/

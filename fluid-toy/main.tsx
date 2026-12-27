@@ -370,8 +370,9 @@ setupFluidToy();
 // 'Favients' panel. A per-host storage key keeps fluid-toy's panel position
 // independent of app-gmt's (the favourite COLLECTION itself stays shared via
 // the 'gmt.favients' key, so saved gradients follow the user across apps).
-// No picker UI here, so the picker-filter prefs are skipped.
-mountFavientsPanel({ storageKey: 'fluid-toy.favients.panel', paletteFilters: false });
+// No picker UI here, so the picker-filter prefs are skipped. Closed at first run, and clear of
+// the left dock when it opens: each gradient's Choose holds the same gradients.
+mountFavientsPanel({ storageKey: 'fluid-toy.favients.panel', paletteFilters: false, open: false, float: { x: 336 } });
 
 // Apply the incoming GX handoff (parsed above, before the view library seeded its
 // default view so its tween can't clobber the camera). Only julia + palette +

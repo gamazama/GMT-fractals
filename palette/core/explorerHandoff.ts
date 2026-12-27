@@ -5,8 +5,8 @@
  * (`gradient-explorer/v2/fromGmt.ts`) — and `palette/` may import neither app.
  *
  * MORE THAN ONE HOST SINCE 2026-10-09. "The studio" below is whichever app made the trip: the
- * apps that can are listed in `EXPLORER_HOSTS` (GMT, and Deep Zoom through
- * `deep-zoom/explorerTrip.ts`), the Explorer's URL names the one it came from (`?from=<id>`), and
+ * apps that can are listed in `EXPLORER_HOSTS` (GMT, and Deep Zoom and Fluid Toy through
+ * `palette/explorerTrip.ts`), the Explorer's URL names the one it came from (`?from=<id>`), and
  * "Back to …" returns to that app's page. What only GMT has is the stashed scene behind the
  * fallback in point 2: another host's page is opened plain.
  *
@@ -56,6 +56,7 @@ import { coerceGradientConfig } from './editorConfig';
 export const EXPLORER_HOSTS = {
   gmt: { name: 'GMT', page: 'app-gmt.html' },
   'deep-zoom': { name: 'Deep Zoom', page: 'deep-zoom.html' },
+  'fluid-toy': { name: 'Fluid Toy', page: 'fluid-toy.html' },
 } as const;
 export type ExplorerHostId = keyof typeof EXPLORER_HOSTS;
 

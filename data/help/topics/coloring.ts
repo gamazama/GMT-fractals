@@ -162,7 +162,7 @@ Bump, Metallic, Reflectivity and Coat compile for a few seconds when you pick th
 
 The ☰ on a Map's row can **copy**, **paste** or **delete** it. A copied Map can be pasted into any of the four. Deleting one also removes its keyframes, LFOs and audio links.
 
-A gradient picked in **My Gradients** goes to the layer or Map you have open. Send one to a Map that is off, and the Map comes on as **Color**.
+A gradient picked in **My Gradients** goes to the layer or Map you have open. Send one to a Map that is off, and the Map comes on as **Color** at half its **Amount**. Layer 2 comes on at half too.
 
 ### Good starting points
 - **Polished ridges, dusty crevices**: Roughness, mapping **Cavity**, gradient white to black.
@@ -234,8 +234,12 @@ Each knot can have its own interpolation mode, controlling how colors blend betw
 ### Bias Handles
 Enable **Bias handles** from the context menu (right-click the gradient bar). Bias handles appear between knots and let you push the midpoint of a transition toward one side or the other — so you can make one color dominate more of the space between two knots without moving the knots themselves. Useful for fine-tuning subtle transitions.
 
-### Presets
-Right-click the gradient bar to access **gradient presets** — a library of ready-made color ramps you can load instantly. These are a great starting point to tweak from.
+### Choosing and keeping
+**Choose** opens your gradients right under the bar: **Presets**, **Mine** (the ones you kept) and **Recent** (ones you replaced without keeping). A click colours this gradient. It stays open as you go from layer to layer, and **All** opens the My Gradients window, with groups, names, search and files.
+
+The **♥** keeps the gradient you are on. Click it again to take it out.
+
+You can also drag a gradient from My Gradients onto any gradient, or onto a layer's row.
 `
     }
 };

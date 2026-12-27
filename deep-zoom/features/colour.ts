@@ -269,7 +269,7 @@ export const DzColourFeature = {
             default: DZ_DEFAULT_GRADIENT,
             label: 'Gradient',
             condition: NOT_PLAIN,
-            description: 'The colours the surface takes. The star opens My Gradients; the button beside it opens the Gradient Studio (Curves, Adjust, Paint).',
+            description: 'The colours the surface takes. Choose opens your gradients under the bar, the heart keeps this one, and the button beside it opens the Gradient Studio (Curves, Adjust, Paint).',
         },
         mode: {
             type: 'float',

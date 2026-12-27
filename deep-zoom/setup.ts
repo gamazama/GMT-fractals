@@ -59,7 +59,7 @@ export const setupDeepZoom = () => {
         gradientStudioPanelEntry(),
     ]);
     // Closed at first run: this app opens on the picture, and the top bar's My Gradients
-    // button (main.tsx) and the star in the gradient editor both bring it up. No picker here,
+    // button (main.tsx) and All in a gradient's Choose both bring it up. No picker here,
     // so its filter prefs are not restored. It first opens at the picture's left edge, clear of
     // the left dock (320 px wide, measured 2026-10-09). Then the Studio's close watcher.
     mountFavientsPanel({ storageKey: DZ_FAVIENTS_PANEL_KEY, paletteFilters: false, open: false, float: { x: 336 } });

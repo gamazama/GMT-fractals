@@ -78,15 +78,15 @@ componentRegistry.register('dz-schedule-tool', ScheduleTool);
 
 // ── The palette suite (stage 5) ──────────────────────────────────────────────
 // The same seam app-gmt and fluid-toy use: the My Gradients panel and its
-// providers, the star in the gradient editor's header, the starter presets.
+// providers, Choose and the heart in the gradient editor's header, the starter presets.
 // Its generator / filters / image features come with it; the Studio's Adjust
 // dials are the generator's, so they are wanted here, not carried for nothing.
 import { registerPaletteUI } from '../palette/registerPaletteUI';
 registerPaletteUI();
 
 // The Gradient Studio — the Explorer's Curves / Adjust / Paint faces in a
-// floating window, opened from the button beside the editor's star. After
-// registerPaletteUI, so that button sits after the star. Its panel entry and
+// floating window, opened from the button beside the editor's heart. After
+// registerPaletteUI, so that button sits after the heart. Its panel entry and
 // close watcher are in setup.ts.
 import { installGradientStudio } from '../palette/installGradientStudio';
 installGradientStudio();
@@ -101,9 +101,10 @@ import { registerSendTarget } from '../store/sendTargetRegistry';
 import type { FavientDragPayload } from '../palette/core/favientDnd';
 import type { GradientConfig } from '../types';
 import { DZ_GRADIENT_PARAM } from './features/colour';
-import { openExplorerFromDeepZoom } from './explorerTrip';
+import { explorerTrip } from '../palette/explorerTrip';
+import { coerceGradientConfig } from '../palette/core/editorConfig';
 
-type StoreHandle = { getState: () => { setDzColour?: (patch: { gradient: GradientConfig; plain: boolean }) => void; setActiveTab?: (id: string) => void } };
+type StoreHandle = { getState: () => { dzColour?: { plain: boolean; gradient: unknown }; setDzColour?: (patch: { gradient: GradientConfig; plain: boolean }) => void; setActiveTab?: (id: string) => void } };
 const storeHandle = (): StoreHandle | undefined => (globalThis as { __engineStore?: StoreHandle }).__engineStore;
 
 registerSendTarget<FavientDragPayload>({
@@ -116,5 +117,9 @@ registerSendTarget<FavientDragPayload>({
 });
 
 // The panel's Explorer button: the Gradient Explorer in a new tab, on this
-// gradient, with a "Back to Deep Zoom" link (./explorerTrip).
-setFavientStudioAction(openExplorerFromDeepZoom);
+// gradient, with a "Back to Deep Zoom" link. Not while the surface is Plain: no
+// gradient is on show.
+setFavientStudioAction(explorerTrip('deep-zoom', () => {
+    const colour = storeHandle()?.getState().dzColour;
+    return !colour || colour.plain ? null : coerceGradientConfig(colour.gradient);
+}));

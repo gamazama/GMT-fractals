@@ -112,13 +112,11 @@ export const mountFavientsPanel = (cfg: FavientsMountConfig = {}): void => {
 };
 
 /** app-gmt's Favients "studio" header action: open the standalone GMT Gradient Explorer in a
- *  new tab. (fluid-toy has its own inline opener in `fluid-toy/registerFeatures.ts` and opens
- *  the page bare; the Explorer itself leaves the action unset.)
+ *  new tab. (The Explorer itself leaves the action unset.)
  *
  *  `?from=gmt` is how the Explorer knows to offer "Back to GMT" (grep `cameFromFor` in
  *  `gradient-explorer/v2/shareUrl.ts`; 2026-09-13). The literal is written here rather than
- *  imported, because `palette/` must never import an app. Only this opener appends it: the
- *  Explorer's link goes to `app-gmt.html`, which is the wrong place to send a fluid-toy user.
+ *  imported, because `palette/` must never import an app.
  *  `gradient-explorer.html` is the v2 shell since the entry-point swap (2026-09-16).
  *
  *  `handoff` (2026-09-23, app-gmt/explorerTrip.ts): the gradient the Explorer should open on,
@@ -127,8 +125,8 @@ export const mountFavientsPanel = (cfg: FavientsMountConfig = {}): void => {
  *  neither, this is the bare opener it always was.
  *
  *  `from` (2026-10-09): the host app making the trip, a key of `EXPLORER_HOSTS`; GMT when left
- *  out, so app-gmt's call is unchanged. Deep Zoom passes its own (`deep-zoom/explorerTrip.ts`) and
- *  the Explorer's link reads "Back to Deep Zoom". The page and the default host stay string
+ *  out, so app-gmt's call is unchanged. Deep Zoom and Fluid Toy pass their own (./explorerTrip.ts)
+ *  and the Explorer's link reads "Back to Deep Zoom". The page and the default host stay string
  *  literals on the two lines below: `debug/test-gx-share.mts` [5] reads them as text. */
 export const openGradientExplorer = (handoff: { incoming?: ExplorerIncoming | null; trip?: string; from?: ExplorerHostId } = {}): void => {
   if (handoff.incoming) writeExplorerIncoming(handoff.incoming);

@@ -98,6 +98,8 @@ featureRegistry.register(PresetsFeature);
 // host (here) declares where a picked favourite applies.
 import { registerPaletteUI } from '../palette/registerPaletteUI';
 registerPaletteUI();
+import { installGradientStudio } from '../palette/installGradientStudio';
+installGradientStudio();
 
 // Where a gradient from My Gradients lands in fluid-toy: its three gradients, as
 // HOST-group send targets. The Interior and the Walls are off by default (a flat
@@ -107,7 +109,7 @@ registerPaletteUI();
 // module doesn't pull useEngineStore into the registration chain and freeze the
 // feature registry mid-register (see README "boot-order trap").
 import { setFavientStudioAction } from '../palette/core/favientTargets';
-import { registerSendTarget } from '../store/sendTargetRegistry';
+import { getSendTargets, registerSendTarget } from '../store/sendTargetRegistry';
 import type { FavientDragPayload } from '../palette/core/favientDnd';
 interface FluidStore {
     palette?: { interiorMode: number }; setPalette?: (u: Record<string, unknown>) => void;
@@ -132,7 +134,12 @@ registerSendTarget<FavientDragPayload>({
     editsParam: { featureId: 'collision', paramKey: 'gradient' },
 });
 
-// fluid-toy has no in-app Palette-Picker overlay, so the shelf's "Palettes"
-// browse button has nothing to open — hide it. The studio button opens the
-// standalone GMT Gradient Explorer (same origin) for richer authoring.
-setFavientStudioAction(() => window.open('gradient-explorer.html', '_blank', 'noopener'));
+// The shelf's Explorer button: the Gradient Explorer in a new tab, on the gradient the
+// Destination names, with a "Back to Fluid Toy" link.
+import { explorerTrip } from '../palette/explorerTrip';
+import { readTargetConfig } from '../palette/store/gradientStudio';
+import { useFavientsStore } from '../palette/store/favientsStore';
+setFavientStudioAction(explorerTrip('fluid-toy', () => {
+    const at = getSendTargets().find((t) => t.id === useFavientsStore.getState().selectedTargetId);
+    return readTargetConfig(at?.editsParam ?? { featureId: 'palette', paramKey: 'gradient' });
+}));

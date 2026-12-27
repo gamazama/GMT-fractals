@@ -13,6 +13,7 @@
 
 import { useEffect, useMemo, type RefObject } from 'react';
 import { useSlice, useLiveModulations, applyLiveMod } from '../engine/typedSlices';
+import { useGradientParamPreview } from '../components/gradient/gradientParamPreview';
 import type { FluidEngine } from './fluid/FluidEngine';
 import { syncDeepZoomToEngine } from './features/deepZoom';
 import { syncPaletteToEngine } from './features/palette';
@@ -21,6 +22,13 @@ import { syncFluidSimToEngine } from './features/fluidSim';
 import { syncPostFxToEngine } from './features/postFx';
 import { syncCompositeToEngine } from './features/composite';
 import { syncJuliaToEngine, syncJuliaCToEngine } from './features/julia';
+
+/** The slice as the picture shows it: a tool's render-only gradient (the Gradient Studio mid-face)
+ *  in place of the stored one. */
+const useShownGradient = <S extends object>(slice: S, featureId: string, key: string): S => {
+    const preview = useGradientParamPreview(featureId, key);
+    return useMemo(() => (preview ? { ...slice, [key]: preview } : slice), [slice, preview, key]);
+};
 
 export const useEngineSync = (engineRef: RefObject<FluidEngine | null>): void => {
     const julia     = useSlice('julia');
@@ -44,8 +52,11 @@ export const useEngineSync = (engineRef: RefObject<FluidEngine | null>): void =>
     // no modulation touches the slice, so syncs only re-fire when the
     // user mutates the slice OR an active LFO drives one of its keys.
     const couplingMod  = useMemo(() => applyLiveMod(coupling,  'coupling',  liveMod), [coupling,  liveMod]);
-    const paletteMod   = useMemo(() => applyLiveMod(palette,   'palette',   liveMod), [palette,   liveMod]);
-    const collisionMod = useMemo(() => applyLiveMod(collision, 'collision', liveMod), [collision, liveMod]);
+    const paletteOut   = useShownGradient(palette, 'palette', 'gradient');
+    const paletteShown = useShownGradient(paletteOut, 'palette', 'interiorGradient');
+    const paletteMod   = useMemo(() => applyLiveMod(paletteShown, 'palette', liveMod), [paletteShown, liveMod]);
+    const wallsShown   = useShownGradient(collision, 'collision', 'gradient');
+    const collisionMod = useMemo(() => applyLiveMod(wallsShown, 'collision', liveMod), [wallsShown, liveMod]);
     const fluidSimMod  = useMemo(() => applyLiveMod(fluidSim,  'fluidSim',  liveMod), [fluidSim,  liveMod]);
     const postFxMod    = useMemo(() => applyLiveMod(postFx,    'postFx',    liveMod), [postFx,    liveMod]);
     const compositeMod = useMemo(() => applyLiveMod(composite, 'composite', liveMod), [composite, liveMod]);

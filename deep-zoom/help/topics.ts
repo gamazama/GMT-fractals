@@ -253,7 +253,7 @@ The three tabs on the right change how the picture looks, never where you are. \
 ## Colour
 - **Plain** is one colour over the whole surface. **Gradient** takes a colour from the gradient for each point.
 - **Mapping** is what picks the colour: Orbit trap or Iterations. **Scale** is how often the gradient repeats.
-- The star beside the gradient opens My Gradients, and the button next to it the Gradient Studio.
+- **Choose**, beside the gradient, opens your gradients under it. The **♥** keeps the one you have, and the button next to it opens the Gradient Studio.
 - \`V\` steps through Plain, Iterations and Orbit trap.
 
 ## Quality
