@@ -201,6 +201,37 @@ vec4 sampleBicubicSmooth(sampler2D tex, vec2 uv, vec2 texSize) {
          + (c2 * sx.x + c3 * sx.y) * sy.y;
 }
 
+// THE BLUR'S OWN SMOOTHING. What the camera blurs over 40 pixels holds no detail 6 pixels wide, so the
+// samples of that neighbourhood are samples of one thing: averaging them takes the grain out as 16 times the
+// samples would, and widens the blur by a hundredth. The radius is a share of the pixel's own blur, and a neighbour counts only if it is blurred as widely, so nothing in focus is
+// touched or bleeds.
+const float SMOOTH_SHARE = 0.15;   // of the blur's radius
+const float SMOOTH_MAX = 6.0;      // px
+
+// The blur of a pixel, in pixels of the full output, from the sharpness the main shader keeps (main.ts alphaOut).
+float blurPxOf(float a) { return 1.0 / max(-a, 1.0e-3); }
+
+// The picture at a point, for main() and for the features that read it themselves (engine/features/
+// post_effects.ts): the sunflower's 16 taps, or count of them from one on, for a caller that adds several up.
+vec4 pictureAt(vec2 uv, int from, int count) {
+    vec4 here = texture(map, uv);
+    if (here.a >= 0.0 || uOutputPass > 0.5) return here;   // no camera blur: a depth
+    float r = min(blurPxOf(here.a) * SMOOTH_SHARE, SMOOTH_MAX);
+    if (r < 0.75) return here;
+    vec3 sum = here.rgb;
+    float w = 1.0;
+    for (int j = 0; j < 16; j++) {
+        if (j >= count) break;
+        int i = (from + j * 5) % 16;   // any few in a row are spread over the disc
+        float d = r * sqrt((float(i) + 1.0) / 16.0), a = float(i) * 2.39996323;
+        vec4 tap = texture(map, uv + vec2(cos(a), sin(a)) * d / uResolution);
+        float k = smoothstep(0.6, 1.0, blurPxOf(tap.a) * SMOOTH_SHARE / d);
+        sum += tap.rgb * k;
+        w += k;
+    }
+    return vec4(sum / w, here.a);
+}
+
 void main() {
     vec2 sampleUV = vUv;
     float mask = 1.0;
@@ -241,7 +272,7 @@ void main() {
             }
             tex = mix(texture(map, sampleUV), sm, smoothstep(0.0, 0.04, smoothAmount));
         } else {
-            tex = texture(map, sampleUV);
+            tex = pictureAt(sampleUV, 0, 16);
         }
     } else {
         // NxN box average to filter heavy downsampling (live blit during a

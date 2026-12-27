@@ -998,21 +998,9 @@ export class WorkerProxy implements AccumulationController {
             null, 5000);
     }
 
-    /** Start focus picking: captures depth snapshot from current frame. */
-    startFocusPick(x: number, y: number): Promise<number> {
-        return this._pendingRequest(this._pendingFocusPicks,
-            id => ({ type: 'FOCUS_PICK_START', id, x, y }), -1, 5000);
-    }
-
-    /** Sample from the captured depth snapshot at (x, y). No re-rendering needed. */
-    sampleFocusPick(x: number, y: number): Promise<number> {
-        return this._pendingRequest(this._pendingFocusPicks,
-            id => ({ type: 'FOCUS_PICK_SAMPLE', id, x, y }), -1, 2000);
-    }
-
-    /** End focus picking and discard the depth snapshot. */
-    endFocusPick() {
-        this.post({ type: 'FOCUS_PICK_END' });
+    /** The distance to what is at (x, y) of the picture, in NDC; -1 for sky. */
+    pickFocus(x: number, y: number): Promise<number> {
+        return this._pendingRequest(this._pendingFocusPicks, id => ({ type: 'FOCUS_PICK', id, x, y }), -1, 5000);
     }
 
     captureSnapshot(): Promise<Blob | null> {

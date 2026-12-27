@@ -231,7 +231,11 @@ export class FractalEngine {
     private compiler!: CompileScheduler;
 
     private _pendingTeleport: CameraState | null = null;
-    private _totalFrames: number = 0;
+    /** Counts the pictures (each accumulation, each frame while moving): where one's random numbers start.
+     *  uFrameCount is this plus the sample's number, so it advances once a SAMPLE, never once a band or a
+     *  tick: the low-discrepancy sequences only fill in evenly while it does (blue_noise.ts). Until
+     *  2026-12-27 it counted draws, and a picture drawn in bands was as noisy as plain random numbers. */
+    private _picture: number = 0;
 
     private lastRenderState = {
         pos: new THREE.Vector3(),
@@ -583,14 +587,6 @@ export class FractalEngine {
         if (this.state.isExporting) return;
         if (isInteracting) this.markInteraction();
 
-        this._totalFrames++;
-        // During bucket rendering, use per-bucket accumulation count for frame count.
-        // This gives each bucket a deterministic R2 noise sequence starting from 1,
-        // making DoF and stochastic sampling reproducible regardless of bucket order.
-        this.mainUniforms[Uniforms.FrameCount].value = this.state.isBucketRendering
-            ? this.pipeline.accumulationCount
-            : this._totalFrames;
-
         if (this.renderer && this.state.isBucketRendering) {
             bucketRenderer.update(this.renderer, this.state.bucketConfig);
         }
@@ -638,6 +634,11 @@ export class FractalEngine {
         // The backdrop the main shader looks up (MaterialController renderBackdrop): re-rendered only
         // when something it shows changed, so a still frame costs a key compare.
         this.materials.renderBackdrop(renderer);
+        // This sample's number, from 0: the band scheduler has counted it already, the pipeline is about to.
+        const p = this.pipeline, n = this._tilingActive ? p.accumulationCount - 1 : p.accumulationEnabled ? p.accumulationCount : 0;
+        if (n === 0 && !this._tilingActive) this._picture++;   // a tiled one's is counted at its first band (nextBand)
+        // A bucket's sequence starts from 0, so a render is the same whatever was drawn before it.
+        this.mainUniforms[Uniforms.FrameCount].value = (this.state.isBucketRendering ? 0 : this._picture) + n;
         this.pipeline.render(renderer, this.mainUniforms, this.mainScene, this.mainCamera);
     }
 
@@ -843,7 +844,6 @@ export class FractalEngine {
                     this.nextBand();
                     this.applyJitter();
                     this.pipelineRender(renderer);
-                    this.mainUniforms[Uniforms.FrameCount].value = ++this._totalFrames;
                 }
                 this.nextBand();
             }
@@ -898,6 +898,7 @@ export class FractalEngine {
 
     /** Confine the next draw to the scheduler's next band, blended as its sample. */
     private nextBand(): void {
+        if (this.bandScheduler.passCount === 0 && this.bandScheduler.atPassStart) this._picture++;
         const band = this.bandScheduler.next();
         this.setRegion(0, band.y0, 1, band.y1);
         this.pipeline.accumulationCount = band.sampleCount;
@@ -1084,6 +1085,13 @@ export class FractalEngine {
         const k = maxEdge ? Math.min(1, maxEdge / Math.max(fullW, fullH)) : 1;
         const w = Math.max(1, Math.round(fullW * k)), h = Math.max(1, Math.round(fullH * k));
         const data = this.readTextureFloat(tex, w, h);
+        if (data && this.renderer && this.pickingCtrl.lensOpen) {   // camera blur: the depths come from a draw without it
+            const clean = new THREE.WebGLRenderTarget(w, h, { type: this.pipeline.getPreviousRenderTarget()?.texture.type ?? THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+            this.pickingCtrl.drawLensClosed(this.renderer, clean, new THREE.Vector2(0, 0), new THREE.Vector2(1, 1));
+            const depths = this.readTextureFloat(clean.texture, w, h);
+            clean.dispose();
+            if (depths) for (let i = 3; i < data.length; i += 4) data[i] = depths[i];
+        }
         return data ? { width: w, height: h, data } : null;
     }
 
@@ -1200,6 +1208,9 @@ export class FractalEngine {
         this.uniformManager.syncDerivedRotations(
             registry.get(this.configManager.config.formula as any)?.shader.derivedRotations);
     }
+
+    /** Where the depth at a point of the picture can be read (PickingController.depthSource). */
+    public depthSource(x: number, y: number, renderer: THREE.WebGLRenderer, picture?: THREE.WebGLRenderTarget) { return this.pickingCtrl.depthSource(x, y, renderer, picture); }
 
     public measureDistanceAtScreenPoint(x: number, y: number, renderer: THREE.WebGLRenderer, camera: THREE.Camera): number {
         return this.pickingCtrl.measureDistance(x, y, renderer, camera);

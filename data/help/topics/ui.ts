@@ -49,7 +49,7 @@ To set the **Depth of Field** focal plane exactly on a subject:
 1. Go to the **Scene** tab.
 2. Click **Pick Focus**.
 3. Click anywhere on the fractal surface in the viewport.
-The camera lens will focus perfectly on that point, blurring foreground and background elements based on the **Aperture** setting.
+That point is now sharp, and what is nearer or farther blurs by the **Camera Blur** amount. Hold and drag to see the focus follow.
 
 ## Light Gizmos
 When the **Light Panel** is open or "Show 3d helpers" is enabled:

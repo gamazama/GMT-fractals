@@ -144,7 +144,8 @@ export const PostEffectsFeature: FeatureDefinition = {
                     float t = float(i) / float(CA_SAMPLES - 1);
                     vec3 w = caSpectrum(t);
                     caWSum += w;
-                    caSum += w * texture(map, sampleUV + caDir * caMaxDistort * (t - 0.5)).rgb;
+                    // pictureAt: the host's read of its picture, a few of its smoothing taps at a time
+                    caSum += w * pictureAt(sampleUV + caDir * caMaxDistort * (t - 0.5), i * 4, 4).rgb;
                 }
                 col = caSum / caWSum;
             }

@@ -133,7 +133,7 @@ void main() {
     vec3 finalCol = mix(safeHistory, col, uBlendFactor);
 
     // Alpha channel write:
-    //   Beauty / depth passes store the projected depth (physics probe reads this every frame,
+    //   Beauty / depth passes store the projected depth (the physics probe reads it,
     //   and the depth post-process branch normalizes it).
     //   Alpha pass stores per-sample binary coverage (1.0 for a surface hit, 0.0 for sky).
     //   Accumulating that binary signal across the Halton-jittered sub-pixel samples averages
@@ -143,9 +143,20 @@ void main() {
     //   Hit threshold is MISS_DIST minus a safety margin: depth is a projection of d along the
     //   un-jittered ray, so DoF jitter can push genuine hits slightly past MISS_DIST. The
     //   margin absorbs that without flipping real hits to "sky".
+    //   Beauty with camera blur stores MINUS the pixel's sharpness, 1 / its blur in pixels (1 = in focus),
+    //   averaged over its samples: a tenth of it in focus makes it a fairly sharp one. The display smooths
+    //   by it (post_process.ts pictureAt). Negative, so nobody takes it for a distance; that is one ray
+    //   without the lens (PickingController.depthSource).
+    //   Its history is read here, with a return of its own: held from the read above through the march, or
+    //   read here under a plain if, that one number made Balanced 6 to 11% slower with the camera blur off
+    //   (GPU timer, 2026-12-27), and in a loop of one or none the path tracer compiled 0.2 s longer.
     float alphaOut = (uOutputPass > 0.5 && uOutputPass < 1.5)
         ? step(depth, MISS_DIST - 100.0)
         : depth;
+    if (uDOFStrength > 0.0 && uOutputPass < 0.5) {
+        pc_fragColor = vec4(finalCol, mix(textureLod(uHistoryTexture, vUv, 0.0).a, -1.0 / max(cameraBlurPx(depth), 1.0), uBlendFactor));
+        return;
+    }
     pc_fragColor = vec4(finalCol, alphaOut);
 }
 `;

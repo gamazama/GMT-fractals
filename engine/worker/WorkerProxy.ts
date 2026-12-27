@@ -234,9 +234,7 @@ export class WorkerProxy implements AccumulationController {
         return Promise.resolve(null as THREE.Vector3 | null);
     }
 
-    startFocusPick(_x: number, _y: number): Promise<number> { return Promise.resolve(-1); }
-    sampleFocusPick(_x: number, _y: number): Promise<number> { return Promise.resolve(-1); }
-    endFocusPick() {}
+    pickFocus(_x: number, _y: number): Promise<number> { return Promise.resolve(-1); }
     captureSnapshot(): Promise<Blob | null> { return Promise.resolve(null); }
     requestHistogramReadback(_source: 'geometry' | 'color'): Promise<Float32Array> {
         return Promise.resolve(new Float32Array(0));

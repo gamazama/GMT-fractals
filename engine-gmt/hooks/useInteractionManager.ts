@@ -34,6 +34,8 @@ export const useInteractionManager = (canvasRef: RefObject<HTMLDivElement>) => {
     
     // Focus Drag State
     const isDraggingFocusRef = useRef(false);
+    /** The button is up: the pick ends once the last point's distance is in. */
+    const focusReleasedRef = useRef(false);
     
     // Shared Loop Refs
     const rafRef = useRef<number | null>(null);
@@ -73,26 +75,26 @@ export const useInteractionManager = (canvasRef: RefObject<HTMLDivElement>) => {
         // Idempotent teardown for a pick kind — shared by pointerup, the RAF
         // guards (canvas-gone / pick-rejected, ADR mitigation #3), pointercancel,
         // and unmount cleanup, so the 'picker' session always releases with them.
-        // Focus picking additionally tears down the worker focus snapshot.
-        const endPickDrag = (
-            dragRef: { current: boolean },
-            cleanup?: () => void,
-        ) => {
+        const endPickDrag = (dragRef: { current: boolean }) => {
             if (!dragRef.current) return;
             dragRef.current = false;
             if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
-            cleanup?.();
             const s = useEngineStore.getState();
             s.setInteractionMode('none');
             s.handleInteractionEnd();
             endPickerSession();
         };
-        const endFocusDrag = () => endPickDrag(isDraggingFocusRef, () => engine.endFocusPick());
+        const endFocusDrag = () => endPickDrag(isDraggingFocusRef);
         const endJuliaDrag = () => endPickDrag(isDraggingJuliaRef);
 
         const handlePointerDown = (e: PointerEvent) => {
             const state = useEngineStore.getState();
             const mode = state.interactionMode;
+
+            // A press on the panels is the panels' own: the lit "Picking..." button turns the pick off.
+            // Taken for a pick, it ended the mode and its click then turned it on again (until 2026-12-27).
+            const picking = mode === 'picking_focus' || mode === 'picking_julia';
+            if (picking && !canvasRef.current?.contains(e.target as Node)) return;
 
             // While any picking / region-select mode is active, kill the
             // event before it reaches drei's OrbitControls (registered on
@@ -115,59 +117,40 @@ export const useInteractionManager = (canvasRef: RefObject<HTMLDivElement>) => {
                 mousePosRef.current = { x, y };
                 
                 // Case 1: Focus Picking
-                // Captures a depth snapshot (with DoF disabled) on click,
-                // then samples from it as the user drags — no re-rendering needed.
-                // DoF is re-enabled immediately so the user sees a live blur preview.
+                // Each point the pointer reaches is asked for once (WorkerProxy.pickFocus), one at a time;
+                // the picture keeps refining while it rests. Letting go waits for the last answer, so a quick
+                // click counts, and the whole pick is one undo step.
                 if (mode === 'picking_focus') {
                     state.handleInteractionStart('param');
                     isDraggingFocusRef.current = true;
+                    focusReleasedRef.current = false;
                     beginPickerSession();
-                    let snapshotReady = false;
-                    let pendingSample = false;
-                    let lastFocusDist = -1;
 
                     // Deactivate Focus Lock — user is manually picking, auto-sync would fight it
-                    const store = useEngineStore.getState();
-                    if (store.focusLock) store.setFocusLock(false);
+                    if (state.focusLock) state.setFocusLock(false);
 
-                    // Start: disable DoF, render clean frame, capture depth
-                    engine.startFocusPick(x, y).then((dist) => {
-                        if (!isDraggingFocusRef.current) return;
-                        snapshotReady = true;
-                        if (dist > 0 && dist !== lastFocusDist) {
-                            lastFocusDist = dist;
-                            useEngineStore.getState().setOptics({ dofFocus: dist });
-                        }
-                    }).catch(() => endFocusDrag()); // mitigation #3: pick rejected → end + exit
-
+                    let asked: { x: number; y: number } | null = null, waiting = false, focus = -1;
                     const loop = () => {
                         // mitigation #3: canvas unmounted out from under the pick → release.
                         if (!canvasRef.current) { endFocusDrag(); return; }
                         if (!isDraggingFocusRef.current) return;
-
-                        if (snapshotReady && !pendingSample) {
-                            pendingSample = true;
-                            engine.sampleFocusPick(
-                                mousePosRef.current.x,
-                                mousePosRef.current.y
-                            ).then((dist) => {
-                                pendingSample = false;
-                                if (!isDraggingFocusRef.current) return;
-
-                                // Only update when distance changes — lets accumulation proceed on static frames
-                                if (dist > 0 && dist !== lastFocusDist) {
-                                    lastFocusDist = dist;
-                                    useEngineStore.getState().setOptics({ dofFocus: dist });
-
-                                    recordPickKeyframes(animStore, [
-                                        { id: 'optics.dofFocus', label: 'Focus Distance', value: dist }
-                                    ]);
-                                }
-                            }).catch(() => endFocusDrag()); // mitigation #3
+                        if (!waiting && asked === mousePosRef.current && focusReleasedRef.current) { endFocusDrag(); return; }
+                        if (!waiting && asked !== mousePosRef.current) {
+                            waiting = true;
+                            asked = mousePosRef.current;
+                            engine.pickFocus(asked.x, asked.y).then((dist) => {
+                                waiting = false;
+                                if (!isDraggingFocusRef.current || dist <= 0 || dist === focus) return;
+                                focus = dist;
+                                useEngineStore.getState().setOptics({ dofFocus: dist });
+                                recordPickKeyframes(animStore, [
+                                    { id: 'optics.dofFocus', label: 'Focus Distance', value: dist }
+                                ]);
+                            }).catch(() => endFocusDrag()); // mitigation #3: pick rejected → end + exit
                         }
                         rafRef.current = requestAnimationFrame(loop);
                     };
-                    rafRef.current = requestAnimationFrame(loop);
+                    loop();
                 }
                 
                 // Case 2: Julia Picking (Continuous Drag Mode, via worker RPC)
@@ -259,7 +242,7 @@ export const useInteractionManager = (canvasRef: RefObject<HTMLDivElement>) => {
                 const y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
                 
                 // Update ref for the Picking Loop
-                if (isDraggingJuliaRef.current || isDraggingFocusRef.current) {
+                if (isDraggingJuliaRef.current || (isDraggingFocusRef.current && !focusReleasedRef.current)) {
                     mousePosRef.current = { x, y };
                     // Watchdog liveness (ADR open-Q) — keep a long pick-drag's
                     // session alive past MAX_SESSION_MS. Throttled, no store write.
@@ -360,7 +343,7 @@ export const useInteractionManager = (canvasRef: RefObject<HTMLDivElement>) => {
             // preserves the prior haptic without double-firing for both kinds.
             const wasPicking = isDraggingJuliaRef.current || isDraggingFocusRef.current;
             endJuliaDrag();
-            endFocusDrag();
+            focusReleasedRef.current = true;   // the loop ends it, with the last point's distance
             if (wasPicking && navigator.vibrate) navigator.vibrate(20);
         };
 

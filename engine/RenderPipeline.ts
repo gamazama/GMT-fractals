@@ -260,12 +260,13 @@ export class RenderPipeline {
         renderer: THREE.WebGLRenderer,
         x: number, y: number, 
         width: number, height: number,
-        buffer: Float32Array
+        buffer: Float32Array,
+        from?: THREE.WebGLRenderTarget   // another target of the same kind, in place of the previous frame's
     ): boolean {
         // Don't attempt readback before targets are initialized or shader is compiled
         if (!this.mrtTargetA || !this.mrtTargetB) return false;
         
-        const target = this.getPreviousRenderTarget();
+        const target = from ?? this.getPreviousRenderTarget();
         if (!target) return false;
         
         // Clear buffer before reading to detect failures

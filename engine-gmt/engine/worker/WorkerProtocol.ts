@@ -91,9 +91,7 @@ export type MainToWorkerMessage =
     | { type: 'TEXTURE'; textureType: 'color' | 'env'; bitmap: ImageBitmap | null }
     | { type: 'TEXTURE_HDR'; textureType: 'color' | 'env'; buffer: ArrayBuffer }
     | { type: 'PICK_WORLD_POSITION'; id: string; x: number; y: number; fast?: boolean }
-    | { type: 'FOCUS_PICK_START'; id: string; x: number; y: number }
-    | { type: 'FOCUS_PICK_SAMPLE'; id: string; x: number; y: number }
-    | { type: 'FOCUS_PICK_END' }
+    | { type: 'FOCUS_PICK'; id: string; x: number; y: number }
     | { type: 'HISTOGRAM_READBACK'; id: string; source: 'geometry' | 'color' }
     | { type: 'GET_GPU_INFO' }
     | { type: 'GET_RENDER_INFO'; id: string }

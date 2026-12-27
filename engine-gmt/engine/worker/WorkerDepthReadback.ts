@@ -1,12 +1,10 @@
 /**
- * WorkerDepthReadback.ts — Async depth readback + focus pick subsystem for the render worker.
+ * WorkerDepthReadback.ts — the distance to one point of the picture, read back without a stall.
  *
- * Reads the depth value (stored in the alpha channel of the accumulation RT) from the GPU
- * each frame using an async PBO + fence sync pattern — avoiding the ~40ms glFinish stall
- * that a synchronous readPixels would cause. Falls back to sync on WebGL1/no-fenceSync.
- *
- * Also owns the focus pick state machine (pending → snapshot → sample) used by
- * the DoF click-to-focus feature.
+ * Every 3rd frame the picture's centre (`lastMeasuredDistance`: fly speed, Focus Lock, light placing), or
+ * at once the point Pick Focus asks for. Where the depth is, the picture or a pixel of its own under
+ * camera blur, is PickingController.depthSource's. Read with an async PBO + fence, avoiding the ~40ms
+ * glFinish stall of a synchronous readPixels; sync only without fenceSync.
  */
 
 import type * as THREE from 'three';
@@ -18,9 +16,8 @@ import { isSurfaceHit } from '../../../data/constants';
 
 type PostMsgFn = (msg: WorkerToMainMessage, transfer?: Transferable[]) => void;
 
-type FocusPickState =
-    | { phase: 'pending'; id: string; x: number; y: number }
-    | { phase: 'ready'; width: number; height: number; depthData: Float32Array };
+/** A point Pick Focus asks for, in NDC. */
+interface FocusPick { id: string; x: number; y: number }
 
 export class WorkerDepthReadback {
     // Async PBO state
@@ -31,13 +28,15 @@ export class WorkerDepthReadback {
     private _depthPBOHalfFloat = false;
     private readonly _readBuffer = new Float32Array(4);
 
-    // Focus pick state
-    private _focusPickState: FocusPickState | null = null;
+    /** Asked for, not read yet. */
+    private _queued: FocusPick | null = null;
+    /** The one the readback in flight is for; null = the picture's centre. */
+    private _reading: FocusPick | null = null;
 
     /**
      * Called once per rendered frame (after the display blit).
-     * Checks the async fence from the previous readback, issues a new one every 3rd frame,
-     * and resolves any pending focus pick.
+     * Checks the async fence from the previous readback and issues the next: a focus pick at once,
+     * the centre every 3rd frame.
      *
      * @assumption Async readback reads from `pipeline.getPreviousRenderTarget()`,
      *   NOT the current one — reading the in-flight render target would
@@ -61,16 +60,26 @@ export class WorkerDepthReadback {
         tickCount: number,
         postMsg: PostMsgFn
     ): void {
-        this._checkFence(engine);
-        if (!this._depthPBOPending && tickCount % 3 === 0) {
-            this._issueReadback(engine, renderer);
-        }
-        this._tickFocusPick(engine, renderer, postMsg);
+        this._checkFence(engine, postMsg);
+        if (this._depthPBOPending || (!this._queued && tickCount % 3 !== 0)) return;
+        this._reading = this._queued;
+        this._queued = null;
+        if (!this._issueReadback(engine, renderer, postMsg)) this._deliver(engine, NaN, postMsg);
     }
 
     // ── Phase 1: Check fence ──────────────────────────────────────────────
 
-    private _checkFence(engine: FractalEngine): void {
+    /** The depth read: a focus pick's answer (-1: nothing there), or the centre's distance. */
+    private _deliver(engine: FractalEngine, d: number, postMsg: PostMsgFn): void {
+        const pick = this._reading, hit = isSurfaceHit(d);
+        this._reading = null;
+        if (pick) { postMsg({ type: 'FOCUS_RESULT', id: pick.id, distance: hit ? d : -1 }); return; }
+        if (Number.isNaN(d)) return;   // nothing was read: what is known stays
+        if (hit) engine.lastMeasuredDistance = d;
+        engine.centerIsSky = !hit;
+    }
+
+    private _checkFence(engine: FractalEngine, postMsg: PostMsgFn): void {
         if (!this._depthPBOPending || !this._depthFence || !this._depthGL) return;
 
         const gl = this._depthGL;
@@ -86,12 +95,14 @@ export class WorkerDepthReadback {
             gl.deleteSync(this._depthFence);
             this._depthFence = null;
             this._depthPBOPending = false;
+            this._deliver(engine, NaN, postMsg);
             return;
         }
 
         // TIMEOUT_EXPIRED — GPU not done yet, try again next tick.
         if (status !== gl.ALREADY_SIGNALED && status !== gl.CONDITION_SATISFIED) return;
 
+        let d: number;
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this._depthPBO);
         if (this._depthPBOHalfFloat) {
             const halfBuf = new Uint16Array(4);
@@ -100,32 +111,28 @@ export class WorkerDepthReadback {
             const sign = (h >> 15) & 1;
             const exp  = (h >> 10) & 0x1F;
             const mant = h & 0x3FF;
-            let d: number;
             if      (exp === 0)  d = (sign ? -1 : 1) * mant * Math.pow(2, -24);
             else if (exp === 31) d = NaN;
             else                 d = (sign ? -1 : 1) * Math.pow(2, exp - 15) * (1 + mant / 1024);
-            const hit = isSurfaceHit(d);
-            if (hit) engine.lastMeasuredDistance = d;
-            engine.centerIsSky = !hit;
         } else {
             const floatBuf = new Float32Array(4);
             gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, floatBuf);
-            const d = floatBuf[3];
-            const hit = isSurfaceHit(d);
-            if (hit) engine.lastMeasuredDistance = d;
-            engine.centerIsSky = !hit;
+            d = floatBuf[3];
         }
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
         gl.deleteSync(this._depthFence);
         this._depthFence = null;
         this._depthPBOPending = false;
+        this._deliver(engine, d, postMsg);
     }
 
     // ── Phase 2: Issue new readback ───────────────────────────────────────
 
-    private _issueReadback(engine: FractalEngine, renderer: THREE.WebGLRenderer): void {
-        const rt = engine.pipeline.getPreviousRenderTarget?.();
-        if (!rt || rt.width <= 0 || rt.height <= 0) return;
+    /** False: there is nothing to read from yet. */
+    private _issueReadback(engine: FractalEngine, renderer: THREE.WebGLRenderer, postMsg: PostMsgFn): boolean {
+        const source = engine.depthSource(this._reading?.x ?? 0, this._reading?.y ?? 0, renderer);
+        if (!source) return false;
+        const { target: rt, px, py } = source;
 
         const gl2 = renderer.getContext() as WebGL2RenderingContext;
         if (gl2.fenceSync) {
@@ -149,83 +156,24 @@ export class WorkerDepthReadback {
 
             const prevRT = renderer.getRenderTarget();
             renderer.setRenderTarget(rt);
-            const cx = Math.floor(rt.width  / 2);
-            const cy = Math.floor(rt.height / 2);
             gl2.bindBuffer(gl2.PIXEL_PACK_BUFFER, this._depthPBO);
             gl2.bufferData(gl2.PIXEL_PACK_BUFFER, useHalfFloat ? 8 : 16, gl2.STREAM_READ);
-            gl2.readPixels(cx, cy, 1, 1, gl2.RGBA, useHalfFloat ? gl2.HALF_FLOAT : gl2.FLOAT, 0);
+            gl2.readPixels(px, py, 1, 1, gl2.RGBA, useHalfFloat ? gl2.HALF_FLOAT : gl2.FLOAT, 0);
             gl2.bindBuffer(gl2.PIXEL_PACK_BUFFER, null);
             this._depthFence = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
             this._depthPBOPending = true;
             renderer.setRenderTarget(prevRT);
         } else {
             // Synchronous fallback — no WebGL2 fenceSync available
-            const buf = this._readBuffer;
-            const cx = Math.floor(rt.width  / 2);
-            const cy = Math.floor(rt.height / 2);
-            const ok = engine.pipeline.readPixels?.(renderer, cx, cy, 1, 1, buf);
-            if (ok) {
-                const d = buf[3];
-                const hit = isSurfaceHit(d);
-                if (hit) engine.lastMeasuredDistance = d;
-                engine.centerIsSky = !hit;
-            }
+            const ok = engine.pipeline.readPixels(renderer, px, py, 1, 1, this._readBuffer, rt);
+            this._deliver(engine, ok ? this._readBuffer[3] : NaN, postMsg);
         }
+        return true;
     }
 
-    // ── Focus pick ────────────────────────────────────────────────────────
-
-    /** Snapshot the full depth buffer on the next frame, then send result for the clicked pixel. */
-    private _tickFocusPick(
-        engine: FractalEngine,
-        renderer: THREE.WebGLRenderer,
-        postMsg: PostMsgFn
-    ): void {
-        if (this._focusPickState?.phase !== 'pending') return;
-        const rt = engine.pipeline.getPreviousRenderTarget?.();
-        if (!rt || rt.width <= 0 || rt.height <= 0) return;
-
-        const w = rt.width, h = rt.height;
-        const depthData = new Float32Array(w * h * 4);
-        const ok = engine.pipeline.readPixels(renderer, 0, 0, w, h, depthData);
-        if (ok) {
-            const { id, x, y } = this._focusPickState;
-            const px = Math.min(Math.max(Math.floor((x + 1) * 0.5 * w), 0), w - 1);
-            const py = Math.min(Math.max(Math.floor((y + 1) * 0.5 * h), 0), h - 1);
-            const dist = depthData[(py * w + px) * 4 + 3];
-            postMsg({ type: 'FOCUS_RESULT', id, distance: isSurfaceHit(dist) ? dist : -1 });
-            this._focusPickState = { phase: 'ready', width: w, height: h, depthData };
-        }
-    }
-
-    /**
-     * @assumption Focus-pick state machine has exactly TWO states —
-     *   `FocusPickState` is `pending | ready`; there is no `snapshot`
-     *   state, the snapshot is the `pending → ready` transition.
-     *   `pending` (set here) → on the next tick the entire depth buffer
-     *   is snapshotted, the clicked pixel is read, `FOCUS_RESULT` is
-     *   posted, state → `ready` → subsequent `sampleFocusPick` calls
-     *   read from the cached snapshot until `endFocusPick` clears it.
-     *   A `sampleFocusPick` that arrives while still `pending` does NOT
-     *   queue — it answers -1 immediately.
-     */
-    startFocusPick(id: string, x: number, y: number): void {
-        this._focusPickState = { phase: 'pending', id, x, y };
-    }
-
-    sampleFocusPick(id: string, x: number, y: number, postMsg: PostMsgFn): void {
-        if (this._focusPickState?.phase !== 'ready') {
-            postMsg({ type: 'FOCUS_RESULT', id, distance: -1 });
-            return;
-        }
-        const { width: sw, height: sh, depthData } = this._focusPickState;
-        const px = Math.min(Math.max(Math.floor((x + 1) * 0.5 * sw), 0), sw - 1);
-        const py = Math.min(Math.max(Math.floor((y + 1) * 0.5 * sh), 0), sh - 1);
-        const dist = depthData[(py * sw + px) * 4 + 3];
-        postMsg({ type: 'FOCUS_RESULT', id, distance: isSurfaceHit(dist) ? dist : -1 });
-    }
-
-    endFocusPick(): void {
-        this._focusPickState = null;
+    /** Read the depth at a point (NDC) on the next tick. A newer one takes a waiting one's place. */
+    pickFocus(id: string, x: number, y: number, postMsg: PostMsgFn): void {
+        if (this._queued) postMsg({ type: 'FOCUS_RESULT', id: this._queued.id, distance: -1 });
+        this._queued = { id, x, y };
     }
 }

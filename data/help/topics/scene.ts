@@ -292,10 +292,10 @@ Blurs what is nearer or farther than the focus, as a camera lens does. At the to
 
 - **Camera Blur** (0 to 1, default 0): how strong. Small values go a long way, and close-ups need less. The others appear above 0.
 - **Focus Distance**: how far away the sharp part is.
-- **Pick Focus**: click it, then click what should be sharp.
+- **Pick Focus**: click it, then click what should be sharp, or hold and drag to see the focus follow. Click the button again to cancel.
 - **Focus Lock**: keeps the focus on the surface in the middle of the view as you move.
 
-The blur builds up while the camera is still, so it looks grainy at first.
+The blur builds up while the camera is still, so it looks a little grainy at first.
 `
     }
 };

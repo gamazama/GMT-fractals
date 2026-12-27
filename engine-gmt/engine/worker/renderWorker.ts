@@ -764,21 +764,9 @@ self.onmessage = (e: MessageEvent<MainToWorkerMessage>) => {
                 }
                 break;
 
-            case 'FOCUS_PICK_START':
-                if (engine) {
-                    // Depth alpha is DoF-invariant — just snapshot on next frame
-                    depthReadback.startFocusPick(msg.id, msg.x, msg.y);
-                } else {
-                    postMsg({ type: 'FOCUS_RESULT', id: msg.id, distance: -1 });
-                }
-                break;
-
-            case 'FOCUS_PICK_SAMPLE':
-                depthReadback.sampleFocusPick(msg.id, msg.x, msg.y, postMsg);
-                break;
-
-            case 'FOCUS_PICK_END':
-                depthReadback.endFocusPick();
+            case 'FOCUS_PICK':
+                if (engine) depthReadback.pickFocus(msg.id, msg.x, msg.y, postMsg);   // answered from the next tick
+                else postMsg({ type: 'FOCUS_RESULT', id: msg.id, distance: -1 });
                 break;
 
             case 'HISTOGRAM_READBACK':

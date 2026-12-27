@@ -411,6 +411,8 @@ export interface FeatureDefinition {
 
     // postShader: injects GLSL into the POST-PROCESS shader (screen-space pass after raymarching).
     // Consumed by shaders/chunks/post_process.ts. Use for UV warps, color corrections, overlays.
+    // `main` and `mainUV` run in the host's main() and see `map`, `uResolution`, `sampleUV`, `col` and
+    // `pictureAt(uv, from, count)`: the picture at a point, smoothed as the host smooths it.
     postShader?: {
         uniforms?: string;
         functions?: string;

@@ -535,6 +535,9 @@ export class WorkerExporter {
         this.renderer.clear();
 
         const N = sess.config.samples;
+        // The depth pass is drawn without the lens: under camera blur a pixel's depth was one random ray's.
+        const lens = this.engine.mainUniforms.uDOFStrength, blur = lens?.value ?? 0;
+        if (lens && this.engine.mainUniforms.uOutputPass.value > 1.5) lens.value = 0;
         // THE GRAIN IS THE FRAME'S OWN (exportFrameNaming.ts, THE GRAIN OF ONE FRAME): the sample
         // count that seeds the shader starts from where an unbroken run had got to at this frame
         // and pass, whatever this session made before it. Counted on through the session, as it
@@ -583,6 +586,7 @@ export class WorkerExporter {
         }
 
         const lastWrite = (N - 1) % 2 === 0 ? sess.accumA : sess.accumB;
+        if (lens) lens.value = blur;
 
         // Bloom (beauty only — alpha/depth passes write greyscale luminance that bloom would
         // smear, changing the "meaning" of the value; skip it for correctness).
@@ -624,6 +628,14 @@ export class WorkerExporter {
         return lastWrite;
     }
 
+    /** The distance at the centre of the frame just rendered, for Focus Lock (exportRunner.ts). */
+    private measureCentre(sess: ExportSession, written: THREE.WebGLRenderTarget): void {
+        const at = this.engine.depthSource(0, 0, this.renderer, written);
+        if (at && this.engine.pipeline.readPixels(this.renderer, at.px, at.py, 1, 1, sess.depthBuf, at.target) && isSurfaceHit(sess.depthBuf[3])) {
+            this.engine.lastMeasuredDistance = sess.depthBuf[3];
+        }
+    }
+
     /**
      * Video mode — single pass per frame, encode via VideoEncoder, progress postMsg after.
      */
@@ -634,13 +646,7 @@ export class WorkerExporter {
         // alpha pass the main shader writes binary 0/1 coverage into the alpha channel, so
         // reading it here would clobber `lastMeasuredDistance` with garbage.
         if (sess.config.pass !== 'alpha') {
-            const cx = Math.floor(sess.renderWidth / 2);
-            const cy = Math.floor(sess.renderHeight / 2);
-            this.renderer.readRenderTargetPixels(lastWrite, cx, cy, 1, 1, sess.depthBuf);
-            const measuredDist = sess.depthBuf[3];
-            if (isSurfaceHit(measuredDist)) {
-                this.engine.lastMeasuredDistance = measuredDist;
-            }
+            this.measureCentre(sess, lastWrite);
         }
 
         const frameData = new VideoFrame(sess.pixelBuffer, {
@@ -692,13 +698,7 @@ export class WorkerExporter {
             // Focus-lock probe on the beauty pass only (alpha writes binary coverage to alpha;
             // depth writes distance too but we don't need to re-probe it every pass).
             if (pass === 'beauty') {
-                const cx = Math.floor(sess.renderWidth / 2);
-                const cy = Math.floor(sess.renderHeight / 2);
-                this.renderer.readRenderTargetPixels(lastWrite, cx, cy, 1, 1, sess.depthBuf);
-                const measuredDist = sess.depthBuf[3];
-                if (isSurfaceHit(measuredDist)) {
-                    this.engine.lastMeasuredDistance = measuredDist;
-                }
+                this.measureCentre(sess, lastWrite);
             }
 
             // Copy out: pixelBuffer is reused across passes, so we snapshot per pass.

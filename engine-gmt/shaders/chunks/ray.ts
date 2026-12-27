@@ -49,6 +49,17 @@ vec2 cameraNdcOf(vec3 rd) {
 }
 `;
 
+/**
+ * The camera blur's radius at a depth, in pixels of the full output (the lens itself is in getCameraRay
+ * below). main.ts keeps how sharp a pixel is by it, and the display smooths by that (post_process.ts pictureAt).
+ */
+const CAMERA_BLUR_PX_GLSL = `
+float cameraBlurPx(float depth) {
+    float px = uFullOutputResolution.y * uDOFStrength * (uCamType > 1.5 ? 0.318309886 : 0.5 / length(uCamBasisY));   // the 360 view is half a turn high
+    return px * (uCamType > 0.5 && uCamType < 1.5 ? abs(1.0 - depth / uDOFFocus) : abs(1.0 / max(depth, 1.0e-9) - 1.0 / uDOFFocus));
+}
+`;
+
 export const getRayGLSL = (renderMode: 'Direct' | 'PathTracing') => {
     
      // Both render modes now always seed the per-pixel stochasticSeed. Direct used
@@ -66,7 +77,7 @@ export const getRayGLSL = (renderMode: 'Direct' | 'PathTracing') => {
 // STAGE 1: RAY GENERATION
 // Handles Camera Basis and Depth of Field
 // ------------------------------------------------------------------
-${CAMERA_PROJECTION_GLSL}
+${CAMERA_PROJECTION_GLSL}${CAMERA_BLUR_PX_GLSL}
 void getCameraRay(vec2 uvCoord, out vec3 ro, out vec3 rd, out float stochasticSeed, out vec3 roClean, out vec3 rdClean) {
     // IMAGE-TILE UV REMAP: map the fullscreen quad's UV (0..1 across this render surface)
     // into the full-output image's UV space. Default uImageTileOrigin=(0,0), uImageTileSize=(1,1)

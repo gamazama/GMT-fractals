@@ -68,12 +68,11 @@ vec4 getStableBlueNoise4(vec2 screenCoord) {
 // so one sample's error is blue noise across the screen and successive samples of a
 // pixel are stratified.
 //
-// The scramble is salted with uFrameCount - index, which is constant through one
-// accumulation where the frame counter advances once per sample (full-frame
-// accumulation, a bucket, an exported video frame) and new for every exported frame
-// and every frame while moving (index 0). Banded viewport passes tick uFrameCount
-// once per BAND, so there the salt changes between a pixel's samples: still
-// unbiased, without the stratification.
+// The scramble is salted with uFrameCount - index, which must be constant through one
+// accumulation, or the samples are as good as plain random (3 times the error at 256 of
+// them for a lens): uFrameCount advances once per SAMPLE, in bands too
+// (FractalEngine.pipelineRender). It is new for every picture, every exported frame and
+// every frame while moving (index 0).
 // @assumption qmcSobolD1 equals the 32-step direction-number generator it replaced
 //   (checked bit-exact on 2M indices, 2026-12-17; no standing test).
 const int QMC_LENS = 0;
