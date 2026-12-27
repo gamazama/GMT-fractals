@@ -158,11 +158,9 @@ async function main(): Promise<void> {
   await gmt.goto(GMT, { waitUntil: 'domcontentloaded' });
   await bootGmt(gmt);
 
-  const panelOpen = await gmt.evaluate(`!!((window.__store.getState().panels || {}).Favients || {}).isOpen`);
-  if (!panelOpen) {
-    check('setup: the My Gradients panel is open on a first boot', false);
-    throw new Error('My Gradients panel not open');
-  }
+  // Closed on a first visit since 2026-12-26.
+  await gmt.evaluate(`window.__store.getState().togglePanel('Favients', true)`);
+  await gmt.waitForTimeout(400);
 
   // ── [1a] a fresh boot, default Destination: a flat gradient 1 sends nothing ─────────────
   const s0 = await gmtState(gmt);

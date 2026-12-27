@@ -55,6 +55,10 @@ How this file is kept:
 7. **The scene that crashed Chrome** (your Julia 3D save, `julia3d (14).png`, switched to path tracing): a 4K sample
    takes 4 s and Windows resets the card at 2. Fixed on 2026-12-26 (`tryOut` in FractalEngine): the longest draw is
    0.34 s at 4K. You are trying it (2026-12-27); it stays here until you say it holds.
-8. **Gradients in all three apps: choose where you edit.** Second version, after your "not wholistic enough" of
-   2026-12-27: `debug/scratch/gradients-proposal-2.html`, five questions (A to E), research in `gradient-research.md`
-   beside it. Recommendation: steps 1 (four faults) and 2 (one header with Choose and a heart) first. (2026-12-27)
+8. **Gradients: choose where you edit.** You said go ahead on 2026-12-27; steps 1 to 5 are built (repairs, one header,
+   Choose in place, Fluid Toy, dropping on a gradient). Three things are yours: which colours Layer 1 starts with (Copper,
+   Sea or Dusk; recommended Copper, the three lights still read on it); after you have used it, whether pointing at a
+   gradient should preview it (step 6, it restarts the picture each time); and whether the Explorer's 10,509 come into
+   GMT and Fluid Toy (step 7, large).
+9. **The test site has 2,952 of the 10,509 gradients.** The gradient CDN answers only app.gmt-fractals.com. Letting
+   v099.gmt-fractals.com in is one line in the R2 bucket's CORS settings. (2026-12-27)
