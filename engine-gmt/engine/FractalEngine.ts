@@ -793,41 +793,29 @@ export class FractalEngine {
             // 2 s at which Windows resets the card (`tryOut`): a mere strain is not split into strips.
             const adaptiveTarget = this.state.quality?.adaptiveTarget ?? 0, goalMs = adaptiveTarget > 0 ? 1000 / adaptiveTarget : OFF_TICK_MS;
             const cap = this.pipeline.getSampleCap();
-            const fresh = this.pipeline.accumulationCount === 0 || (!wasTiling && this.pipeline.accumulationCount <= 1);
+            // Restart pass 0 ONLY when accumulation was ACTUALLY reset (`pipeline.runs` has moved) — NEVER
+            // just because tiling re-entered. A momentary exit/re-enter (e.g. a display-only slider that
+            // briefly flips `interacting`, or any blip) must not restart accumulation on a settled
+            // scene. `runs` also catches the pipeline.resetAccumulation() calls that bypass
+            // engine.resetAccumulation(): a camera move, a resize. Until 2026-12-27 a count of 0 or 1 was
+            // taken for a reset: with Camera Blur on, where an orbit is not held, two whole frames could
+            // come before the bands, and the sweep went on from the last view's count: the picture froze at
+            // 1/200 a sample while the counter climbed.
+            // The buffer always holds the last frame (resize() blits content forward), so pass-0 refines
+            // over it band-by-band — no seed.
+            const startedOver = this.pipeline.runs !== this._bandRun;
+            this._bandRun = this.pipeline.runs;
+            if (startedOver) this.bandScheduler.reset();
+            const fresh = startedOver || (!wasTiling && this.pipeline.accumulationCount <= 1);
             if (fresh) this.bandPacer.start(this.uniformManager.getFullResFrameMs(), goalMs, this.state.pageFps ?? 60);
             else if (lastAt > 0 && this.bandPacer.note(now - lastAt, goalMs, this.bandScheduler.atPassStart, this.bandScheduler.passCount === 0)) this.bandScheduler.reset();
             this.bandScheduler.setBandCount(this.bandPacer.bands);
-            // Restart pass 0 ONLY when accumulation was ACTUALLY reset
-            // (accumulationCount===0) — NEVER just because tiling re-entered. A
-            // momentary exit/re-enter (e.g. a display-only slider that briefly flips
-            // `interacting`, or any blip) must not restart accumulation on a settled
-            // scene. `accumulationCount===0` also catches direct
-            // pipeline.resetAccumulation() calls that bypass engine.resetAccumulation()
-            // (ghosting fix). The buffer always holds the last frame (resize() blits
-            // content forward), so pass-0 refines over it band-by-band — no seed.
-            if (this.pipeline.accumulationCount === 0) {
-                this.bandScheduler.reset();
-            } else if (!wasTiling) {
-                // Re-entering tiling after a full-frame interlude. Two cases:
-                //  • The interlude GENUINELY accumulated (count > 1 — e.g. a display-only/
-                //    no-reset param drag rendered several full frames). Resume from that
-                //    count so the sample count stays MONOTONIC; a backward jump would read
-                //    as a buffer-invalidating gesture → phantom downscale → restart.
-                //  • The interlude was a camera MOVE that reset accumulation. The move's
-                //    last full frame leaves count at 1 (RenderPipeline sets 0→1 on render),
-                //    NOT 0, so it slips past the `===0` check above. resumeFrom would then
-                //    do max(passIndex, 1), KEEPING a stale-high passIndex from a previous
-                //    converged session → the first tiling frame blends at ~1/N, freezing
-                //    the re-entry frame's noise in (the "first frame keeps a high blend
-                //    weight" bug). count <= 1 ⇒ fresh start ⇒ reset to pass 0 (blend 1.0).
-                //    (1→1 is no backward jump, so this doesn't trip the phantom-downscale.)
-                if (this.pipeline.accumulationCount > 1) {
-                    this.bandScheduler.resumeFrom(this.pipeline.accumulationCount);
-                } else {
-                    this.bandScheduler.reset();
-                }
-            }
-            // Checked after the reset()/resumeFrom() calls above, which may have just
+            // Re-entering tiling after whole frames that accumulated (e.g. a no-reset param drag): go on from
+            // their count, so the sample count stays MONOTONIC. A backward jump would read as a
+            // buffer-invalidating gesture → phantom downscale → restart. One whole frame since a reset is
+            // drawn over instead (blend 1), as it may be the gesture's last, at a lower resolution.
+            if (!wasTiling && this.pipeline.accumulationCount > 1) this.bandScheduler.resumeFrom(this.pipeline.accumulationCount);
+            // Checked after the reset()/resumeFrom() above, which may have just
             // rewound the scheduler: a fresh pass must render.
             if (cap > 0 && this.bandScheduler.passCount >= cap) {
                 // Converged at the sample cap: stop advancing. Clearing the blend
@@ -895,6 +883,9 @@ export class FractalEngine {
 
     /** No tick was asked for just before this one: the wait is not what drawing took. */
     public resumed(): void { this._lastTiledAt = 0; this.lastDrawn = 0; }
+
+    /** The pipeline's run the band scheduler's count belongs to. */
+    private _bandRun = -1;
 
     /** Confine the next draw to the scheduler's next band, blended as its sample. */
     private nextBand(): void {

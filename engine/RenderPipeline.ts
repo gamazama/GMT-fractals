@@ -124,6 +124,10 @@ export class RenderPipeline {
 
     public isHolding: boolean = false;
 
+    /** How many times accumulation has started over. Whoever keeps a sample count of their own (GMT's
+     *  BandScheduler) starts over when this has moved: the count itself may be past 0 again by then. */
+    public runs = 0;
+
     // Local State (Decoupled from Store)
     private _qualityState: QualityState | null = null;
     private _accumulationEnabled: boolean = true;
@@ -546,6 +550,7 @@ export class RenderPipeline {
      */
     public resetAccumulation() {
         this.accumulationCount = 0;
+        this.runs++;
         this.lastCompleteDuration = 0;
         this.lastConvergenceResult = 1.0;
         this.isHolding = false;
