@@ -127,16 +127,17 @@ float GetSoftShadow(vec3 ro, vec3 rd, float k, float lightDist, float noise, flo
         if (hq) {
             // HQ / Robust — IQ + Aaltonen penumbra correction: triangulate the
             // true closest approach between the previous and current samples
-            // (removes silhouette banding on smooth DEs). GUARD: on abrupt-DE
-            // formulas (folding boxes — Mandelbox / AmazingSurf, whose DE jumps
-            // between steps) h can exceed 2*ph → y>h → the triangulation is
-            // degenerate (dseg=0 → spurious BLACK, the "over-dark box fractal"
-            // bug). Use the IQ refinement only when valid (y<h AND y<t; t>0 is
-            // guaranteed by the eps-scaled start); else fall back to the plain
-            // h/t ratio. @see https://iquilezles.org/articles/rmshadows/
+            // (removes silhouette banding on smooth DEs). Valid only while that
+            // approach (y behind this sample) lies BETWEEN the two, y < ph; past it
+            // the previous sample was the closest and has been counted. Until
+            // 2026-12-27 the test was y < h: with h just under 2*ph (a ray leaving
+            // the fractal, whose h the overstep clamp holds at 2*ph) the distance
+            // came out as ~0, dark rings on the Ground Plane under a Sun or Softbox;
+            // folding boxes, whose DE jumps past 2*ph, went black. t>0 is guaranteed
+            // by the eps-scaled start. @see https://iquilezles.org/articles/rmshadows/
             if(h < eps) return 0.0;
             float y = h * h / (2.0 * ph);
-            float pen = (y < h && y < t) ? (sqrt(h * h - y * y) / (t - y)) : (h / t);
+            float pen = (y < ph && y < t) ? (sqrt(h * h - y * y) / (t - y)) : (h / t);
             res = min(res, k * pen);
             ph = h;
             if (res < 0.005) return 0.0;
