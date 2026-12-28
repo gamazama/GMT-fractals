@@ -7,7 +7,9 @@ export const TIMELINE_TOPICS: Record<string, HelpSection> = {
         category: 'Timeline',
         title: 'Animation Timeline',
         content: `
-The central hub for creating motion. It allows you to animate almost any parameter in the application using keyframes.
+Animates almost every control in GMT with keyframes. Open it with **T**, or with the button at the bottom left of the picture.
+
+![Two sliders with keys, in the Dope Sheet.](help/timeline.webp#480x161)
 
 ## Layout
 - **Toolbar**: Playback controls, Recording toggle, and View Modes.
@@ -65,7 +67,12 @@ Controls for playback and recording.
 - **FRM**: Draggable frame counter for precise playhead positioning.
 - **LEN**: Draggable duration control for setting the animation length.
 - **Render**: Opens the Render/Export popup for video output.
-- **Menu**: Access FPS setting, Record Camera toggle, Deterministic Playback, Delete All Keys, and Delete All Tracks.
+- **Menu**: FPS, **Record Camera**, **Deterministic Playback**, the exports below, **Delete All Keys** and **Delete All Tracks**.
+
+## Taking the animation to other programs
+In the same menu:
+- **Export to After Effects…**: the camera, the Point lights and any sliders you choose, to put text and footage into the scene.
+- **Export to FBX (3D camera)…**: the camera's path for Cinema 4D, Blender and others.
 
 ## FPS & Frame Remapping
 The kebab menu's **FPS** field changes the project framerate. The toggle below it controls what happens to your existing keyframes:
@@ -147,6 +154,8 @@ Handles scale proportionally so the curve shape is preserved. User-shaped handle
         content: `
 A powerful F-Curve editor for fine-tuning motion dynamics.
 Switch to this mode using the **Curve Icon** in the timeline toolbar.
+
+![The same keys as curves.](help/curve-editor.webp#480x161)
 
 ## Toolbar Tools (Top Left)
 - **Fit View / Selection**: Zooms the view to show all keys or just selected ones.

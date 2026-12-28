@@ -171,30 +171,14 @@ Turn on **Color Correction** for the rest:
     'cam.mode': {
         id: 'cam.mode',
         category: 'UI',
-        title: 'Camera Mode',
+        title: 'Camera & Navigation',
         parentId: 'panel.scene',
         content: `
 > **REQUIRES ADVANCED MODE**
 
-Determines how the camera moves through the fractal.
+**Orbit** turns around the point under your cursor. **Fly** moves freely, with the keys. **Tab** switches between them at any time. All the keys are in **Moving Around**.
 
-## Orbit Mode
-The camera rotates around a pivot point.
-- **Left Click**: Rotate around target.
-- **Right Click**: Pan target.
-- **Scroll**: Zoom in/out.
-- **Precision**: When you release the mouse, the engine automatically re-centers the coordinate system around your new pivot point. This ensures you can zoom infinitely into details without losing floating-point precision.
-
-## Fly Mode
-First-person free flight, similar to a drone or spacecraft.
-- **Left Click Drag**: Mouse look (rotate camera).
-- **WASD**: Move horizontally.
-- **Space/C**: Move Up/Down.
-- **Q/E**: Roll.
-- **Shift**: Speed Boost (4x).
-- **Best For**: Exploration, cinematic fly-throughs, and navigating inside tunnels.
-
-> **Note**: In Fly mode with the timeline open, the Space key only triggers play/pause when hovering over the timeline. Otherwise it moves the camera up.
+Below it are the camera's **Absolute Position** and **Rotation**, as numbers you can type and keyframe.
 `
     },
     'cam.rotation': {
@@ -219,19 +203,18 @@ The rotation values are shown as three angles (one per axis). You can **right-cl
     'cam.fov': {
         id: 'cam.fov',
         category: 'UI',
-        title: 'Field of View (FOV)',
+        title: 'Projection and Field of View',
         parentId: 'panel.scene',
         content: `
-Controls the zoom angle of the camera lens (in degrees).
+The camera's lens, in the **Scene** tab.
 
-- **High FOV (90°+)**: "Fish-eye" look. Increases sense of speed and scale. Great for flying inside tunnels.
-- **Low FOV (10°-30°)**: "Telephoto" look. Flattens depth. Great for macro photography of small details.
-- **Standard (60°)**: Natural human vision balance.
+![The same view through each projection.](help/projections.webp#480x158)
 
-## Projection Modes
-- **Perspective (Default)**: Standard 3D perspective projection using FOV.
-- **Orthographic**: Parallel projection with no perspective distortion. Uses **Ortho Scale** instead of FOV to control the visible area.
-- **360 Skybox**: Renders a full 360° equirectangular panorama. Useful for VR content or environment maps.
+- **Perspective**: what an eye or a camera sees. **Field of View** is how much fits in: 60° is natural, 90° and more feels vast and fast, 20° flattens the scene like a long lens.
+- **Orthographic**: no perspective at all, like a drawing. **Ortho Scale** sets how much fits in.
+- **360° Skybox**: everything around you in one picture, twice as wide as it is high. For VR and as an environment image.
+
+**Dolly Link** moves the camera as you change the Field of View, so that the subject keeps its size and only the depth changes.
 `
     },
     'cam.position': {
@@ -247,49 +230,6 @@ The raw coordinate of the camera in fractal space.
 ## Precision Note
 Due to the "Infinite Zoom" engine, this value combines the **Offset** (the position of the universe) and the **Local Camera** (relative position).
 Editing these values directly allows for precise teleportation, but be careful: large jumps may land you inside solid geometry (black screen).
-`
-    },
-    'scene.geometry': {
-        id: 'scene.geometry',
-        category: 'UI',
-        title: 'Geometry & Transforms',
-        parentId: 'panel.formula',
-        content: `
-Controls the spatial transformations and geometric modifications applied to the fractal before or during iteration.
-
-## Julia Mode
-Switches from **Mandelbrot** mode (where C = position) to **Julia** mode (where C = constant).
-- **Julia X/Y/Z**: The 3D Julia constant. Changing these morphs the fractal shape smoothly.
-- **Tip**: Find an interesting area in Mandelbrot mode, then toggle Julia and adjust the constant to "freeze" that region.
-
-## Pre-Rotation
-Rotates the entire coordinate space before the fractal iteration begins.
-- **Rot X / Y / Z**: Euler angles (degrees). Creates tilted, diagonal versions of the fractal.
-- **Master Toggle**: Enables/disables all pre-rotation at once.
-
-## Burning Mode
-Applies absolute value (\`abs()\`) to coordinates before iteration, creating the "Burning Ship" variant of any formula. Produces sharp, angular structures.
-
-## Hybrid Box (Fold System)
-Injects a geometric folding operation into the fractal iteration loop. The fold runs *before* the main formula step each iteration.
-
-### Fold Types
-- **Standard**: Classic Mandelbox box fold + sphere fold.
-- **Half**: One-sided fold (reflects only positive side).
-- **Tetra**: Tetrahedral reflection folds (Sierpinski-like).
-- **Octa**: Octahedral reflection folds.
-- **Icosa**: Icosahedral/dodecahedral folds (golden ratio reflections).
-- **Menger**: Axis-sorting Menger sponge fold.
-- **Mirror**: Simple axis-aligned mirror.
-- **Decoupled**: Independent per-axis fold limits.
-- **Kali**: Kali's abs-inversion fold.
-
-### Hybrid Controls
-- **Fold Iterations**: How many fold passes per formula iteration.
-- **Scale / MinR / FixedR**: Standard Mandelbox-type fold parameters.
-- **Skip / Swap**: Skip the first N iterations, or swap fold/formula order.
-- **Add C**: Whether to add the constant C after folding (affects convergence).
-- **Shift / Rotation**: Per-fold spatial offsets and rotations.
 `
     },
     'dof.settings': {

@@ -83,6 +83,8 @@ You can load two audio files into **Track A** and **Track B**. Each deck has its
         content: `
 A **Link** connects a slice of the audio spectrum to a fractal parameter.
 
+![One link and its settings.](help/audio-link.webp#480x423)
+
 ## Creating Links
 - **Double-click** on the spectrum to create a new modulation box.
 - Use the **"+ Add New Link"** button below the spectrum.

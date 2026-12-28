@@ -1,4 +1,3 @@
-
 import { HelpSection } from '../../../types/help';
 
 export const GETTING_STARTED_TOPICS: Record<string, HelpSection> = {
@@ -7,93 +6,87 @@ export const GETTING_STARTED_TOPICS: Record<string, HelpSection> = {
         category: 'Getting Started',
         title: 'Welcome to GMT',
         content: `
-GMT is a real-time **3D fractal renderer** that runs entirely in your browser. You can explore infinite mathematical structures, sculpt their appearance with physically-based lighting and coloring, animate them, and export your work — no install required.
+GMT draws **3D fractals** in your browser, live. Fly through them, change their shape, light and colour them, animate them, and save pictures and videos. There is nothing to install.
 
-## What You Can Do
-- **Explore** dozens of built-in fractal formulas (Mandelbulb, Mandelbox, Apollonian, Julia sets, and many more)
-- **Sculpt** surface detail using parameters A–F on each formula
-- **Light** your scene with point lights and sun lights, complete with shadows and ambient occlusion
-- **Color** surfaces using palette mapping, orbit traps, or custom gradients
-- **Animate** any parameter over time with the Timeline
-- **Export** scenes as shareable GMF files, Smart PNG snapshots, or high-quality mesh exports
+## Your first minutes
+1. **Drag** the picture to turn the fractal. **Scroll** to move closer.
+2. In the **Formula** tab on the right, drag a slider to change the shape.
+3. Click the formula's name and pick another one.
+4. Click the square at the left of the light bar, at the top, and choose a **Look**.
+5. Press **Alt + S** to save a picture. Open that picture in GMT again and the whole scene comes back.
 
-## Quick Start
-1. The fractal renders immediately on load — you're already inside it.
-2. **Left-click and drag** the viewport to orbit the camera.
-3. Open the **Formula** panel (right side) and try changing the formula from the dropdown.
-4. Drag the **A–F sliders** to reshape the fractal.
-5. Hit the **Camera Icon** in the top bar to save a snapshot.
-
-Right-click any control to get context-sensitive help for that specific feature.
+## Finding help
+- **Right-click** almost any control for its help page.
+- Press **H** to show or hide the short hints in the panels.
+- The **?** menu has four **lessons** that you do in the app itself. They take a few minutes each.
 `
     },
     'gs.navigation': {
         id: 'gs.navigation',
         category: 'Getting Started',
-        title: 'Navigating the Viewport',
+        title: 'Moving Around',
         parentId: 'gs.welcome',
         content: `
-GMT has two camera modes. Press **Tab** to switch between them.
+There are two ways to move. Press **Tab** to switch between them.
 
-## Orbit Mode (default)
-Rotate around a fixed point in space — great for inspecting a fractal from all sides.
+## Orbit
+For looking at something from all sides. It turns around the point under your cursor.
+- **Left drag**: turn
+- **Right drag**: slide sideways
+- **Scroll**, or **middle drag**: closer and farther
+- **Q** and **E**: roll
 
-- **Left Drag**: Rotate
-- **Right Drag**: Pan
-- **Scroll**: Zoom in/out
-- **Q / E**: Roll the camera
+## Fly
+For going inside.
+- **W A S D**: forward, left, back, right
+- **Space** and **C**: up and down
+- **Drag**: look around
+- **Scroll**: set the speed. **Shift** makes it 4 times faster while you hold it.
+- **Q** and **E**: roll
 
-## Fly Mode
-Free-fly through the fractal like a spaceship — essential for exploring deep interiors.
+You slow down by yourself near a surface, so you can keep going in.
 
-- **W / S**: Move forward / backward
-- **A / D**: Strafe left / right
-- **Space / C**: Ascend / descend
-- **Mouse Drag**: Steer (look around)
-- **Scroll**: Adjust fly speed
-- **Shift**: 4× speed boost
-- **Q / E**: Roll the camera
-
-## Tips
-- Fractals are **infinitely detailed** — zoom in far enough and new structures appear.
-- If you get lost, open the **Camera Manager** (camera icon in the top bar → Camera Manager) to reset to a saved slot or use **Reset Position**.
-- **Ctrl + Shift + Z / Y** undoes and redoes camera moves independently of parameter history.
+## If you get lost
+- The buttons that appear above the **DST** readout take you back when nothing is in view. DST is the distance to the surface in front of you.
+- **Ctrl + Shift + Z** undoes the last camera move. It has its own history, apart from your settings.
+- **Reset Position**, in the camera menu, goes back to the formula's opening view.
+- **Ctrl + 1** to **9** remembers a view, and **1** to **9** goes back to it.
 `
     },
     'gs.ui_layout': {
         id: 'gs.ui_layout',
         category: 'Getting Started',
-        title: 'Understanding the UI',
+        title: 'What Is Where',
         parentId: 'gs.welcome',
         content: `
-## Top Bar
-The **Top Bar** spans the full width at the top of the screen:
-- **Left (Render Tools)**: Logo, render status indicator, quality and accumulation controls
-- **Center (Light Studio)**: Quick access to your light slots — click any orb to open its settings, hover to adjust
-- **Right**: Camera & Snapshot (camera icon), System Menu (hamburger ≡), Help Menu (?)
+![The GMT window.](help/window.webp#480x300)
 
-## Right Dock (Control Panels)
-The **right side panel** is the main control deck, organized into tabs:
+- **1, the picture's controls**: speed, quality, path tracing and high-res renders.
+- **2, the light bar**: the environment, your lights and the shadows.
+- **3, menus**: save, share, camera, files, settings and help.
+- **4, the panels**: everything about the scene, in tabs.
+- **5, the left panels**: the camera manager and audio. Folded away until you need them.
+- **6, the timeline**: animation. The button, or **T**, opens it.
 
-| Tab | What it controls |
-|-----|-----------------|
-| **Formula** | Active formula, parameters A–F, iteration settings |
-| **Graph** | Node-based formula builder (Modular formula mode) |
-| **Scene** | Background, environment, fog |
-| **Shader** | Surface coloring, orbit traps, materials |
-| **Gradient** | Color palette editor |
-| **Quality** | Ray marching quality, step count, accuracy |
+## The top bar
+![The left end of the top bar (above) and the right end (below).](help/top-bar.webp#480x195)
 
-Additional panels (**Light**, **Audio**, **Drawing**) can be opened from the System Menu or their respective feature areas.
+- **Project name**: click to change it. Your files are named after it.
+- **Quality**: how the picture is drawn while you work. See **Viewport Quality**.
+- **Adaptive**: draws fewer pixels while you move, so that moving stays smooth.
+- **Path tracing**: slower, with true light and reflections.
+- **Region**: keeps improving only the part you mark.
+- **High-res**: renders a picture larger than your screen.
 
-## Left Dock
-The **left dock** is hidden by default. It opens when you activate specific panels — the **Camera Manager** and the **Engine** panel live here. These can also be floated or moved to the right dock.
+## The tabs on the right
+- **Formula**: the shape, weaves and LFOs.
+- **Scene**: lens, blur, fog, exposure and effects.
+- **Shader**: what the surface is made of, glow and ambient occlusion.
+- **Gradient**: colour.
+- **Quality**: how carefully the rays are traced, and the picture's size.
+- **Light**: every light in one place. Only in **Advanced Mode** (the **\`** key).
 
-## Formula Workshop
-The **Formula Workshop** is a code editor for formulas. Open it via the formula dropdown in the Formula panel. It supports both native **GLSL** formulas and imported **Fragmentarium (.frag)** files.
-
-## Timeline (Bottom)
-Press **T** to show/hide the animation **Timeline**. Add tracks by right-clicking any parameter's animation icon in the panels.
+Drag a tab to move it to the other side, or let it float.
 `
     },
     'gs.formulas': {
@@ -102,53 +95,44 @@ Press **T** to show/hide the animation **Timeline**. Add tracks by right-clickin
         title: 'Choosing a Formula',
         parentId: 'gs.welcome',
         content: `
-The **formula** defines the mathematical shape of the fractal. GMT ships with over 40 built-in formulas.
+The **formula** is the mathematics that makes the shape. Click its name at the top of the **Formula** tab to choose another.
 
-## Switching Formulas
-- Open the **Formula** panel (right dock) and use the dropdown to pick a formula.
-- Formulas are grouped by type (classic, polyhedra, Julia variants, etc.)
-- Many formulas include presets that configure parameters and scene settings together.
+![The formula picker.](help/formula-picker.webp#480x352)
 
-## Parameters A – F
-Every formula exposes up to 6 named parameters (shown as **A, B, C, D, E, F** in the UI). These map to the formula's internal constants and dramatically change the shape.
+- **Start typing** to search everything at once. **Enter** takes the first match.
+- The **die** picks one for you.
+- Under **Catalog** are more than 400 formulas and scenes from Mandelbulb3D, Fragmentarium and the DEC collection.
+- **Curated Gallery** has finished scenes by other people. **My Fractals** has the ones you submitted, once you sign in.
 
-- Drag sliders to explore the parameter space.
-- Right-click any slider to reset it, copy its value, or jump to its help entry.
+Picking a formula also brings its own lights, colours and camera. To keep yours, turn on **Lock Scene Settings** in the **☰** menu beside the name.
 
-## Formula Workshop
-The **Formula Workshop** lets you write or import custom formulas:
-- Supports native **GLSL** shader formulas
-- Supports **Fragmentarium (.frag)** files — imported and converted automatically
-- Open it from the formula dropdown or the System Menu
+## Changing the shape
+Each formula has its own sliders. The same menu can **Randomize** them, and **Reset to Default** puts them back.
+
+To mix formulas, open **Weave formulas** below the sliders. To write or import one, open the **Formula Workshop**.
 `
     },
     'gs.saving': {
         id: 'gs.saving',
         category: 'Getting Started',
-        title: 'Saving & Sharing Your Work',
+        title: 'Saving and Sharing',
         parentId: 'gs.welcome',
         content: `
-## Save a Scene (.gmf)
-**System Menu → Save Preset** saves a **.gmf** file containing everything: the formula, all parameters, camera position, lighting, animations. Load it back with **System Menu → Load Preset**.
+Everything is in the **File** menu, the folder at the top right.
 
-## Smart PNG Snapshots
-Click the **Camera Icon** in the Top Bar to take a snapshot. The image is a standard PNG, but the full scene state is invisibly embedded inside it.
+![The File menu.](help/file-menu.webp#230x432)
 
-- Share the PNG file directly (Discord, email, cloud storage) to let others load your exact scene.
-- **Warning**: Social media platforms strip this metadata. The image will look fine but won't restore the scene.
+- **Save Scene (PNG)**, or **Alt + S**: a picture with the whole scene hidden inside it. Load the picture to get the scene back. This is the easiest way to keep your work.
+- **Save Scene (GMF)**: the scene alone, as a small text file.
+- **Save Image (JPG)**: only a picture.
+- **Load Scene**: opens a PNG or a GMF. You can also drop the file on the window. The **gear** beside it lets you load only some parts, such as the lights or the colours.
+- **Autosave**: keeps a copy in this browser as you work. After a crash, **Restore Last Session** appears in this menu.
 
-## Share Links
-The **System Menu** has a copy link option that encodes the current scene into a URL. Anyone with the link can open it in GMT.
+## Sharing
+- **Copy Share Link** puts the scene online and copies its link. Anyone with the link can open it, and it is listed nowhere. It works for every scene, imported formulas and animations too.
+- **Submit to Gallery** offers the scene for the public gallery. For this you sign in.
 
-- Formulas written in the Formula Workshop are **too large** for URL sharing — save as GMF instead.
-- Very complex animations may have keyframes stripped automatically to fit within URL limits (a warning appears).
-
-## Camera Slots
-Save and recall up to 9 camera positions using keyboard shortcuts:
-- **Ctrl + 1–9**: Save current camera view to slot 1–9 (creates slot if empty, overwrites if occupied)
-- **1–9**: Instantly recall the camera saved in that slot
-
-Camera slots are also visible and manageable in the **Camera Manager** panel (camera icon → Camera Manager). They are saved inside your scene file when you export.
+Social media sites remove the hidden scene from a PNG. To pass on the scene itself, send the file or a share link.
 `
     }
 };

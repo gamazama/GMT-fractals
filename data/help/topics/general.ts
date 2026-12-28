@@ -1,34 +1,16 @@
-
 import { HelpSection } from '../../../types/help';
 
 export const GENERAL_TOPICS: Record<string, HelpSection> = {
     'general.undo': {
         id: 'general.undo',
         category: 'General',
-        title: 'Undo & History',
+        title: 'Undo',
         content: `
-The application uses **Three Separate History Stacks** to manage state.
-This separation ensures that navigating the world doesn't undo your careful parameter tuning, and vice versa.
+There are three histories, so undoing one thing never undoes another.
 
-## 1. Parameter History (Global)
-Tracks changes to sliders, colors, checkboxes, and formula settings.
-- **Undo**: **Ctrl + Z**
-- **Redo**: **Ctrl + Y**
-- **Scope**: Any change made in the Control Deck (Formula, Light, Shading, etc).
-
-## 2. Camera History (Navigation)
-Tracks your movement in 3D space (Orbit and Fly modes).
-- **Undo**: **Ctrl + Shift + Z**
-- **Redo**: **Ctrl + Shift + Y**
-- **Why?** Navigation generates thousands of micro-updates. Separating this prevents the "Parameter Undo" from getting clogged with camera moves.
-- **UI Access**: You can also use the Undo/Redo buttons in the **Camera Menu** (Camera Icon in Top Bar).
-
-## 3. Timeline History (Animation)
-Tracks keyframes, tracks, and sequence data.
-- **Undo**: **Ctrl + Z** (Context Sensitive)
-- **Redo**: **Ctrl + Y** (Context Sensitive)
-- **Context**: This stack is active when your mouse is hovering over the **Timeline Panel**. If you move the mouse away, Ctrl+Z reverts to Parameter Undo.
-- **Fallback**: If the timeline undo stack is empty, Ctrl+Z will fall through to Parameter Undo even while hovering the timeline.
+- **Settings**: **Ctrl + Z** and **Ctrl + Y**, or the arrows in the top bar. Every slider, colour and switch.
+- **Camera**: **Ctrl + Shift + Z** and **Ctrl + Shift + Y**, or the camera menu. Every move of the view.
+- **Animation**: **Ctrl + Z** and **Ctrl + Y** while the mouse is over the **timeline**. Keys and tracks. When there is nothing left to undo there, the same keys undo your settings.
 `
     },
     'general.shortcuts': {
@@ -36,43 +18,40 @@ Tracks keyframes, tracks, and sequence data.
         category: 'General',
         title: 'Keyboard Shortcuts',
         content: `
-## Navigation (Fly Mode)
-- **W / S**: Move Forward / Backward
-- **A / D**: Strafe Left / Right
-- **Space**: Move Up (Ascend)
-- **C**: Move Down (Descend)
-- **Q / E**: Roll Camera Left / Right
-- **Shift**: Speed Boost (4x)
-- **Mouse Drag**: Look around (Steer)
-- **Scroll**: Adjust Fly Speed
+On a Mac, use **Cmd** where this says Ctrl for undo, redo and the camera slots.
 
-## Navigation (Orbit Mode)
-- **Left Drag**: Rotate around target
-- **Right Drag**: Pan camera
-- **Scroll**: Zoom In / Out
-- **Q / E**: Roll Camera
+## Everywhere
+- **Tab**: Orbit or Fly
+- **T**: timeline
+- **Space**: play and pause. In Fly mode Space goes up instead, unless the mouse is over the timeline.
+- **H**: hints in the panels
+- **\` (Backtick)**: Advanced Mode
+- **B**: hide the interface. **Esc** or **B** brings it back.
+- **Esc**: close what is open, or cancel what you are picking
+- **Alt + S**: save a PNG with the scene inside
 
-## History & Undo
-- **Ctrl + Z**: Undo Parameter Change
-- **Ctrl + Y**: Redo Parameter Change
-- **Ctrl + Shift + Z**: Undo Camera Movement
-- **Ctrl + Shift + Y**: Redo Camera Movement
+## Undo
+- **Ctrl + Z** and **Ctrl + Y**: settings, or the animation when the mouse is over the timeline
+- **Ctrl + Shift + Z** and **Ctrl + Shift + Y**: camera moves
 
-## Camera Slots
-- **Ctrl + 1 – Ctrl + 9**: Save current view as camera slot 1–9 (creates if empty, overwrites if occupied)
-- **1 – 9**: Recall camera from slot 1–9
-- Slots are displayed and manageable in the **Camera Manager** panel (Camera icon → Camera Manager)
+## Camera slots
+- **Ctrl + 1** to **Ctrl + 9**: keep this view
+- **1** to **9**: go back to it
 
-## Tools & UI
-- **Tab**: Toggle between Orbit and Fly camera modes
-- **T**: Toggle Timeline Panel
-- **H**: Toggle UI Hints (Tooltip overlay)
-- **\` (Backtick)**: Toggle Advanced Mode (show/hide advanced controls)
-- **B**: Toggle Broadcast Mode (clean feed — hides all UI overlays)
-- **Esc**: Cancel Focus Picking / Close Menus / Deselect / **Exit Broadcast Mode** (important — Broadcast Mode hides all UI, so Esc is the way out!)
-- **Space** (non-fly mode): Play / Pause animation
+## Orbit
+- **Left drag**: turn. **Right drag**: slide. **Scroll** or **middle drag**: closer and farther.
+- **Q** and **E**: roll
 
-> **Note on Space in Fly Mode**: When the Timeline is open, Space only plays/pauses the animation if your mouse is hovering over the Timeline panel. Otherwise, Space is used for ascending in Fly Mode.
+## Fly
+- **W A S D**: move. **Space** and **C**: up and down. **Q** and **E**: roll.
+- **Drag**: look around. **Scroll**: speed. **Shift**: 4 times faster.
+
+## On a slider
+- **Shift + drag**: 10 times faster. **Alt + drag**: 10 times finer.
+
+## In the curve editor
+- **A**: select all keys. **Alt + A**: select none. **F**: fit the view.
+- **Ctrl + C** and **Ctrl + V**: copy and paste keys. **Delete**: remove them.
 `
     },
     'general.disclaimer': {
@@ -84,7 +63,7 @@ Tracks keyframes, tracks, and sequence data.
 This software is provided as-is for educational and creative purposes. Young users should have parental guidance when using internet-connected features.
 
 ## AI & Human Verification
-This application was created through a collaboration between Artificial Intelligence and Human Engineering. 
+This application was created through a collaboration between Artificial Intelligence and Human Engineering.
 While rigorous verification processes are in place:
 - Both AI and Humans are fallible.
 - The software may contain errors, bugs, or inaccuracies.
@@ -94,29 +73,26 @@ While rigorous verification processes are in place:
     'general.files': {
         id: 'general.files',
         category: 'General',
-        title: 'File Import & Export',
+        title: 'Files and Share Links',
         content: `
-## GMF Files (.gmf) — Primary Save Format
-GMT saves scenes as **.gmf** files (GPU Mandelbulb Format). These are human-readable text files containing both the formula shader code and the full scene state (camera, lighting, features, animations).
-- **Save**: System Menu → Save Preset (saves as \`.gmf\`)
-- **Load**: System Menu → Load Preset (opens a file picker)
-- **Self-contained**: Imported/custom formulas are embedded in the file, so they work in any session
-- **AI-editable**: The GLSL shader code is plain text with an API reference — LLMs can read and modify formulas directly
+Saving, loading and sharing are in the **File** menu. See **Saving and Sharing** for how to use them. This page says what is in each file.
 
-## Smart PNGs (Steganography)
-When you save a **Snapshot** (via the Camera Icon in the Top Bar), the application embeds the full scene data (in GMF format) into the image metadata. On desktop, clicking the camera icon takes a snapshot directly.
-- **Load**: Use System Menu → Load Preset and select the PNG file to restore the scene instantly.
-- **Safety**: The visual image is standard PNG. The data is hidden in an \`iTXt\` chunk.
-- **Warning**: Social media platforms (Twitter, Facebook, etc.) strip this metadata. Share the file directly (Discord, Drive, Email) to preserve the data.
+## PNG with the scene inside
+**Save Scene (PNG)**, or **Alt + S**. An ordinary picture that also carries the whole scene: formula, camera, lights, colours, animation. Load it in GMT to go on working.
 
-## Shareable URLs
-You can share your scene via the URL bar.
-- **Copy Link**: Use the link icon in the System Menu, or the standalone link button in the Top Bar.
-- **Imported formulas**: URL sharing is not available for Workshop-imported formulas (the shader code is too large for URLs). The tooltip will show "N/A (Imported)".
-- **Limits**: Browsers have a URL limit (approx 4096 characters). If your scene is too complex (e.g., thousands of keyframes), the app will automatically **strip animation data** to generate a working link. A warning "(Anims Removed)" will appear.
+Many websites and chat apps shrink pictures, and the scene is lost. If someone can't load your PNG, send it as a file or use a share link.
 
-## Legacy JSON (.json)
-Older \`.json\` preset files can still be loaded for backward compatibility, but GMT no longer saves in this format.
+## GMF
+**Save Scene (GMF)**. The scene and the formula's own code as readable text. An imported or woven formula travels with it. You can also give it to an AI assistant to change the formula: see **Modify with AI…** in the **☰** menu beside the formula's name.
+
+## Share link
+**Copy Share Link** keeps a copy of the scene online and gives you its address. Later changes to your scene do not change the link. Copy a new one for the new version.
+
+## Other programs
+- **Mandelbulb3D scene (.m3p)** and **Fragmentarium formula (.frag)** are under **Import**.
+- **Mesh Export…** (Advanced Mode, in the System menu) turns a fractal into a 3D model.
+- The camera's movement can go to After Effects or a 3D program: see the menu in the **timeline**.
+- Old **.json** presets still load.
 `
     }
 };

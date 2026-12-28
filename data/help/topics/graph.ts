@@ -7,78 +7,39 @@ export const GRAPH_TOPICS: Record<string, HelpSection> = {
         category: 'Graph',
         title: 'Modular Graph Editor',
         content: `
-The **Modular Formula** lets you build your own fractal equation by chaining operations together visually — no code required.
+Build your own formula from blocks, without code. Pick **Modular** in the formula picker and the **Graph** panel opens on the left.
 
-## How it works
-Standard formulas (like Mandelbulb) are fixed loops:
-$z \\to z^8 + c$
+![The Amazing Box, built from four blocks.](help/node-graph.webp#360x564)
 
-The Graph lets you insert, reorder, and combine steps freely:
-$z \\to Rotate \\to BoxFold \\to Scale \\to z^8 + c$
+A point in space enters at **Input (Z)**, goes down through each block, and comes out at **Output (Distance)**. The whole chain is repeated for every iteration.
 
-The result compiles to GLSL on the fly and replaces the formula shader.
+## Starting
+Choose a finished chain under **Load**, change it, and press **COMPILE**. The button pulses while there are changes it has not built yet. Sliders work at once and need no compile.
 
-## Node Categories
-- **Utils**: Comment/Note (documentation inside the graph), Add C (Julia/Pixel mode).
-- **Transforms**: Scale (Mult), IFS Scale (Homothety), Rotate, Translate, Modulo (Repeat).
-- **Folds**: Amazing Fold, Abs (Mirror), Box Fold, Sphere Fold, Plane Fold, Menger Fold, Sierpinski Fold.
-- **Fractals**: Mandelbulb.
-- **Primitives**: Sphere, Box. These write an SDF distance value that can override the iterative DE.
-- **Distortion**: Twist (Z), Bend (Y), Sine Wave.
-- **Combiners (CSG)**: Union, Subtract, Intersect, Smooth Union, Mix (Lerp). These take **two inputs** (A and B) and merge them.
+## Adding a block
+1. Pick it under **Add**, or right-click the empty background.
+2. Click a **connection** to put the block into it, or click the background to place it loose.
+3. **Esc** cancels.
 
-## Adding Nodes
+- **Transforms**: scale, rotate, move, and repeat space.
+- **Folds**: mirrors that make box, sponge and pyramid shapes.
+- **Fractals**: the Mandelbulb's own step.
+- **Primitives**: a plain sphere or box.
+- **Distortion**: twist, bend and waves.
+- **Combiners**: join two branches. They have two inputs, **A** and **B**, so they can't go into a connection: place them loose and wire them.
+- **Add C**: adds the point's own position. Most fractals need it once, at the end.
 
-**Ghost Insert Mode** — the recommended way to add nodes:
-1. Select a node type from the **"Add:"** dropdown, or pick one from the **right-click context menu**.
-2. The cursor becomes a crosshair and a ghost tooltip follows your mouse.
-3. **Click an existing connection** (highlighted in cyan) to insert the node between those two nodes — the old edge is automatically split into two.
-4. **Click empty canvas** to place the node freely at that position.
-5. **Escape** to cancel without placing.
+## Wiring
+- Drag from the dot under a block to the dot on top of another.
+- Right-click a connection to remove it.
+- The **✕** on a block removes it and joins its neighbours. **Delete** removes it and leaves the gap.
+- The checkbox turns a block off without removing it.
 
-> CSG/Combiner nodes (which need two inputs) can't be edge-inserted — click the canvas instead.
+## Two extras on each block
+- **The small list beside a slider** ties it to one of the scene's sliders, **A** to **F**. That slider then appears in the Formula tab, where you can keyframe it.
+- **Logic / Condition** runs the block only on some iterations. **Interval** 3 with **Starting Iteration** 1 runs on 1, 4, 7 and so on.
 
-## Wiring / Connections
-- Drag from a **bottom handle** (output) to a **top handle** (input) to connect nodes.
-- CSG nodes have **two top handles**: A (left) and B (right).
-- The chain starts at **Input Z** and ends at **Output Distance**.
-- **Right-click** a connection line to remove it.
-- Cycles are prevented — you can't wire a node's output back into its own chain.
-- **Deleting a node** (via × or right-click → Delete) automatically reconnects its parent to its child if both exist and the node has a single input (non-CSG).
-
-## Editor Controls
-- **Auto Compile**: When checked, the shader recompiles automatically after every structural change.
-- **COMPILE**: Forces a manual recompile. Pulses when Auto Compile is off and changes are pending.
-- **Backspace / Delete**: Remove selected nodes (no auto-reconnect — use the × button for that).
-- **Ctrl+Z / Ctrl+Y**: Undo / Redo graph changes, including node positions.
-- **Scroll**: Zoom in/out (0.1× to 4×). Zoom level and pan position are preserved when switching tabs.
-- **MiniMap**: Color-coded overview in the corner. Node colors match their category.
-
-## Per-Node Controls
-- **Enable/Disable checkbox** (in the node header): Temporarily bypasses the node without deleting it. The card dims to show it's inactive.
-- **× button**: Deletes the node and reconnects its chain if possible.
-- **Right-click** the node header: Opens a context menu with Delete and help options.
-
-## Node Parameters
-Each node exposes sliders for its parameters. Two extras are available per slider:
-
-**Binding (A–F dropdown):**
-Set the dropdown next to any slider to **A, B, C, D, E, or F** to link that parameter to the corresponding global formula slider.
-- The bound parameter is driven by the global slider instead of its own value.
-- Global sliders are animatable via the Timeline — binding lets you keyframe complex graph parameters.
-- Select **—** to clear the binding.
-- Bound parameters display as **cyan** with a \`(-> ParamX)\` label.
-
-**Logic / Condition (collapsible section at the bottom of each node):**
-Make a node execute only on certain fractal iterations:
-- **Interval**: The node fires every N iterations (e.g., 3 = every third iteration).
-- **Starting Iteration**: Which iteration in the cycle to start on (0-based, up to Interval − 1).
-- Example: Interval 3, Start 1 → runs on iterations 1, 4, 7, 10, …
-- Enable with the checkbox. Dragging the sliders updates in real time — no recompile needed.
-
-## Presets
-Use the **"Load:"** dropdown to load pre-built node chains as a starting point:
-- **Mandelbulb (Standard)**, **Amazing Box**, **MixPinski**, **Menger Sponge**, **Kleinian**, **Marble Marcher**
+**Scroll** zooms, a drag on the background moves the view, and **Ctrl + Z** undoes.
 `
     }
 };

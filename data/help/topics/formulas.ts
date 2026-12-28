@@ -7,22 +7,31 @@ export const FORMULA_TOPICS: Record<string, HelpSection> = {
         category: 'Formulas',
         title: 'Active Formula',
         content: `
-The formula is the mathematical equation that generates the 3D fractal shape. Different formulas produce radically different structures — from organic bulbs to architectural grids to alien landscapes.
+The **formula** is the mathematics that makes the shape. Click its name to open the picker.
 
-## How to Switch Formulas
-Open the **Formula** dropdown at the top of the sidebar. You will see a gallery with **thumbnail previews** of each fractal, organized by category. Click any thumbnail to load that formula with its default settings. To jump straight to a formula, just **start typing its name** — the search box at the top filters the gallery as you type.
+![The formula picker.](help/formula-picker.webp#480x352)
 
-You can also **import .gmf formula files** — these are saved scenes that include both the formula and all its parameter settings. Drag a .gmf file into the app window or use the Load button.
+**Start typing** to search. **Enter** takes the first match, the arrow keys move, and **Esc** closes. The **die** picks one for you.
 
-## Categories
-- **Featured Fractals**: The Mandelbulb and other power-based fractals — the classic shapes that started 3D fractal art.
-- **Geometric & Folding**: Box folds, Sponges, Polyhedra, and IFS fractals — architectural, crystalline, and grid-based structures.
-- **Hybrids & Experiments**: Formulas that combine folding with power functions, cyclic feedback, or novel mappings for unusual shapes.
-- **Systems**: The **Modular Builder**, where you construct your own fractal by chaining operations together.
-- **Mandelbulb3D**: a library of formulas converted from the classic Mandelbulb3D program. While this group is active you can also **import your own .m3p parameter files**.
+## Built in
+- **Power Fractals**: the Mandelbulb and its relatives, round and organic.
+- **Box & Folds**: Mandelboxes, architecture and machinery.
+- **Menger & IFS**: sponges and pyramids.
+- **Polyhedra**: crystals.
+- **Kleinian / Apollonian**: bubbles, lace and endless halls.
+- **Hybrids & Experimental**: 3D Julia sets and other rare ones.
 
-## Want more formulas?
-Open the **Formula Workshop** to browse hundreds of community fractals from Fragmentarium and the Distance Estimator Compendium. Right-click inside the Workshop for a dedicated help topic.
+## More
+- **Modular**: build your own from blocks. See **Modular Graph Editor**.
+- **Workshop**: write or import one. See **Formula Workshop**.
+- **Mandelbulb3D**, **Fragmentarium** and **DEC**: collections from other programs. While one is open, buttons at the bottom import your own files.
+- **Curated Gallery** and **My Fractals**: finished scenes.
+
+## The ☰ menu
+- **Lock Scene Settings**: a new formula keeps your lights, colours and camera.
+- **Randomize**: new values for the sliders. **Random Strength** sets how far they go.
+- **Reset**: back to the plain defaults, or to the formula's own preset.
+- **Modify with AI…**: copies the formula with instructions, to paste to an AI assistant. **Load formula from clipboard** brings its answer back.
 `
     },
     'panel.workshop': {
@@ -44,14 +53,14 @@ Click any result to load it; the scene updates immediately.
 
 Each formula in the library has a small colored badge. It tells you how the formula will behave:
 
-- **Green "Iteration"** — the formula runs as a per-iteration step inside the engine's main loop. That means you can use it as a primary or secondary formula in the **Interlace** feature, and combine it with engine folds (hybrid box fold, sphere fold, burning ship). This is the richer mode for building hybrid and layered fractals.
-- **Cyan "Standalone"** — the formula is a self-contained distance estimator that runs as a single unit. Renders correctly on its own, but **can't be interlaced** with another formula or mixed with engine folds.
+- **Green "Iteration"** — the formula runs as a per-iteration step inside the engine's main loop. That means you can **weave** it with other formulas. This is the richer mode for building hybrid and layered fractals.
+- **Cyan "Standalone"** — the formula is a self-contained distance estimator that runs as a single unit. Renders correctly on its own, but **can't be woven** with another formula. **weavable only**, at the top, hides these.
 
 This distinction mostly matters when you're building hybrid or layered fractals. If you're just exploring, either badge is a fine pick — both render.
 
 ## Custom imports
 
-Paste \`.frag\` or GLSL source directly into the editor in the Workshop, or drop a file into the window. GMT auto-detects the formula's shape and maps its parameters to on-screen sliders so you can tweak them like a built-in.
+Paste \`.frag\` or GLSL source directly into the editor in the Workshop, or press **Load File**. GMT auto-detects the formula's shape and maps its parameters to on-screen sliders so you can tweak them like a built-in.
 
 ## Advanced controls
 
@@ -67,13 +76,15 @@ Paste \`.frag\` or GLSL source directly into the editor in the Workshop, or drop
     'formula.transform': {
         id: 'formula.transform',
         category: 'Formulas',
-        title: 'Local Rotation (Pre-Transform)',
+        title: 'Local Rotation',
         content: `
-Rotates the coordinate system $(x,y,z)$ *before* the fractal formula is applied.
+Turns space inside the formula, instead of turning the camera. In the **Formula** tab.
 
-## Why use this?
-- **Orientation**: Rotates the fractal object itself, rather than moving the camera around it. This is useful for aligning the fractal with lighting or fog.
-- **Symmetry**: Changing the input rotation can drastically change the shape of box-folded fractals (like Amazing Box or Menger Sponge) because the folding planes are axis-aligned. Rotating the space causes the folds to cut at diagonal angles.
+- **Pre Rotation**: before each step of the formula. Small angles already change the shape a lot, most of all on box and sponge fractals, whose folds then cut at a slant.
+- **Post Rotation**: after each step.
+- **World Rotation**: turns the finished fractal, without changing its shape. Use it to set the fractal straight against the light or the floor.
+
+Right-click the control for degrees or radians.
 `
     }
 };

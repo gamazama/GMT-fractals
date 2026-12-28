@@ -159,7 +159,7 @@ How a Point light fades with distance. Directional lights and Suns do not fade.
         content: `
 Each light has its own **Cast Shadows** switch, and its **Size** sets how soft its shadow is (0 is crisp). See **Light Size**. What all shadows share is behind the **shadow button** in the light bar.
 
-![The shadow button in the light bar opens these settings.](help/shadow-panel.webp#209x203)
+![The shadow button in the light bar opens these settings.](help/shadow-panel.webp#208x161)
 
 - **ON / OFF**: all shadows at once.
 - **Opacity** (0 to 1, default 1): how dark shadows are. Lower lets some light through.

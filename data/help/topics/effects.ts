@@ -5,20 +5,17 @@ export const EFFECTS_TOPICS: Record<string, HelpSection> = {
     'post.effects': {
         id: 'post.effects',
         category: 'Effects',
-        title: 'Post-Processing Effects',
+        title: 'Effects',
         content: `
-Post-processing effects are visual adjustments applied **after** the fractal has been rendered. They modify the final image on screen without changing the underlying raymarching, so they have virtually no impact on rendering performance.
+Changes to the finished picture, in the **Scene** tab. They cost almost nothing, and are in every picture and video you save.
 
-## Available Effects
-- **Bloom**: Adds a soft glow around bright areas, simulating how real camera lenses scatter intense light.
-- **Chromatic Aberration**: Separates color channels at the edges of the frame, mimicking the rainbow fringing of wide-angle lenses.
-- **Color Grading**: Controls tone mapping (how HDR brightness is compressed to screen range) and overall color balance — saturation, levels, and gamma.
+![The same picture with each effect.](help/effects.webp#480x323)
 
-Each effect has its own detailed settings — expand the sections below to learn more.
+- **Bloom**: bright parts glow.
+- **Chromatic Aberration**: colours split toward the edges, like a cheap lens.
+- **Droste Effect**: the picture inside itself, in an endless spiral.
 
-## Tips
-- Post-processing is always fast, even on lower-end hardware.
-- Effects are included in Bucket Renders and Video Exports — what you see in the viewport is what you get in the final file.
+**Exposure**, **Tone Mapping** and **Color Correction** are just above them.
 `
     },
     'effect.bloom': {
@@ -54,27 +51,6 @@ The effect separates color channels at the edges of the frame, creating rainbow 
 - Subtle amounts (low intensity) add a photographic quality.
 - Higher amounts create a stylized, glitchy look.
 - This is a post-processing effect with minimal performance cost.
-`
-    },
-    'effect.colorgrading': {
-        id: 'effect.colorgrading',
-        category: 'Effects',
-        title: 'Color Grading',
-        content: `
-Controls the final color processing of the rendered image, similar to color grading in film and photography.
-
-## Tone Mapping
-Tone mapping compresses the wide range of light intensities (HDR) into the visible screen range. Different modes produce different visual styles:
-
-- **ACES**: Industry-standard cinematic look. Rich contrast with slightly warm highlights. Great all-round choice.
-- **AgX**: Modern filmic curve with excellent highlight handling. Avoids the oversaturated look of ACES in very bright areas.
-- **Reinhard**: Classic tone mapping. Softer, more even compression. Good for scenes without extreme brightness.
-- **Neutral**: Minimal color shift — closest to the raw render output. Useful when you want full manual control.
-- **None**: No tone mapping applied. The raw HDR values are clamped directly. Bright areas will clip to white.
-
-## Color Controls
-- **Saturation**: Adjusts the intensity of all colors. 1.0 = natural, 0.0 = grayscale, >1.0 = vivid.
-- **Levels**: Adjusts the black and white points of the image for contrast control.
 `
     },
     'effect.droste': {

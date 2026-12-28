@@ -97,6 +97,11 @@ Every GMT release, newest first.
 - **Very heavy scenes no longer hang the graphics card.** GMT now times a new shader on a narrow strip of the picture before it draws the rest, so switching a slow scene to path tracing on a 4K screen no longer asks for several seconds of work at once.
 - **When the browser turns WebGL off.** If a very heavy render makes the graphics card stop responding, browsers can turn WebGL off for the site. The error page now says how to turn it back on in yours: restart Firefox, or in Chrome and Edge reload with F5.
 - **Fixes.** Music from a shared tab no longer echoes: GMT was playing it a second time, slightly late. Path tracing no longer loses the sky's light to a Fog Density while Distance Fog is off, which could turn a metal black. A scene opened in the first seconds, while GMT is still starting, now shows; the picture used to stay on the default fractal. With Camera Blur on, the picture no longer freezes after you move the camera while the samples keep counting. Fog Tint is kept when a scene reopens, depth of field blurs a Gradient background, video renders count their samples (265 / 800), and in Advanced mode the camera's Rotation no longer reads 57 times too large. A video whose file cannot be written says so instead of "saved", dragging in a new light no longer moves one already in the scene, an LFO or audio link on a light's Range moves it, audio links can use every LFO, and the Light tab in Advanced mode has every setting the light bar has.
+- **Help, with pictures.** Getting Started, the panels, the camera, weaves, the node graph and the timeline are rewritten for GMT as it is now, with 19 new pictures: every mapping side by side, each effect, and the parts of the window by name.
+- **An orbit always ends.** After about one orbit in fourteen GMT went on as if you were still dragging. A share link made then opened at the wrong angle.
+- **Claude and Pseudo Kleinian 06 open on their fractal** instead of an empty sky, and seven formulas that had a blank card in the picker have a picture.
+- **Escape closes the formula picker and the gallery** again, and Enter in a search takes the first match, wherever the mouse rests.
+- **Tidier left panels.** The Animate button no longer covers them, and the node graph's cards no longer cover each other.
 
 ---
 

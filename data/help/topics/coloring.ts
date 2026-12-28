@@ -11,8 +11,10 @@ Fractals don't have "texture maps" in the traditional sense. Color is assigned m
 
 ## The Process
 1. **Mapping**: The engine measures a specific value at the surface point (e.g., "How far is this point from the origin?").
-2. **Transform**: This value is transformed using Scale, Offset, Phase, and Repeat sliders.
+2. **Range**: The part of those values that the gradient covers. **Repeats** and **Phase** then tile and shift it.
 3. **Lookup**: The final value (0.0 to 1.0) is used to pick a color from the **Gradient**.
+
+![The Gradient tab.](help/gradient-panel.webp#480x393)
 
 ## Dual-Layer System
 You can blend two completely different coloring strategies to create complex surfaces.
@@ -23,27 +25,25 @@ You can blend two completely different coloring strategies to create complex sur
 Need more? **Gradient Maps**, under Noise, are up to four more layers. Each can add colour or control something else: roughness, metal, glow, bump and more.
 
 ## Histogram
-The coloring panel includes a live **histogram** that shows how your color values are distributed across the fractal surface. Use it to spot problems — if all the values are bunched up on one side, your colors will look flat. Adjusting Scale, Offset, or Gamma (Bias) while watching the histogram makes it much easier to get a well-spread, vibrant result.
+**Range** shows how the values lie over the part you see. If they are bunched up on one side, the colours look flat. **Fit** sets the range to what is in view, and **0-1** goes back to the plain one. Or drag the ends yourself, and the diamond for the **Bias**.
 `
     },
     'grad.params': {
         id: 'grad.params',
         category: 'Coloring',
-        title: 'Color Parameters',
+        title: 'Range, Repeats and Phase',
         parentId: 'panel.gradient',
         content: `
-These parameters control how the raw mapping value is transformed before it looks up a color from the gradient.
+How the values of the mapping become a place on the gradient.
 
-### Transform Controls
-- **Scale**: Stretches or compresses the color pattern. Higher values create more repetitions; lower values spread the pattern out.
-- **Offset**: Shifts the entire pattern along the gradient. Use this to "scroll" through colors without changing the pattern shape.
-- **Phase**: Rotates the gradient starting point. Think of it like spinning a color wheel — the same colors are used, but they start at a different point in the cycle. Useful for fine-tuning which color lands on which part of the fractal.
-- **Repeats**: Controls how many times the gradient repeats across the full mapping range. At 1, the gradient plays once from left to right. At higher values it tiles, creating banded or striped effects. Works well with smooth mappings like Radial or Potential.
+- **Range**: **Min** gets the gradient's left end and **Max** its right end. **Fit** finds both from what is in view. A narrow range gives strong, quick changes of colour; a wide one gives calm, slow ones.
+- **Bias** (0.1 to 10, default 1): moves the middle. Below 1 more of the surface gets the right end of the gradient, above 1 more gets the left. Drag the diamond in the Range.
+- **Repeats**: how many times the gradient runs through the range. High numbers make stripes.
+- **Phase**: slides the colours along. Keyframe it for colours that flow.
 
-### Advanced Controls
-- **Gamma (Bias)**: Controls the gamma curve of the gradient lookup (range: 0.1 to 10.0). Values below 1.0 push more of the surface toward the bright end of the gradient; values above 1.0 push toward the dark end. This reshapes how colors distribute across the surface without changing the gradient itself — very useful for bringing out detail in dark or light regions.
-- **Color Iterations**: Stops orbit trap capture at a specific iteration count (0 to 24). Normally the orbit trap runs for the full iteration loop, but clamping it early lets you control *which part* of the fractal's iteration process the colors are sampled from. Low values color based on early, large-scale structure; high values reveal finer internal detail. A powerful tool for creative control.
-- **Twist**: Distorts the mapping value (range: -5 to 5). Adds a swirl or warp to the color pattern, bending straight bands into curves. Subtle values (0.1–0.5) add organic flow; extreme values create psychedelic distortion.
+## Below them
+- **Color Iterations** (0 is all): colours by the first few iterations only. Low numbers follow the large shapes, high ones the fine detail.
+- **Twist** and **Arms**: wind the colours into a spiral around the fractal. Twist winds it, and Arms is how many arms it has.
 `
     },
     'grad.mapping': {
@@ -52,7 +52,9 @@ These parameters control how the raw mapping value is transformed before it look
         title: 'Mapping Modes',
         parentId: 'panel.gradient',
         content: `
-Determines the mathematical property used to select color from the gradient.
+What the colours follow over the fractal. The same gradient, with twelve of them:
+
+![Twelve mappings on one Mandelbulb.](help/mappings.webp#479x358)
 
 ### Geometric Mappings
 - **Orbit Trap**: Uses the *minimum distance* the orbit point reached relative to the origin during iteration. Creates geometric, cellular, or techno-organic patterns inside the bulbs. Good for "solid" looking interiors.

@@ -5,57 +5,52 @@ export const UI_TOPICS: Record<string, HelpSection> = {
     'ui.controls': {
         id: 'ui.controls',
         category: 'UI',
-        title: 'Control Deck',
+        title: 'Panels and Tabs',
         content: `
-The Control Deck is your primary interface for manipulating the fractal.
+The panels hold everything about the scene, in tabs at the right and the left of the window.
 
-## Docking System
-The deck is designed to be flexible for multi-monitor or large screen workflows.
-- **Undocking**: Click the **Undock Icon** (Square with arrow) next to a tab name to detach it into a floating window.
-- **Redocking**: Close the floating window to return it to the main deck.
-- **Minimizing**: Click the chevron arrow in the header to collapse the panel to the side/bottom.
+- **Drag a tab** to another place in the bar, to the other side, or out over the picture to make it a window. Close the window to put it back.
+- **Drag a panel's edge** to make it wider.
+- The **arrow** at the top folds a side away.
+- Drop a scene file anywhere to open it.
 
-## Tabs
-- **Formula**: Shape structure, iterations, and core math parameters.
-- **Scene**: Camera, Navigation, Fog, and Depth of Field.
-- **Light** (Advanced Mode): Lighting studio (3 lights) and shadows.
-- **Shader**: Surface material (PBR), Glow, and Ambient Occlusion.
-- **Gradient**: Color palettes and texturing.
-- **Quality**: Performance tuning, Anti-aliasing, and Resolution.
-- **Engine** (Advanced Mode): Compile-time settings that require shader recompilation.
-- **Audio** (when enabled): Audio-reactive parameters.
-- **Drawing** (when enabled): Measurement and annotation tools.
-- **Camera Manager**: Camera presets, saved views, and composition guides.
-- **Graph** (Modular Mode): The node-based formula builder.
+## At the right
+- **Formula**, **Scene**, **Shader**, **Gradient**, **Quality**
+- **Light**, in Advanced Mode
+
+## At the left
+- **View Camera Manager**: saved views and framing guides.
+- **Audio**: sliders that follow sound.
+- **Drawing**: when you turn on **Drawing Tools** in the System menu.
+- **Graph**: while the formula is **Modular**.
+- **Shader Compiler**: in Advanced Mode.
+
+## Advanced Mode
+The **\`** key, or the last switch in the **System** menu, shows more controls in every panel, and more entries in that menu.
 `
     },
     'ui.viewport': {
         id: 'ui.viewport',
         category: 'UI',
-        title: 'Viewport Interaction',
+        title: 'The Picture',
         content: `
-The main view displays the fractal in real-time.
-
 ## Render Region
-Click the **Crop Icon** to enter region selection mode, then drag to define an area. Only pixels inside the region accumulate new samples — the rest keep their existing image. The region overlay shows live sample count, convergence status, and pixel dimensions.
+Mark a part of the picture and only that part goes on improving. Good for checking a detail, or for cleaning one noisy corner.
 
-- **Move**: Drag inside the box.
-- **Resize**: Hover to reveal handles on edges and corners, then drag.
-- **Sample Cap**: Click ⟳ on the overlay to cycle through common caps (∞/64/128/256/...).
-- **Clear**: Click ✕ on the overlay header or click the crop icon again.
+![A render region, with its samples and size at the top.](help/render-region.webp#480x340)
 
-## Focus Picking (DOF)
-To set the **Depth of Field** focal plane exactly on a subject:
-1. Go to the **Scene** tab.
-2. Click **Pick Focus**.
-3. Click anywhere on the fractal surface in the viewport.
-That point is now sharp, and what is nearer or farther blurs by the **Camera Blur** amount. Hold and drag to see the focus follow.
+1. Click the **crop** button in the top bar and drag a box.
+2. Drag the box to move it, or its handles to change its size.
+3. **⟳** changes how many samples it takes. The second pair of numbers is how much the picture still changes, and where it may stop.
+4. **✕** removes it.
 
-## Light Gizmos
-When the **Light Panel** is open or "Show 3d helpers" is enabled:
-- Each light appears as a 3D gizmo with colored axis lines (X=red, Y=green, Z=blue), colored planes, and a center dot filled with the light's color.
-- **Drag** the gizmo to reposition the light directly in 3D space.
-- **Click the Anchor Icon** below the gizmo to toggle between **Headlamp** (light moves with the camera) and **World** (light stays fixed in the scene) modes.
+## Pick Focus
+With **Camera Blur** on, click **Pick Focus** in the **Scene** tab, then click what should be sharp. See **Camera Blur**.
+
+## Light handles
+The last button in the light bar shows each light in the picture.
+- Drag an **arrow** along one axis, a **square** along two, or the **circle** freely.
+- The **anchor** below attaches the light to the camera, or to the scene.
 `
     },
     'ui.colorpicker': {
@@ -140,20 +135,18 @@ If the mapping range doesn't match the actual values in the fractal, the image w
     'ui.slider': {
         id: 'ui.slider',
         category: 'UI',
-        title: 'Precision Sliders',
+        title: 'Sliders',
         content: `
-All numeric inputs in the application use **Precision Draggable Sliders**.
+![A slider and its parts.](help/slider.webp#480x135)
 
-## Interaction
-- **Drag Number**: Click and hold the number display text to adjust the value. This allows values to extend beyond the visual slider's min/max limits.
-- **Shift + Drag Number**: **10x Speed**. Useful for large adjustments.
-- **Alt + Drag Number**: **0.1x Precision**. Useful for fine-tuning.
-- **Click Number**: Switch to typing mode to enter exact values.
-- **Reset**: Hover over the right edge of the slider track to reveal a hidden reset button (restores default value).
+- **Track**: drag it.
+- **Number**: drag it for fine changes, or to go past the ends of the track. Click it to type.
+- **Shift** while dragging is 10 times faster, **Alt** 10 times finer.
+- The **bright line** is the value the formula or the preset gave it. The **right end** of the track resets to the default.
+- The **diamond** adds a keyframe at the timeline's current frame. It is filled on a frame that has one. Right-click it for more.
+- **Right-click** the slider for help and **Reset to Default**.
 
-## Keyframing
-If the Timeline is open and recording, changing a slider will automatically create a keyframe.
-Sliders with active animations (LFO or Keyframes) will show a **Key Icon** or Highlight color.
+A line that moves on the track shows an LFO or an audio link at work.
 `
     },
     'ui.vector': {
@@ -197,22 +190,24 @@ The circular widget shows the rotation direction in 3D space.
     'panel.drawing': {
         id: 'panel.drawing',
         category: 'UI',
-        title: 'Measurement & Drawing',
+        title: 'Drawing and Measuring',
         content: `
-Tools for annotated screenshots, measurements, and composition planning.
+Draws rectangles and circles into the scene and shows their size, in the fractal's own units. Turn on **Drawing Tools** in the **System** menu.
 
-## Tools
-- **Rectangle / Circle**: Select a shape type.
-- **Origin Modes**:
-  - **Global Zero**: Draws on the world plane $(0,0,0)$.
-  - **Surface Probe**: Draws on a plane perpendicular to the camera at the exact distance of the fractal surface (like a 3D cursor).
+![A rectangle on the surface, with its size.](help/drawing.webp#480x290)
 
-## Keyboard Modifiers
-- **Drag**: Draw shape corner-to-corner.
-- **Hold Alt**: Draw from Center outward.
-- **Hold Shift**: Constrain to 1:1 ratio (Perfect Square/Circle).
-- **Hold X**: Snap plane to nearest World Axis (Front/Top/Side).
-- **Hold Space**: Move the starting anchor point while drawing.
+1. Choose **RECT** or **CIRCLE**, and press **START DRAWING**.
+2. Drag in the picture.
+
+**Drawing Plane Origin** is where the shape lies: **Global Zero** through the centre of the scene, **Surface Probe** at the distance of the surface in front of you.
+
+## Keys while you drag
+- **Alt**: from the centre outward
+- **Shift**: a true square or circle
+- **X**: flat against the nearest axis
+- **Space**: move the starting point
+
+Every shape is in the **Measurement List**. The **✕** on a shape removes it.
 `
     },
     'panel.webcam': {
@@ -241,58 +236,78 @@ When enabled, also displays an overlay showing currently pressed keys (WASD, mod
         category: 'UI',
         title: 'Camera Manager',
         content: `
-Manage camera positions, presets, and composition guides.
+Keeps views, and helps you frame them. Open it with **View Camera Manager** in the camera menu.
 
-## Quick Views
-Preset buttons for standard views: **Front, Back, Left, Right, Top, Bottom, Isometric**. Click to teleport the camera instantly.
+![Quick views at the top, saved cameras below.](help/camera-manager.webp#480x324)
 
-## Saved Cameras
-- **Save**: Click "New Camera" to bookmark the current position and rotation.
-- **Restore**: Click a saved camera to teleport back.
-- **Rename**: Double-click the camera label.
-- **Delete**: Click the X button on a saved camera.
+- **Quick views**: straight on from a side, **ISO** for a corner, and **RESET** for the formula's opening view. The straight ones switch to **Orthographic**; ISO and RESET switch back.
+- **New Camera** keeps the view you have, with its lens. Click a saved camera to glide there.
+- A name in **orange with a star** means you moved since. The **disk** saves the new view over it, and **Deselect** lets go of it.
+- Double-click a name to change it. Drag to reorder: the first nine are the slots for the keys **1** to **9**.
+Cameras are saved inside the scene.
 
-## Composition Guides
-Overlay guides for framing your shots:
-- **Rule of Thirds** / **Golden Ratio** / **Grid** / **Center Mark** / **Diagonal** / **Spiral** / **Safe Areas**
-- Customizable opacity, line width, and color.
-- Spiral mode includes rotation, position, scale, and ratio controls.
+## Composition Guide
+Lines over the picture, to frame by: **Rule of Thirds**, **Golden Ratio**, **Grid**, **Center Mark**, **Diagonal**, **Spiral** and **Safe Areas**. Set their colour, opacity and thickness. They are never in the saved picture.
 `
     },
     'ui.resolution': {
         id: 'ui.resolution',
         category: 'UI',
-        title: 'Resolution Controls',
+        title: 'Picture Size',
         content: `
-When in **Fixed Resolution** mode, an overlay appears in the top-left of the viewport.
+Click **Fixed** at the top left of the picture to give it a size of its own, instead of filling the window. Use it to frame a picture for a certain shape, such as a square or an upright phone screen.
 
-- **Click Label**: Open a dropdown of common presets (Social Media, 4K, etc.).
-- **Drag Label**: Interactively scale the resolution width/height.
-- **Fill Button**: Instantly switch back to "Full Screen" mode.
+- The **size** opens a list of common formats, with **Custom…** for your own. Drag it up or left for larger.
+- **0.25x** to **2x** draws fewer or more pixels at the same size. Less is faster; 2x is sharper.
+- **Fill** goes back to the whole window.
+- Where the size is larger than the window, the picture is scaled down to fit.
+
+For one large picture you do not need this: use **High-res render** in the top bar.
 `
     },
     'panel.engine': {
         id: 'panel.engine',
         category: 'UI',
-        title: 'Engine Settings',
+        title: 'Shader Compiler',
         content: `
-The Engine panel controls compile-time shader features — settings that require rebuilding the GPU program before they take effect. It is available in **Advanced Mode** (toggle via System Menu or the \` key).
+> **REQUIRES ADVANCED MODE**
 
-## How It Works
-Unlike most sliders (which update instantly), changes here are **queued** and applied together when you click **Apply**. The shader then recompiles, which takes a few seconds depending on the features enabled.
+Chooses what is built into the shader, the program your graphics card runs. Leave out what a scene does not use and it draws faster. Open it with **Shader Compiler Panel** in the **System** menu.
 
-- **Green dot** = currently compiled into the shader.
-- **Yellow dot** = change is pending (waiting for you to click Apply).
-- **Blue dot** = updates instantly (no recompile needed).
+- **Green dot**: built in.
+- **Yellow dot**: changed, and waits for **Apply**.
+- **Blue dot**: works at once.
 
-## Viewport Quality
-For quick quality switching, use the **Viewport Quality** dropdown in the top bar. It provides master presets (Preview, Fastest, Balanced, Full) and per-subsystem tier controls without needing the full Engine panel.
+Changes wait until you press **Apply**, then compile together. The line at the bottom says about how long that takes.
 
-## Estimated Compile Time
-The bottom bar shows the estimated compile time for the current configuration. Complex setups (raymarched reflections + bounce shadows + volumetrics) can take 15 seconds or more.
+For everyday use the **Viewport Quality** menu in the top bar does the same with one click.
+`
+    },
+    'ui.settings': {
+        id: 'ui.settings',
+        category: 'UI',
+        title: 'Settings',
+        content: `
+Open them with **Settings…** in the **System** menu. They are kept in this browser, not in your scenes.
 
-## Who Is This For?
-This panel is for advanced users who want fine control over individual compile-time shader features beyond what the Viewport Quality dropdown offers.
+- **Interface**: the colours of the window (**Dark**, **Grey**, **Light Grey**, **Light**, or your own), **High contrast**, and the phone or desktop **Layout**. **Invert look Y** turns the mouse around in Fly mode.
+- **Files**: **Autosave**, and how often it runs. Below it is everything GMT keeps in this browser.
+- **Hardware**: what GMT found out about your graphics card, and the precision it uses. Lower it only if pictures are broken or very slow. **Reset to Detected** puts it back.
+`
+    },
+    'ui.new_scene': {
+        id: 'ui.new_scene',
+        category: 'UI',
+        title: 'New Scene',
+        content: `
+**New Scene…** in the **File** menu puts a scene together in one go.
+
+- **Formula**: the shape.
+- **Geometry**: start with **Hybrid Box** or **Burning Mode**.
+- **Interleave with second formula**: start with a weave of two.
+- **Shading style**: take the lights, materials and colours from another formula, a gallery scene, or one of yours.
+
+The **die** fills it in at random. **Create Scene** replaces what you have, so save first if you want to keep it.
 `
     },
     'ui.performance': {

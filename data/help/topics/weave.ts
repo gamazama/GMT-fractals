@@ -7,32 +7,31 @@ export const WEAVE_TOPICS: Record<string, HelpSection> = {
         category: 'Formulas',
         title: 'Weave Editor',
         content: `
-A **weave** combines several fractal formulas into one: the formulas take turns across the iteration loop, so each contributes its own character to the final shape. Classic "hybrid" fractals — including most Mandelbulb3D scenes — are weaves.
+A **weave** mixes several formulas into one. They take turns as the fractal is calculated, so each adds its own character. Most Mandelbulb3D scenes are weaves.
 
-Open the **Weave** section in the Formula panel. It mirrors whatever formula is loaded — load a woven scene and the section opens ready to edit; press the weave button on a plain formula to start weaving it with others. (A few formulas own their entire iteration loop and can't be woven — the button says so.)
+Open **Weave formulas** in the **Formula** tab. It shows the formula you have loaded, ready to add to. A few formulas run their own loop and can't be woven; the section then says **owns its loop**.
 
-## Building a weave
-- **Add formula** opens a searchable picker of every weavable source — built-in GMT formulas, the Mandelbulb3D library, and Fragmentarium/DEC formulas.
-- Each formula is a **card**: drag to reorder, set how many **iterations** it runs each turn, remove with ✕.
-- **Loop dividers** mark a repeating cycle — everything below the divider repeats.
-- **Restore current** brings back the loaded scene's weave; **Clear** starts fresh.
-- Leave the name empty and the weave **names itself** after its formula mix.
+![A Mandelbulb with two steps of a Menger sponge.](help/weave.webp#349x487)
 
-## Sequence vs Rhythm
-Two ways to schedule the same formulas:
-- **Sequence** — formulas run as ordered steps: first A for its iterations, then B, and so on, with optional loops and a stop point.
-- **Rhythm** — formulas run as overlapping layers, each on its own beat: **start** (which iteration it first fires), **every** (its interval), and **beats** (how many times; 0 = endless). The base formula fills every iteration no layer claims.
+## Making one
+1. **Add formula**: type a name and press **Enter**. The list has GMT's own formulas, the Mandelbulb3D ones, the **Box Folds**, and anything you imported.
+2. Set when it runs (below).
+3. Press **Build**. Its sliders then appear above, under its own name.
 
-Switching modes **converts the pattern** rather than discarding it — the same visual rhythm carries over, now expressed in the other mode's controls. **Live** timing keeps the schedule adjustable with sliders (no recompile); **Baked** compiles it in.
+Each formula is a card. Drag a card to change the order, and use **✕** to remove it. **Restore current** goes back to the weave in the scene, and **Clear** starts over. Leave the name alone and the weave names itself.
 
-## Build and parameters
-Structure edits queue up until you press **Build** ("Build to apply"); **Rebuild** keeps your camera and look while refreshing the fractal. After a build, every woven formula's parameters appear in the Formula panel grouped under its own header — all live sliders, all keyframable, all available as modulation targets, with per-formula randomize.
+## When each formula runs
+The coloured strip shows which formula has each iteration.
 
-## Animation follows the formulas
-Keyframes and LFOs on weave parameters are bound to their formula, not to a slider position. Reordering or restructuring the weave moves your animation with it automatically — a short report after each Build shows what moved.
+- **Live** (the usual choice): the first formula is the **base** and runs all the time. Each other one is a layer over it. **Start** is its first iteration, **Interval** how often it returns, and **Beats** how many times in all (0 is endless). These sliders work at once and can be keyframed.
+- **Baked**: the formulas run in order, each for as many iterations as you set. Put a **loop divider** between cards to play the part above it first, and repeat the part below. A change needs a new **Build**. It draws a little faster.
 
-## Presets
-**Hybrid Box folds** inserts the classic box-fold intro used by many Mandelbulb-family hybrids — it enters as ordinary editable structure, not a black box.
+Switching between them keeps the pattern. **active** turns the whole weave off and on, to compare with the base.
+
+## Good to know
+- **Hybrid Box** adds the classic box fold before your formula.
+- Sliders, keyframes and LFOs belong to their formula. Change the order and they go with it.
+- **Rebuild** keeps your camera and your look.
 `
     },
 };
