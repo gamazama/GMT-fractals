@@ -129,7 +129,9 @@ import { formatDepth, validDepth } from './components/depthFormat';
 import { depthNow } from './depthNow';
 import { isFlying } from './navigationState';
 import { setTrailFormulaReader, trailEnds } from './trail';
-import type { TrailFormula, TrailSample } from './trail';
+import type { Fixed3, TrailFormula, TrailSample } from './trail';
+import { framedFrom, movedBy } from './zoomOut';
+import type { OutStand } from './zoomOut';
 import type { DzFormulaSlice } from './storeTypes';
 import { STARTERS } from './data/starters';
 
@@ -314,16 +316,22 @@ function formulaHome(choice: DzFormulaChoice): DzView {
     };
 }
 /**
- * The whole of the Julia set IN FORCE, from outside: the camera 2 radii from the centre of the ball
- * the renderer finds about the solid (`host.wholeObject()`, a coarse scan on the CPU), along the
- * diagonal `formulaHome` uses, looking at that centre. Two radii: the picture's half-height is 31.5
- * degrees, and a ball is inside it from 1.91 radii out. Null when the renderer finds no solid: the
- * constant has no Julia set at a whole-object iteration count.
+ * The whole of the Julia set IN FORCE, from outside: the camera on the diagonal `formulaHome` uses, looking at
+ * the centre of the ball the renderer finds about the solid (`host.wholeObject()`, a coarse scan on the CPU),
+ * from the nearest distance at which the whole of it is in frame, by rays (`framedFrom`, deep-zoom/zoomOut.ts).
+ * Until 2026-12-28 it stood 2 radii off, as if the picture's half-height were 31.5 degrees; it is 17, and
+ * KaliBox's tower was cut off at both ends. Null when the renderer finds no solid: the constant has no Julia
+ * set at a whole-object iteration count.
  */
 function juliaHome(host: DeepZoomHost): DzView | null {
     const ball = host.wholeObject();
     if (!ball) return null;
-    const dir = [0.66, 0.43, 0.61], len = Math.hypot(dir[0], dir[1], dir[2]), d = 2 * ball.radius / len;
+    const dir = [0.66, 0.43, 0.61], len = Math.hypot(dir[0], dir[1], dir[2]);
+    const stand = (at: Fixed3): OutStand => host.probeAt([String(at[0]), String(at[1]), String(at[2])], { floor: 14 });
+    const out: [number, number, number] = [dir[0] / len, dir[1] / len, dir[2] / len], far = 4 * ball.radius;
+    // A ray from there has to get there: on the Mandelbulb it ends 8 units out.
+    const reach = stand(movedBy([0n, 0n, 0n], [ball.center[0] + far * out[0], ball.center[1] + far * out[1], ball.center[2] + far * out[2]])).far;
+    const d = framedFrom(stand, ball.center, out, 0.5 * ball.radius, Math.min(far, 0.94 * reach)) / len;
     return {
         cam: [fixed(ball.center[0] + dir[0] * d), fixed(ball.center[1] + dir[1] * d), fixed(ball.center[2] + dir[2] * d)],
         yaw: Math.atan2(-dir[2], -dir[0]), pitch: Math.asin(-dir[1] / len),

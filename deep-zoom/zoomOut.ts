@@ -114,6 +114,31 @@ function sphere(n: number): V3[] {
     return out;
 }
 
+/** 24 directions through a circle at `RIM` of the frame's half-height, about a camera that looks along `aim`. */
+function rim(aim: V3): V3[] {
+    const e1 = unit(Math.abs(aim[1]) < 0.99 ? [aim[2], 0, -aim[0]] : [1, 0, 0]), e2 = unit(cross(aim, e1)), tan = RIM * 0.5 * DZ_FOV_SCALE;
+    return [...Array(24).keys()].map((a) => {
+        const c = Math.cos((a * Math.PI) / 12) * tan, d = Math.sin((a * Math.PI) / 12) * tan;
+        return unit([aim[0] + c * e1[0] + d * e2[0], aim[1] + c * e1[1] + d * e2[1], aim[2] + c * e1[2] + d * e2[2]]);
+    });
+}
+
+/**
+ * How far from `centre`, out along the unit vector `dir`, a camera that looks at it has the whole object in
+ * frame: the nearest such distance between `near` and `far` (found by halving), or `far` when it does not fit
+ * even there. About 200 short rays.
+ */
+export function framedFrom(stand: (at: Fixed3) => OutStand, centre: V3, dir: V3, near: number, far: number): number {
+    const fits = (d: number): boolean => {
+        const s = stand(movedBy([0n, 0n, 0n], [centre[0] + d * dir[0], centre[1] + d * dir[1], centre[2] + d * dir[2]]));
+        return rim(scl(dir, -1)).every((ray) => { const r = s.ray(ray, { tol: THIN, maxSteps: RAY_STEPS }); return r.kind === 'open' && r.t > s.far; });
+    };
+    if (!fits(far)) return far;
+    let lo = near, hi = far;
+    for (let i = 0; i < 7; i++) { const mid = 0.5 * (lo + hi); if (fits(mid)) hi = mid; else lo = mid; }
+    return hi;
+}
+
 /** Run it to the end in one go. */
 export function finish(work: Generator<OutProgress, OutRoute>): OutRoute {
     for (;;) { const r = work.next(); if (r.done) return r.value; }
@@ -185,12 +210,7 @@ export function* wayOut(from: Fixed3, look: V3, world: OutWorld): Generator<OutP
                 /** From `x` along the line, aimed at the centre: does the object lie inside the circle? */
                 const fits = function* (x: number): Generator<OutProgress, boolean> {
                     const q = movedBy(p, scl(best.dir, x)), s = world.stand(q, false), aim = unit(scl(outFrom(q), -1));
-                    const e1 = unit(Math.abs(aim[1]) < 0.99 ? [aim[2], 0, -aim[0]] : [1, 0, 0]), e2 = unit(cross(aim, e1)), tan = RIM * 0.5 * DZ_FOV_SCALE;
-                    for (let a = 0; a < 24; a++) {
-                        const c = Math.cos((a * Math.PI) / 12) * tan, d = Math.sin((a * Math.PI) / 12) * tan;
-                        if (!cast(s, unit([aim[0] + c * e1[0] + d * e2[0], aim[1] + c * e1[1] + d * e2[1], aim[2] + c * e1[2] + d * e2[2]]), THIN).sky) return false;
-                        yield progress();
-                    }
+                    for (const ray of rim(aim)) { if (!cast(s, ray, THIN).sky) return false; yield progress(); }
                     return true;
                 };
                 let x = most;

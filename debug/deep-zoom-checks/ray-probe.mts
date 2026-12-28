@@ -56,7 +56,7 @@ import { buildZoomPath, zoomPathPosition } from '../../engine/animation/zoomPath
 import type { ZoomKey } from '../../engine/animation/zoomPath.ts';
 import { FIXED_UNIT, depthCurve, evenFrames } from '../../deep-zoom/trail.ts';
 import type { Fixed3 } from '../../deep-zoom/trail.ts';
-import { finish, wayIn, wayOut } from '../../deep-zoom/zoomOut.ts';
+import { finish, framedFrom, wayIn, wayOut } from '../../deep-zoom/zoomOut.ts';
 import type { OutKey } from '../../deep-zoom/zoomOut.ts';
 import { goRound } from '../../deep-zoom/goRound.ts';
 import type { RoundAnswer, RoundKey } from '../../deep-zoom/goRound.ts';
@@ -429,6 +429,20 @@ function jetError(v: View, phase?: [number, number]): number {
         check(ahead, 'way out: ... and the way in leaves every keyframe towards the next one');
         check(solid === 0 && inSolid(back) === 0, 'way out: ... and no leg as the engine plays it is in the solid, either way round', `${solid} legs, ${inSolid(back)} the other way`);
     }
+}
+
+// ── the whole object in frame (`framedFrom`: a Julia set's start view, deep-zoom/locations.ts) ──
+// Falsified 2026-12-28: the frame taken twice as high (DZ_FOV_SCALE without its half, the old start view's mistake) -> 2 red.
+{
+    const ball: V3 = [1.5, -0.4, 0.2], dir: V3 = [0.6, 0.64, -0.48];
+    /** A ball of radius 0.7, its rays exact. */
+    const standAt = (at: Fixed3): { iters: number; far: number; ray(d: V3): { t: number; kind: 'hit' | 'open' } } => ({ iters: 14, far: 50, ray: (d) => {
+        const o = between([0n, 0n, 0n], at), m: V3 = [o[0] - ball[0], o[1] - ball[1], o[2] - ball[2]], b = m[0] * d[0] + m[1] * d[1] + m[2] * d[2], q = b * b - (m[0] ** 2 + m[1] ** 2 + m[2] ** 2 - 0.49);
+        return q > 0 && b < 0 ? { t: -b - Math.sqrt(q), kind: 'hit' } : { t: 60, kind: 'open' };
+    } });
+    const d = framedFrom(standAt, ball, dir, 0.7, 6), high = Math.tan(Math.asin(0.7 / d)) / (0.5 * Math.tan(0.55));
+    check(high < 0.9 && high > 0.86, 'framed: the nearest distance a ball is whole in frame from: it fills 0.9 of the half-height', `${d.toFixed(3)} away, ${high.toFixed(3)} of the half-height`);
+    check(framedFrom(standAt, ball, dir, 0.7, 2) === 2, 'framed: where it fits from nowhere allowed, the farthest');
 }
 
 // ── a leg taken round the solid (deep-zoom/goRound.ts) ──
