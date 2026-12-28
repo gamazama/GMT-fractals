@@ -61,3 +61,5 @@ How this file is kept:
    into Presets (large).
 9. **The test site has 2,952 of the 10,509 gradients.** The gradient CDN answers only app.gmt-fractals.com. Letting
    v099.gmt-fractals.com in is one line in the R2 bucket's CORS settings. (2026-12-27)
+10. **Should a gradient dropped on a Map open that Map?** Its range is fitted only once it is open, so until then the
+    fractal goes grey-white. Opening it on the drop fixes that and saves the click before Drives. (2026-12-28)
