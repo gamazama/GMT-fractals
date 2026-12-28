@@ -374,17 +374,21 @@ const HelpBrowser: React.FC<HelpBrowserProps> = ({ activeTopicId, onClose, onNav
 
     // Helper to parse inline formatting (Bold, Math, Link)
     const parseInline = (text: string) => {
-        // Split by bold (**...**), inline code (`...`), inline math ($...$), or links ([...](...))
+        // Split by bold (**...**), emphasis (*...*), inline code (`...`), inline math ($...$), or links ([...](...))
         // Regex notes:
         // \*\*.*?\*\* matches bold
+        // \*[^*\s]...\* matches emphasis: no space just inside the asterisks, so "a * b" is left alone
         // `[^`]+` matches inline code
         // \$.*?\$ matches math
         // \[[^\]]+\]\([^)]+\) matches [text](url) - checks for non-] inside brackets and non-) inside parens
-        const parts = text.split(/(\*\*.*?\*\*|`[^`]+`|\$.*?\$|\[[^\]]+\]\([^)]+\))/g);
+        const parts = text.split(/(\*\*.*?\*\*|\*[^*\s](?:[^*]*[^*\s])?\*|`[^`]+`|\$.*?\$|\[[^\]]+\]\([^)]+\))/g);
 
         return parts.map((part, j) => {
             if (part.startsWith('**') && part.endsWith('**')) {
                 return <strong key={j} className="text-fg font-bold">{part.slice(2, -2)}</strong>;
+            }
+            if (part.length > 2 && part.startsWith('*') && part.endsWith('*')) {
+                return <em key={j}>{part.slice(1, -1)}</em>;
             }
             if (part.length > 1 && part.startsWith('`') && part.endsWith('`')) {
                 return <code key={j} className="text-[11px] font-mono bg-line/10 text-accent-200 rounded px-1 py-0.5">{part.slice(1, -1)}</code>;
@@ -458,6 +462,11 @@ const HelpBrowser: React.FC<HelpBrowserProps> = ({ activeTopicId, onClose, onNav
             
             if (line.startsWith('- ')) {
                 return <li key={i} className="ml-4 text-xs text-fg-tertiary mb-1">{parseInline(line.replace('- ', ''))}</li>;
+            }
+            
+            // A list inside a list: any indent before the dash.
+            if (/^\s+- /.test(line)) {
+                return <li key={i} className="ml-8 text-xs text-fg-tertiary mb-1 list-[circle]">{parseInline(line.replace(/^\s+- /, ''))}</li>;
             }
             
             if (line.trim() === '') return <div key={i} className="h-2" />;
