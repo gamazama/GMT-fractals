@@ -557,9 +557,15 @@ shortcuts.register({
 
 // Escape → exit any active interaction mode (pick focus, draw, etc.)
 // and clear timeline selection. Mirrors GMT's Escape handler.
+//
+// `consume: false`: the dispatcher runs in the capture phase, so a consumed Escape never
+// reaches a surface that listens for it itself (the formula picker, the gallery, the node
+// graph's pending node, the render dialog's preview), and none of them closed on Escape.
+// A `useDismiss` surface has its own scope, which wins over this one and still consumes.
 shortcuts.register({
     id: 'gmt.escapeInteraction',
     key: 'Escape',
+    consume: false,
     description: 'Exit interaction mode / deselect',
     category: 'View',
     handler: () => {
