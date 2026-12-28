@@ -46,64 +46,57 @@ export const CHANGELOG_TOPICS: Record<string, HelpSection> = {
         content: `
 Every GMT release, newest first.
 
-## Unreleased
+## 0.99 — Light, sky and gradients
+> December 28, 2026
 
-- **Riemannbrot, a new formula.** The Mandelbrot set as a solid: from the front it is the set you know, and the minibrots on its needle are whole 3D bodies with filaments in every direction. **Form** swaps in the symmetry of a tetrahedron, octahedron, cube or icosahedron.
-- **Sky, Sun and Moon.** The Environment has a **Sky** switch: a physical daylight sky with Haze, Clouds, a Horizon, twilight and a starry night, sharp at any render size. Suns are lights: add one with the **+** and shape it as a Sun, a Moon with its **Phase**, a Softbox, Strip or Ring.
-- **Environment in the light bar.** Background & Sky moved from the Scene panel to a square at the left of the light bar. **Looks** are pictures to click: Golden, Sunset, Moonlight, a dark studio and eight more. Under them are **Strength**, how bright the world around the fractal is, **Visible**, how much of it you see, and one choice of Color, Gradient, Image or Sky. The **+** asks which light to add; **Sun & Sky (replace)** swaps every light for one Sun under a lit Sky.
-- **Direct lights as path tracing does.** Direct now takes all of the environment's light, from the side each surface faces, and AO shades only that light (open surfaces lose the 14% it took); **Darken All Light** under Ambient Occlusion puts it back on your lights and Self-illumination. Materials share their light between shine and colour, rough reflections blur and a Softbox shows its shape in a mirror, as path traced. The default scene comes out about 15% brighter, metals with Reflectivity above 1 darker.
-- **Saved scenes.** Scenes, links and presets made in Direct open with the environment brightness they showed. They keep their Ambient Occlusion too, on every light as it was. A scene from an earlier GMT says so, with a link to open it in GMT 0.9.8.
-- **Path tracing is ready sooner.** Switching to it takes about 10 seconds less (the default scene: 17 s down to 7 s), with the same picture.
-- **Less grain, faster path tracing.** Glossy, sky-lit scenes clear in half the samples or fewer, HDR suns light fully and clear up to ten times sooner, the default scene renders in about half the time, and detailed fractals up to 20% faster. All eight lights now count, and Viewport Quality loses its Path Tracer tier and Ultra preset.
-- **Coat.** A clear layer over the surface, like lacquer or car paint: the **Coat** slider in the Shader panel, with its own Roughness, IOR and Color, in Direct and path tracing.
-- **Thin Film.** The rainbow colours of soap bubbles, oil on water and heated metal, on the reflections: the **Thin Film** slider in the Shader panel, under Coat. A Gradient Map can change its thickness over the surface, for bands that you can animate.
-- **Gradient Maps.** Up to four more gradient layers, each with its own mapping and gradient, that can drive **Roughness**, **Metallic**, **Reflectivity**, **Coat**, **Thin Film**, **Self-illumination**, **Bump** or more colour. Find them in the Gradient panel, under Noise.
-- **Gradients are easier to move around.** Copy and Paste Gradient work for every gradient and in every browser, Maps can be copied, pasted and deleted from the ☰ on their row, and the layers in the Gradient panel stay in place when you click one.
-- **One panel for gradients.** Every gradient in GMT, Fluid Toy and Deep Zoom has four tabs, **Presets**, **Curves**, **Adjust** and **Paint**, that open right under its knots and stay open as you go from layer to layer. A knot's colour opens there too. The button beside the ♥ opens it all in a bigger window. It replaces the My Gradients window and the Gradient Studio: your gradients are under Presets, with their groups, search, import and export.
-- **Keep, drag and get back gradients.** The **♥** keeps the one you are on, in every app. Drag a gradient onto any other, or onto a layer: one that is off comes on at half. One you replace without keeping it is under **Recent**. Fluid Toy's Interior and Walls take gradients the same way.
-- **Undo for every camera move.** Ctrl+Shift+Z now takes back zooms, flights, resets, Quick Views and saved cameras too, one move at a time and exactly; Ctrl+Shift+Y brings them back. **Reset Position** in the Camera menu goes to the formula's opening view again, and recording keeps camera keys for zooming and flying straight.
-- **Color from the start.** GMT opens on a copper Mandelbulb instead of a white one.
-- **New mappings, and a Rotation.** Gradient layers can now follow Height (Y), Facing, Cavity, Noise, Camera Distance, Normal Direction, Orbit Angle and Nearest Plane, and the ones with a direction can be turned.
-- **A better Bump.** Set a Gradient Map to Bump and any mapping can shape the surface, at any zoom. It replaces Layer 2's Bump blend mode. The Noise section's Bump works in Direct again: since May it only showed in path tracing.
-- **Take hold of the sky.** The pad that aims a light now shows the sky behind it, so you see where the light comes from. The Environment has the same pad with every Sun on it: drag a Sun down to the horizon for a sunset, or drag the sky to turn it.
-- **Floor.** A floor under the fractal that takes its shadow, the last row in the Environment square, in Direct and path tracing. Turn it on and it finds its height; set its Color and Roughness. No waiting for a compile.
-- **Physical Fog.** Volume Scatter is now Physical Fog, a real fog in path tracing: light scatters through it, the sky and the scene behind it dim, and the sky and every light light it, within 0.4% of a reference renderer. **Reach** sets how far from the camera it goes. Path tracing only.
-- **Direct's god rays are gone.** Physical Fog does the job in path tracing, better and faster; in Direct it now compiles nothing.
-- **Color Haze.** Surface Color Scatter is now Color Haze, its own section beside Glow, in both modes. Its Strength no longer jumps with the fog's Density (at Density 0.1 it was 100× brighter) and rises gently from 0. Old scenes keep their look.
-- **Distance Fog.** The Scene panel's Fog is now called Distance Fog, to tell it from Physical Fog. It is now as bright as the sky behind it, so it dims with the environment's Strength and Visible; a Fog Color you chose stays as picked.
-- **Lights have a Size.** Drag a Point light's **Size** up from 0 and it becomes a glowing ball that lights as one: shadows soften with its size in both modes, and glossy surfaces show it. No setting to turn on and no wait: the Sphere light type and True Area Lights are gone, and old Sphere lights open as Points of their size, path traced as before.
-- **A Point that shows a ball now lights as that ball** (softer shadows), and in path tracing it is no longer counted twice in reflections.
-- **A light's Size sets its shadow's softness.** The shadow Hardness slider is gone: Size 0 casts crisp shadows and a bigger Size softer ones, in both modes, and Directional lights have a Size too. Your Direct scenes open with each light given the Size that matches its old Hardness, and path-traced scenes keep their crisp shadows. New lights start a little soft, as before, and the default scene now has soft shadows in path tracing too. Shadow Jitter is for Direct only.
-- **Ambient Occlusion says "(Direct only)" while path tracing.** It only ever worked in Direct: the path tracer finds the same crevices by tracing how much of the sky each point sees.
-- **Truer shading in Direct.** Surfaces used to lean very slightly to one side in Direct, which favoured lights on the right. They now face the way path tracing has them, so the two modes agree and thin details catch the light.
-- **Better water.** Open water is no longer darkened by Ambient Occlusion, reflections fade out where they used to end at a line, and scenes with a Water Plane draw 10 to 14% faster.
-- **Truer materials.** Highlights on very smooth surfaces are no longer far too dim, Reflectivity 0 is fully matte, and rough metals keep all their light in both modes (a white metal at roughness 0.8: about 85% brighter in Direct).
-- **Path tracing goes on to 256 samples.** Pictures and still renders used to stop at 64, as Direct's still do. A count you set yourself stays.
-- **Max Shadow Steps.** The shadow Quality slider is now called what it is, a limit, and is in Advanced mode only. It starts at 256, which stops light leaking into the shadows of fine fractals. Scenes keep their own number.
-- **Slow while moving.** The low frame rate warning now measures the fractal itself, so it appears when a scene really is slow to move, and offers what helps: Adaptive Resolution, the next lighter quality, or a third less resolution.
-- **A still picture finishes sooner.** When the graphics card has time to spare, GMT now adds several samples per frame: the default scene is clean in under a second (it took three), and in about 2 seconds instead of 5 in path tracing. Heavy scenes find the right resolution at once when you start to move.
-- **Panels remember their place.** Each tab opens where you left it, from its top the first time, not as far down as the tab before it was scrolled. On a phone the panel opens on Formula. GMT also remembers whether the lights' handles are shown.
-- **The menus stay on screen.** In a window under about 1250 pixels wide, and on many phones, the top bar ran off its right end with File, System and Help on it. It now makes room by leaving out what a menu or panel has too.
-- **Tidier on a phone.** The formula picker has a Close button, and buttons over the picture no longer lie on each other: Orbit Mode on Fixed, or the render scale on a narrow picture's Fill button (on any screen). In a Light theme the navigation hints over the picture can be read again. Hints start turned off on a phone, a **+** in the light bar adds a light, and a tablet held upright shows the app, not the note to turn it.
-- **Hints you can read.** The short descriptions under the controls are a step brighter.
-- **A lighter interface.** Dragging a slider redraws half as much, so sliders and LFOs leave more time for the picture.
-- **The FPS counter tells the truth.** Samples per second jumped between the real number and almost none; both readings now count the frames that were drawn and the time they took, and show slow ones to a tenth. Updating it no longer makes the interface stutter twice a second.
-- **Camera Blur without the grain.** The blurred parts of a picture clear up in a fraction of the samples, in Direct and path tracing, and are readable from the first frame as you move. What is in focus stays exactly as sharp. A depth export is clean under the blur too.
-- **Pick Focus and Focus Lock hold still.** Picking the same spot gives the same distance every time, a quick click counts, and pressing the button again cancels. Focus Lock could restart the picture over and over; it no longer does.
-- **Chromatic Aberration has a Center and a Rotation.** Move the point the colors split away from, and turn the split from outward to around it.
-- **Exposure and colour.** A new **Exposure** slider in the Scene panel, with **Tone Mapping** under it, out of Color Correction (it always applied). AgX tone mapping is no longer two stops too bright, and new scenes use Linear gradient colours and the Neutral tone mapper, so a picked colour renders as picked.
-- **Lights.** On a phone a second tap turns a light off. In the **Fastest** preset, metals no longer lose most of their reflection to a low Reflectivity. Keyframes on a light's Radius, Edge Softness and Range now play back (Range keys need setting again), and a deleted light no longer lights a path-traced scene.
-- **Older path-traced scenes lose a false shadow.** Scenes saved path traced before October load with matched shadows and more light; raise Shadow Tolerance to bring it back.
-- **Help with pictures.** The help on lights, shadows, path tracing, fog and materials is rewritten: shorter, with every control named as it is on screen, and with side-by-side pictures of what each one does. Lessons 3 and 4 now teach a light's Size and Jitter.
-- **Saved weaves open as themselves.** Opening two woven or MB3D scenes one after the other could show the second with the first one's fractal, or with nothing at all.
-- **Very heavy scenes no longer hang the graphics card.** GMT now times a new shader on a narrow strip of the picture before it draws the rest, so switching a slow scene to path tracing on a 4K screen no longer asks for several seconds of work at once.
-- **When the browser turns WebGL off.** If a very heavy render makes the graphics card stop responding, browsers can turn WebGL off for the site. The error page now says how to turn it back on in yours: restart Firefox, or in Chrome and Edge reload with F5.
-- **Fixes.** Music from a shared tab no longer echoes: GMT was playing it a second time, slightly late. Path tracing no longer loses the sky's light to a Fog Density while Distance Fog is off, which could turn a metal black. A scene opened in the first seconds, while GMT is still starting, now shows; the picture used to stay on the default fractal. With Camera Blur on, the picture no longer freezes after you move the camera while the samples keep counting. Fog Tint is kept when a scene reopens, depth of field blurs a Gradient background, video renders count their samples (265 / 800), and in Advanced mode the camera's Rotation no longer reads 57 times too large. A video whose file cannot be written says so instead of "saved", dragging in a new light no longer moves one already in the scene, an LFO or audio link on a light's Range moves it, audio links can use every LFO, and the Light tab in Advanced mode has every setting the light bar has.
-- **Help, with pictures.** Getting Started, the panels, the camera, weaves, the node graph and the timeline are rewritten for GMT as it is now, with 19 new pictures: every mapping side by side, each effect, and the parts of the window by name.
-- **An orbit always ends.** After about one orbit in fourteen GMT went on as if you were still dragging. A share link made then opened at the wrong angle.
-- **Claude and Pseudo Kleinian 06 open on their fractal** instead of an empty sky, and seven formulas that had a blank card in the picker have a picture.
-- **Escape closes the formula picker and the gallery** again, and Enter in a search takes the first match, wherever the mouse rests.
-- **Tidier left panels.** The Animate button no longer covers them, and the node graph's cards no longer cover each other.
+### Light and sky
+- **Environment.** A new square at the left of the light bar holds everything around the fractal. Pick a **Look** (Golden, Sunset, Moonlight, a dark studio and eight more), then set its **Strength** and how much of it is **Visible**.
+- **Sky, Sun and Moon.** A physical daylight sky with haze, clouds, twilight and stars. Suns are lights: add one with the **+**, shape it as a Sun, a Moon, a Softbox, a Strip or a Ring, and drag it across the sky to aim it.
+- **Floor.** A floor under the fractal that takes its shadow and finds its own height.
+- **Lights have a Size.** It turns a Point light into a glowing ball, and sets how soft a light's shadow is. It replaces Sphere lights, True Area Lights and the shadow Hardness slider.
+- **Direct is closer to path tracing.** Surfaces take the light of the whole environment, very smooth ones get their full highlights and rough metals keep their light. The default scene comes out about 15% brighter.
+- **Fog in three parts.** **Distance Fog** dims with the sky behind it, **Physical Fog** is a real fog for path tracing, and **Color Haze** has its own section. Direct's god rays are gone: Physical Fog does it better.
+- **Better water.** Reflections fade out where they used to end at a line, and water scenes draw 10 to 14% faster.
+
+### Materials and gradients
+- **Coat and Thin Film.** A clear layer like lacquer or car paint, and the rainbow colours of soap bubbles, oil and heated metal.
+- **Gradient Maps.** Up to four more gradients, each driving Roughness, Metallic, Reflectivity, Coat, Thin Film, Self-illumination, Bump or more colour.
+- **Eight new mappings.** Height, Facing, Cavity, Noise, Camera Distance, Normal Direction, Orbit Angle and Nearest Plane.
+- **One panel for every gradient.** Presets, Curves, Adjust and Paint open right under the gradient, in GMT, Fluid Toy and Deep Zoom. It replaces the My Gradients window and the Gradient Studio: your gradients are under **Presets**.
+- **Keep, drag and get back gradients.** The **♥** keeps one, you can drag a gradient onto any other, and one you replaced is under **Recent**.
+- **Exposure and colour.** The Scene panel has an **Exposure** slider, with **Tone Mapping** under it. In new scenes a colour you pick renders as you picked it.
+- **Chromatic Aberration** has a Center and a Rotation.
+
+### Speed
+- **Faster path tracing.** The default scene renders in about half the time, glossy scenes under a sky need half the samples or fewer, and switching to it takes about 10 seconds less.
+- **A still picture clears up sooner.** The default scene is clean in under a second, and in about 2 seconds in path tracing. Path tracing then goes on to 256 samples.
+- **Camera Blur without the grain**, readable from the first frame as you move.
+- **Heavy scenes** no longer hang the graphics card when they start, and the low frame rate warning offers what really helps.
+- **A lighter interface.** Sliders and LFOs leave more time for the picture, and the FPS counter shows the true number.
+
+### Camera and interface
+- **Undo for every camera move.** Ctrl+Shift+Z takes back zooms, flights, resets and Quick Views too, one at a time and exactly.
+- **Pick Focus and Focus Lock hold still.**
+- **Better on phones and in small windows.** The menus stay on screen, a **+** in the light bar adds a light, and a tablet held upright shows the app.
+- **Panels open where you left them.**
+- **Help with pictures.** Most of it is rewritten, shorter, with every control named as it is on screen.
+
+### Fractals
+- **Riemannbrot, a new formula.** The Mandelbrot set as a solid: from the front it is the set you know, and the minibrots on its needle are whole 3D bodies. **Form** gives it the symmetry of a tetrahedron, octahedron, cube or icosahedron.
+- **Deep Zoom makes its own routes.** **Zoom out from here** and **Zoom in to here** make a flight for you, and **Go round** takes one past the solid in its way.
+
+### Your older scenes
+- **Direct scenes keep their look**: the brightness of their environment, their Ambient Occlusion and how soft their shadows are. A scene from an earlier GMT says so, with a link to open it in GMT 0.9.8.
+- **Path-traced scenes can come out brighter**, as they lose a false shadow. Raise **Shadow Tolerance** to bring it back.
+
+### Fixed
+- Music from a shared tab no longer echoes.
+- Opening two woven scenes one after the other could show the second with the first one's fractal.
+- A scene opened while GMT was still starting did not show.
+- After about one orbit in fourteen, GMT went on as if you were still dragging.
+- The Noise section's Bump works in Direct again.
+- Keyframes on a light's Radius, Edge Softness and Range play back. Range keys need setting again.
+- A video whose file could not be written says so, instead of "saved".
 
 ---
 

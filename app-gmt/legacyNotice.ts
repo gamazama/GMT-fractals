@@ -19,12 +19,10 @@ import { getProxy } from '../engine-gmt/engine/worker/WorkerProxy';
 import { ENV_LEVELS_NOTICE, HARDNESS_KEYS_NOTICE } from './migrations';
 
 /**
- * GMT 0.9.8, as it was before the environment controls changed.
- * NOT LIVE YET — the owner still has to:
- * - publish that deployment (a frozen branch of the live 0.9.8);
- * - add this custom domain to it in Cloudflare Pages;
- * - add the host to the CORS allow-list in the sibling backend repo
- *   (backend/supabase/functions/_shared/cors.ts) so feedback works from there.
+ * GMT 0.9.8.6a, as it was live before 0.99 changed the environment controls: the frozen `v098`
+ * branch, built by Cloudflare Pages and served at this address since 2026-12-28. Never push to that
+ * branch. Share links open there; the backend's allow-list (_shared/cors.ts in the sibling backend
+ * repo) does not name it, so sending feedback or a new share link from it is refused.
  */
 export const LEGACY_APP_URL = 'https://v098.gmt-fractals.com/';
 
