@@ -2079,7 +2079,7 @@ uniform vec3  uFillDir, uKickDir;// toward the fill light and the kicker (the ke
 uniform vec3  uFillCol, uKickCol;// their colours times their intensities (the key is white times uLookB.x)
 uniform vec3  uHaze;             // what distance fades to; also the background
 uniform int   uNrmTap;           // normals from depth: how many pixels away the four taps are (1 = crisp; 2 or 3 = smoother)
-uniform int   uAoTaps;           // occlusion: how many taps a pixel takes, 1 to 32 (a uniform: the row is dragged, nothing compiles)
+uniform int   uAoTaps;           // occlusion and bounce: how many taps a pixel takes, 1 to 32 (a uniform: the row is dragged, nothing compiles)
 uniform int   uStage;            // 0 = the picture | 1 = write the diffuse light leaving each point instead (grep BOUNCE FROM DEPTH)
 uniform sampler2D uLit;          // what stage 1 wrote: the light the bounce of stage 0 gathers
 uniform vec4  uLookD;            // bounce strength (0 = none), bounce radius (fraction of picture height), the lamp's shadow strength, the lamp's offset from the eye (1 = as built)
@@ -2156,55 +2156,76 @@ vec3 normalFromDepth(ivec2 c, float Lc, vec3 rdC){
 }
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }   // interleaved gradient noise
 /* ── OCCLUSION FROM DEPTH ──
-   How much of the sky above this point its surroundings hide: a spiral of taps around the pixel,
-   each asked how high its hit point stands above this pixel's tangent plane. Half the taps fall
-   in the inner quarter of the radius (crevices a few pixels wide), the rest reach out (cavities).
-   A tap whose surface is far in front of or behind this one counts less: one depth layer cannot
-   know what is behind it, and a foreground arm should not darken the wall behind it.
-   The spiral turns with the pixel and with uSampleN, so a still's samples add up to a fine
-   sampling and no blur pass is needed. Returns 0 (open) upward.
-   TWO NUMBERS OF IT ARE THE USER'S (2026-10-12): the radius (uLookA.y, a share of the picture's
-   height, never under 4 pixels) and the tap count (uAoTaps, 10 unless asked). The count is a
-   uniform under a loop bound of 32, so neither row compiles anything. More taps take grain out
-   of a single frame; a gathered still looks the same, because its samples already turn the
-   spiral.
-   MEASURED 2026-10-12 (debug/scratch/ao-rows/, git-ignored; RTX 5070 Ti, ANGLE d3d11):
-     - AT 10 TAPS THE PICTURE IS THE ONE IT WAS WHILE THE COUNT WAS A CONSTANT, BUT FOR THE LAST
-       BIT OF TWO DIVISIONS. This pass alone, the old shader text against this one on the same
-       G-buffer (6 views at 256 and 512, both normal modes, the picture and the occlusion alone,
-       6 sample indices, with and without jitter: 576 pictures): 301 of 94,371,840 pixels differ,
-       each by one level of 255, at most 5 in one picture. As floats a fifth of the values differ,
-       by 3.4e-7 at most. The cause is the two divisions by the count: with the old text's loop
-       made to stop at a uniform but still dividing by the constant 10.0, every float is the same.
-       A constant divisor is folded by the shader compiler; a uniform is divided by as the frame
-       runs. (Whole pictures cannot show it: a grainy view's march does not repeat from page to
-       page, grep FIRST MINUTE.)
-     - THE COUNT COSTS LITTLE. One frame (api.timeThumb, march and shading) at 1024 x 1024, two
-       sessions: 29.7 to 30.2 ms at 10 taps and 30.1 to 30.5 at 32 at the box starter "Arches";
-       28.1 to 28.6 and 28.5 to 28.7 at the "Slicing" place. That is 0.3 to 0.5 ms for 22 more
-       taps a pixel; at 512 x 512 it does not show (8.2 and 7.5 ms at either count). At 10 the
-       uniform costs what the constant did (29.9 to 30.1 and 28.1 to 29.2). The march is the
-       frame. */
+   How much of the sky above this point its surroundings hide, 0 open to 1 (2026-12-28, the owner's
+   pick; a spiral of taps before). By SLICES: a slice is the plane through this pixel's view ray and one
+   direction on the screen. In it four taps go out on each side, their steps growing geometrically
+   (as many in the first pixels as in the last), and the highest one on a side is the horizon there:
+   everything under it is hidden. What is left between the two horizons is integrated with the
+   cosine of the normal exactly (Jimenez et al. 2016, "Practical Realtime Strategies for Accurate
+   Indirect Occlusion"). So open ground reads open, and a smooth wall has no rings.
+     g        the angle from the view ray to the normal, seen in the slice; its length there weighs it
+     sliceG   the integral of cos(x - g) |sin x| from 0 to an angle
+     fade     a tap farther than the radius in the WORLD counts nothing, over the last third less and
+              less, so a foreground arm does not darken a wall far behind it
+   The slices turn with the pixel and with uSampleN, so a still's samples add up to a fine sampling
+   and no blur pass is needed.
+   TWO NUMBERS OF IT ARE THE USER'S: the radius (uLookA.y, a share of the picture's height, never
+   under 4 pixels) and the sample count (uAoTaps): eight to a slice, rounded UP to whole slices, 1 to 4
+   of them. More slices take grain out of a single frame; a gathered still looks the same. Ten, the
+   spiral's default, is in scenes saved before: it is two slices, as 16 is.
+   MEASURED 2026-10-12 against 128 traced rays a pixel, three views, radius 0.12, stills (the study:
+   OPEN-CALLS.md, H): error as rms 0.154 for the spiral and 0.130 for this on the bulb, about half the
+   spiral's on two Mandelbox views; two slices have about the spiral's grain in one frame; 16 taps
+   cost 0.2 to 0.3 ms at 1024 x 1024, as 10 of the spiral's did. A thickness for the taps made it
+   worse in every view. What it cannot see is what one depth layer hides: GMT's marched occlusion
+   does, and is darker everywhere for it. */
+float sliceG(float th, float g, float cg, float sg){
+    float v = 0.25 * (cg - cos(2.0 * th - g) + 2.0 * th * sg);
+    return th >= 0.0 ? v : -v;
+}
+float horizonTap(ivec2 q, float Lc, vec3 rdC, vec3 V, float reach, float low, float high){
+    vec3 D; float dL;
+    if (!depthTap(q, Lc, rdC, D, dL)) return high;
+    float d = length(D);
+    return max(high, mix(low, dot(D, V) / max(d, 1e-9), clamp(3.0 * (reach - d) / reach, 0.0, 1.0)));
+}
 float occlusion(ivec2 c, float Lc, vec3 rdC, vec3 n){
-    const int MAX_TAPS = 32;
-    float taps = float(uAoTaps);
-    float px = uFovScale / uRes.y;
-    float Rpx = max(uLookA.y * uRes.y, 4.0);
-    float rot = 6.2831853 * fract(ign(vec2(c)) + float(uSampleN) * 0.61803399);
-    float jit = fract(ign(vec2(c) + 17.0) + float(uSampleN) * 0.75487767);
-    float occ = 0.0;
-    for (int i = 0; i < MAX_TAPS; i++) {
-        if (i >= uAoTaps) break;
-        float f = (float(i) + jit) / taps;
-        float r = 1.5 + Rpx * f * f;
-        float a = rot + float(i) * 2.3999632;
-        vec3 D; float dL;
-        if (!depthTap(c + ivec2(round(vec2(cos(a), sin(a)) * r)), Lc, rdC, D, dL)) continue;
-        float d = length(D);
-        float h = dot(D, n) / max(d, 1e-9);                       // sine of the tap's elevation above the tangent plane
-        occ += max(0.0, h - 0.06) * (1.0 - smoothstep(1.5, 4.0, d / (r * px)));
+    const int MAX_SLICES = 4, STEPS = 4;           // steps on each side of a slice
+    const float PI = 3.14159265, HPI = 1.57079633;
+    int slices = clamp((uAoTaps + 7) / 8, 1, MAX_SLICES);
+    float Rpx = max(uLookA.y * uRes.y, 4.0), reach = Rpx * uFovScale / uRes.y;
+    float octaves = log2(Rpx / 1.5);
+    vec3 V = -rdC;
+    float turn = ign(vec2(c)) + float(uSampleN) * 0.61803399;
+    float jit0 = ign(vec2(c) + 17.0) + float(uSampleN) * 0.75487767;
+    float hidden = 0.0;
+    for (int k = 0; k < MAX_SLICES; k++) {
+        if (k >= slices) break;
+        float phi = PI * (fract(turn) + float(k) / float(slices));
+        float jit = fract(jit0 + float(k) * 0.56984029);
+        vec2 om = vec2(cos(phi), sin(phi));
+        vec3 T = om.x * uRight + om.y * uUp; T = normalize(T - dot(T, V) * V);
+        vec3 ax = cross(T, V), np = n - ax * dot(n, ax);
+        float pl = length(np);
+        if (pl < 1e-4) continue;                   // the normal stands across this slice: it weighs nothing
+        float cg = clamp(dot(np, V) / pl, 0.0, 1.0);
+        float g = (dot(np, T) >= 0.0 ? 1.0 : -1.0) * acos(cg), sg = sin(g);
+        float h1 = -sg, h0 = sg;                   // the horizons, as cosines from V: the tangent plane's own ends
+        for (int j = 0; j < STEPS; j++) {
+            ivec2 off = ivec2(round(om * 1.5 * exp2(octaves * (float(j) + jit) / float(STEPS))));
+            h1 = horizonTap(c + off, Lc, rdC, V, reach, -sg, h1);
+            h0 = horizonTap(c - off, Lc, rdC, V, reach, sg, h0);
+        }
+        float a1 = min(acos(clamp(h1, -1.0, 1.0)), g + HPI), a0 = max(-acos(clamp(h0, -1.0, 1.0)), g - HPI);
+        hidden += pl * (cg + g * sg - sliceG(a1, g, cg, sg) + sliceG(a0, g, cg, sg));
     }
-    return 2.2 * occ / taps;
+    return clamp(hidden / float(slices), 0.0, 1.0);
+}
+/* What a crevice still gets from light that bounced off its own walls: pale ground is not black in its
+   pits, and a coloured one is deeper in colour there. Jimenez et al. 2016's fit, a channel at a time. */
+vec3 openWithBounces(float open, vec3 rho){
+    vec3 a = 2.0404 * rho - 0.3324, b = -4.7951 * rho + 0.6417, c = 2.7552 * rho + 0.6903;
+    return max(vec3(open), ((open * a + b) * open + c) * open);
 }
 /* ── BOUNCE FROM DEPTH (2026-10-13; an experiment: look.bounce, off at 0) ──
    One bounce of diffuse light between the surfaces in the picture: a lit wall colours the shadowed
@@ -2223,7 +2244,7 @@ float occlusion(ivec2 c, float Lc, vec3 rdC, vec3 n){
    (uNormalMode 0 or 3) a near hit carries none, and the tap is taken to face this point as this
    point faces it.
    The taps are the occlusion's count (uAoTaps) on a spiral of their own: one frame is grainy at
-   10, a gathered still is not. */
+   16, a gathered still is not. */
 vec3 bounce(ivec2 c, float Lc, vec3 rdC, vec3 n){
     const int MAX_TAPS = 32;
     float taps = float(uAoTaps);
@@ -2348,7 +2369,7 @@ void main(){
         ivec2 c = ivec2(gl_FragCoord.xy);
         bool rightSide = uSplitX >= 0.0 && gl_FragCoord.x >= uSplitX;
         col = uHaze;
-        vec3 n = -rd; float open = 1.0, lit = 1.0, ndl = 0.0;
+        vec3 n = -rd, open = vec3(1.0); float lit = 1.0, ndl = 0.0;
         float fz = clamp((g.x - uDepthRange.x) / max(uDepthRange.y - uDepthRange.x, 1e-3), -0.3, 1.6);
         if (kind == 1.0 || kind == 2.0) {
             if (kind == 2.0) n = octUnpack(g.w);
@@ -2358,7 +2379,7 @@ void main(){
             else n = octUnpack(g.w);
             vec3 alb = (kind == 2.0 && uFarLook == 0) ? vec3(0.5) : albedoNew(g.y);
             vec3 v = -rd, L = uLightDir;
-            if (uLookA.x > 0.0) open = clamp(1.0 - uLookA.x * occlusion(c, g.x, rd, n), 0.03, 1.0);
+            if (uLookA.x > 0.0) open = clamp(openWithBounces(pow(1.0 - occlusion(c, g.x, rd, n), uLookA.x), (1.0 - uMat.y) * alb * uMat.w), 0.03, 1.0);
             ndl = max(dot(n, L), 0.0);
             if (uLookA.z > 0.0 && ndl > 0.0 && uLightMode != 1) lit = mix(1.0, shadowed(c, g.x, rd, n, L, 0.0, uLookC.z), uLookA.z);
             /* GMT's Direct shading, Blinn-Phong variant (stable/engine-gmt/shaders/chunks/lighting:
@@ -2407,7 +2428,7 @@ void main(){
         col *= uLookC.w;
         if (uView == 2) { col = n * 0.5 + 0.5; raw = true; }
         else if (uView == 3) { col = vec3(1.0 - clamp(0.1 + 0.8 * fz, 0.0, 1.0)); raw = true; }
-        else if (uView == 4) { col = vec3(open); raw = true; }
+        else if (uView == 4) { col = open; raw = true; }
         else if (uView == 5) { col = vec3(ndl * lit); raw = true; }
     } else if (kind == 1.0) {
         vec3 n;
@@ -2876,7 +2897,7 @@ const us = (g => ({ g:g('uG'), origin:g('uOrigin'), res:g('uRes'), right:g('uRig
    21° its own ridges leave almost all of it in shadow; and the fill and kicker carry half of
    GMT's colour (tint 0.5; #ff8800 and #0088ff in linear light at tint 1). */
 const look = { mode: 1, view: 0, compare: 0, split: 0.5,
-  ao: 1.0, aoRadius: 0.12, aoTaps: 10, shadow: 1.0, soft: 0.05, shadowLen: 0.6, haze: 0.0, hazeCol: [0.03, 0.05, 0.07],
+  ao: 1.0, aoRadius: 0.12, aoTaps: 16, shadow: 1.0, soft: 0.05, shadowLen: 0.6, haze: 0.0, hazeCol: [0.03, 0.05, 0.07],
   key: 3.0, sky: 0.3, rough: 0.75, metal: 0.2, refl: 0.6, diffuse: 1.0, sat: 1.0, exposure: 1.0,
   keyElev: 40, keyTurn: 0, keyAz: 152, fillAz: -40, fillElev: 21,
   fill: 0.5, fillCol: [1.0, 0.246, 0.0], kick: 0.25, kickCol: [0.0, 0.246, 1.0], tint: 0.5, nrmTap: 1, bounce: 0, bounceRadius: 0.4, lampShadow: 1, lampOffset: 1, lamp: 3.0 };   // tint: 1 = GMT's light colours, 0 = all lights white · lamp: the New shading's lamp strength, the key's 3 until 2026-10-18 · nrmTap: how many pixels away normals-from-depth read their neighbours · aoRadius, aoTaps: grep OCCLUSION FROM DEPTH
@@ -3137,7 +3158,7 @@ function drawDeep(D, dst, vx, vy, vw, vh, S){
   if (newLook) {
     gl.uniform3fv(us.planeN, rig.n); gl.uniform2f(us.depthRange, rig.near, rig.far);
     gl.uniform4f(us.lookA, look.ao, look.aoRadius, look.shadow, look.haze);
-    gl.uniform1i(us.aoTaps, Math.max(1, Math.min(32, Math.round(look.aoTaps) || 10)));   // 32 is the shader's loop bound (grep MAX_TAPS)
+    gl.uniform1i(us.aoTaps, Math.max(1, Math.min(32, Math.round(look.aoTaps) || 16)));   // 32 is the shader's bound (grep MAX_SLICES, MAX_TAPS)
     gl.uniform4f(us.lookB, look.key, look.sky * 0.33, look.lamp, look.sat);
     gl.uniform4f(us.lookC, 0, look.soft, look.shadowLen, look.exposure);
     gl.uniform3fv(us.haze, look.hazeCol);
@@ -4947,7 +4968,7 @@ const CTLS = [
   {t:'rng', l:'shadows', note:'New look. Shadows of the key and the fill, found in the depth buffer: only what is in the picture can cast one.', g:()=>look.shadow, min:0,max:1,step:0.05, fmt:v=>v.toFixed(2), s:v=>{look.shadow=v; accumReset=true;}},
   {t:'rng', l:'occlusion', note:'New look. Darkens crevices and pits: how much of the open sky the surroundings of each point hide.', g:()=>look.ao, min:0,max:2,step:0.05, fmt:v=>v.toFixed(2), s:v=>{look.ao=v; accumReset=true;}},
   {t:'rng', l:'occl. radius', note:'New look. How far round each point the occlusion looks, as a share of the picture\'s height. Small = crevices only; large = whole cavities.', g:()=>look.aoRadius, min:0.02,max:0.5,step:0.01, fmt:v=>v.toFixed(2), s:v=>{look.aoRadius=v; accumReset=true;}},
-  {t:'rng', l:'occl. samples', note:'New look. More samples = less grain in a moving frame, and more time. A gathered still looks the same.', g:()=>look.aoTaps, min:4,max:32,step:1, s:v=>{look.aoTaps=v; accumReset=true;}},
+  {t:'rng', l:'occl. samples', note:'New look. More samples = less grain in a moving frame, and more time. A gathered still looks the same.', g:()=>look.aoTaps, min:8,max:32,step:8, s:v=>{look.aoTaps=v; accumReset=true;}},
   {t:'rng', l:'sky', note:'New look. Strength of the sky dome that lights whatever the key does not reach.', g:()=>look.sky, min:0,max:2,step:0.05, fmt:v=>v.toFixed(2), s:v=>{look.sky=v; accumReset=true;}},
   {t:'rng', l:'roughness', note:'New look. Low = a tight, bright highlight; high = a broad soft sheen. The roughness of a GMT material.', g:()=>look.rough, min:0.1,max:1,step:0.05, fmt:v=>v.toFixed(2), s:v=>{look.rough=v; accumReset=true;}},
   {t:'rng', l:'haze', note:'New look. Fades the far part of the view toward a dark blue. Scaled to the depth actually in view.', g:()=>look.haze, min:0,max:1,step:0.05, fmt:v=>v.toFixed(2), s:v=>{look.haze=v; accumReset=true;}},

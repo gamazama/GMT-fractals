@@ -95,7 +95,7 @@ function makeApi() {
         detail: 1, reach: 1, power: 8, phase: [0, 0] as [number, number], color: 0, cscale: 1, light: 0, falloff: 4,
         normals: 2, land: false, frame: 320, accum: true, lookMode: 1,
     };
-    const look: Record<string, unknown> = { mode: 1, view: 0, compare: 0, nrmTap: 1, keyElev: 40, keyTurn: 0, tint: 0.5, shadow: 1, ao: 1, aoRadius: 0.12, aoTaps: 10, sky: 0.3, rough: 0.75, haze: 0 };
+    const look: Record<string, unknown> = { mode: 1, view: 0, compare: 0, nrmTap: 1, keyElev: 40, keyTurn: 0, tint: 0.5, shadow: 1, ao: 1, aoRadius: 0.12, aoTaps: 16, sky: 0.3, rough: 0.75, haze: 0 };
     const lever = { stepRelax: 0, capRelax: 1, mode: 'auto' as 'auto' | 'deep' | 'f32', hitRefine: 0 };
     const ray = { bits: 5, factor: 1, hit: 64, tol: 0.05, floor: 256, line: 2, detail: 0 };   // the module's own start values (core.js: `let rayAsk`)
     let normalDetail = 0;

@@ -231,7 +231,7 @@ export interface DzLook {
     ao?: number;
     /** The occlusion's radius, as a share of the picture's height (0.12 at the start). */
     aoRadius?: number;
-    /** The occlusion's taps a pixel (10 at the start; the shader takes 1 to 32). */
+    /** The occlusion's taps a pixel (16 at the start; eight to a slice, 1 to 32). */
     aoTaps?: number;
     /** The fill's strength (0.5 at the start) and the kicker's (0.25), each up to the key's 3. */
     fill?: number;

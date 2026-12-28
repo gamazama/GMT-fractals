@@ -109,13 +109,10 @@
  *     purpose: never `keyRotation`. No id here contains one of the three strings.
  *   - THE TWO OCCLUSION ROWS ARE RUNTIME VALUES (2026-10-12; the owner's rule: a control he might
  *     drag never compiles a shader). The radius is a uniform (`uLookA.y`); the sample count is a
- *     uniform too (`uAoTaps`), read under a fixed loop bound of 32 (grep `MAX_TAPS` in core.js),
- *     which is where the row's maximum comes from. The radius's range is the owner's; the shading
- *     pass never lets it under 4 pixels (grep `max(uLookA.y * uRes.y, 4.0)`). At 10 samples the
- *     picture is what it was while the count was a constant of the shader, but for the last bit
- *     of two divisions: a level in 3 pixels of a million (measured; grep `MEASURED 2026-10-12`
- *     under OCCLUSION FROM DEPTH in core.js). 32 samples cost 0.3 to 0.5 ms a frame more than
- *     10 at 1024 x 1024 (same place).
+ *     uniform too (`uAoTaps`). Occlusion takes it eight at a time, rounded up (grep `MAX_SLICES` in
+ *     core.js), hence the row's step; the bounce takes it as it is, under a bound of 32 (grep
+ *     `MAX_TAPS`). So a scene saved with 10, the default until 2026-12-28, draws the 16 of today.
+ *     The radius's range is the owner's; the shading pass never lets it under 4 pixels.
  *   - FOURTEEN MORE LOOK FIELDS ARE NOT HERE. `look` in core.js also holds exposure, saturation,
  *     shadow softness and length, haze colour, the fill and kicker colours, metallic, diffuse, and three more
  *     angles (key azimuth, fill azimuth, fill elevation). They have defaults and no
@@ -135,8 +132,8 @@
  *   core.js: `mode: 1`, `keyElev: 40`, `keyTurn: 0`, `tint: 0.5`, `shadow: 1.0`, `ao: 1.0`,
  *   `sky: 0.3`, `rough: 0.75`, `haze: 0.0` in `const look = {`; `let lightMode = 0, falloffMul =
  *   4.0`; and the `CTLS` rows 'look', 'lighting', 'falloff', 'key height', 'key turn', 'light
- *   colour', 'shadows', 'occlusion', 'sky', 'roughness', 'haze'; and, read 2026-10-12, `aoRadius:
- *   0.12`, `aoTaps: 10` and the rows 'occl. radius', 'occl. samples'). No guard checks it yet; the
+ *   colour', 'shadows', 'occlusion', 'sky', 'roughness', 'haze'; and, read 2026-12-28, `aoRadius:
+ *   0.12`, `aoTaps: 16` and the rows 'occl. radius', 'occl. samples'). No guard checks it yet; the
  *   stage-2 smoke step "every feature default equals the module's settings read at ready" is the
  *   intended proof.
  * @assumption The "when each row is shown" table matches the shading pass. It was read from the
@@ -314,7 +311,7 @@ export const DzLightFeature = {
         },
         occlusionSamples: {
             type: 'int',
-            default: 10, min: 4, max: 32, step: 1,
+            default: 16, min: 8, max: 32, step: 8,
             label: 'Occlusion samples',
             condition: NEW_SHADING,
             description: 'More samples: less grain in a moving frame, and more time. A gathered still looks the same.',
