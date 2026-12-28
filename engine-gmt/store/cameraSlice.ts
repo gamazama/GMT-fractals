@@ -11,7 +11,8 @@
  *   - Worker-snapshot thumbnail capture (engine.captureSnapshot()).
  *   - Modified-marker dirty-check against current live state.
  *   - resetCamera: walks the active formula's default preset.
- *   - undoCamera / redoCamera wrappers around engine-core's history slice.
+ *   - undoCamera / redoCamera wrappers around engine-core's history slice, and `recordCameraJump`,
+ *     which every jump of the camera goes through to be undoable.
  *
  * What the factory owns (engine-level):
  *   - The savedCameras array + activeCameraId + bookkeeping (add /
@@ -40,11 +41,70 @@ import { useEngineStore } from '../../store/engineStore';
 import { makeStateLibraryUndoable } from '../../engine/store/stateLibraryUndo';
 import { type StateSnapshot } from '../../engine/store/createStateLibrarySlice';
 import { installStateLibrary } from '../../engine/store/installStateLibrary';
+import { registerHistoryProvider } from '../../store/slices/historySlice';
+import { cameraGlide } from '../navigation/cameraGlide';
 import { getDirectionName } from '../features/camera_manager/logic';
 import type { PreciseVector3, CameraState } from '../../types';
 import type { OpticsState } from '../features/optics';
 
 const engine = getProxy();
+
+// ── What a camera move changes besides the pose ─────────────────────────────
+// A Quick View or a saved camera also sets the lens, and the wheel in an orthographic view sets its
+// scale instead of moving anything you can see. Their undo steps carry it; a plain move does not, so
+// undoing one never takes back a lens you set after it (that is Ctrl+Z's).
+export const CAMERA_OPTICS = 'camera.optics';
+export const CAMERA_ORTHO_SCALE = 'camera.orthoScale';
+const optics = () => useEngineStore.getState() as unknown as { optics: OpticsState; setOptics?: (o: Partial<OpticsState>) => void };
+const restoreOptics = (o: unknown): void => { optics().setOptics?.(o as Partial<OpticsState>); };
+registerHistoryProvider(CAMERA_OPTICS, {
+    onDemand: true,
+    capture: () => ({ ...optics().optics }),
+    restore: restoreOptics,
+});
+registerHistoryProvider(CAMERA_ORTHO_SCALE, {
+    onDemand: true,
+    capture: () => ({ orthoScale: optics().optics?.orthoScale }),
+    restore: restoreOptics,
+});
+
+/** Put the camera's true pose in the store: the store follows a gesture 100 ms late, and during a
+ *  glide it holds a pose nobody chose, so then it is the glide's end. */
+const settleCameraInStore = (): void => {
+    const end = cameraGlide.target;
+    if (!end) return flushCameraToStore();
+    useEngineStore.setState({
+        cameraRot: { ...end.rotation },
+        sceneOffset: { ...end.sceneOffset! },
+        targetDistance: end.targetDistance ?? 3.5,
+    });
+};
+
+let _jumpsRecorded = true;
+/** Run `fn` without recording its camera jumps: the timeline's Active Camera track recalls saved
+ *  cameras too, and playback is not the user moving the camera. */
+export const withoutCameraUndo = (fn: () => void): void => {
+    _jumpsRecorded = false;
+    try { fn(); } finally { _jumpsRecorded = true; }
+};
+
+/** Call BEFORE a jump the user asked for (reset, step back, Quick View, saved camera), so Undo
+ *  Camera Move comes back from it. `withOptics`: the jump sets the lens too. Moves by hand are recorded
+ *  by Navigation. */
+export const recordCameraJump = (withOptics = false): void => {
+    if (!_jumpsRecorded) return;
+    settleCameraInStore();
+    const s = useEngineStore.getState();
+    const interacting = s.isUserInteracting;
+    s.pushCameraTransaction({
+        position: { x: 0, y: 0, z: 0 },
+        rotation: s.cameraRot,
+        sceneOffset: s.sceneOffset,
+        targetDistance: s.targetDistance,
+    }, { with: withOptics ? { [CAMERA_OPTICS]: { ...optics().optics } } : undefined });
+    // A jump is over at once; the flag is for a gesture, whose end clears it.
+    useEngineStore.setState({ isUserInteracting: interacting });
+};
 
 /** State payload captured into each saved camera. CameraState (position,
  *  rotation, sceneOffset, targetDistance) plus GMT optics. */
@@ -135,6 +195,7 @@ const captureCameraState = (): SavedCameraPayload => {
  * keep that rule or clone here.
  */
 const applyCameraState = (state: SavedCameraPayload): void => {
+    recordCameraJump(!!state.optics);
     FractalEvents.emit(FRACTAL_EVENTS.CAMERA_TRANSITION, state as CameraState);
     useEngineStore.setState({
         cameraRot: state.rotation,
@@ -319,6 +380,7 @@ const teleportToOffset = (offset: PreciseVector3, rotation: { x: number; y: numb
  *  Equivalent to the old resetCamera body, minus the active-id clear
  *  (the factory does that). */
 const resetToFormulaDefault = (): void => {
+    recordCameraJump();
     const def = getFormulaDefaultCamera();
     teleportToOffset(def.offset, def.rotation, def.targetDistance);
 };
@@ -366,6 +428,7 @@ const STEP_BACK_DISTANCE = 1.0;
  * camera, worker, and store all stay in sync.
  */
 const stepBackFromCurrent = (): void => {
+    recordCameraJump();
     const live = useEngineStore.getState() as any;
 
     const rot = CameraUtils.getRotationFromEngine();
@@ -406,10 +469,9 @@ const stepBackFromCurrent = (): void => {
  * `saveToSlot` actions the `Mod+1..9` / `1..9` slot shortcuts hit, so menu
  * clicks and hotkeys agree by construction. See ADR-0057.
  *
- * @assumption Wraps engine-core history-slice's `undoCamera` / `redoCamera`
- * so each call also fires `CAMERA_TELEPORT` to warp the R3F camera to the
- * restored pose synchronously after the diff applies. Engine-core's history
- * slice is synchronous.
+ * @assumption Replaces engine-core history-slice's `undoCamera` / `redoCamera`
+ * so each call also puts the live pose in the store first and fires `CAMERA_TELEPORT` to warp the
+ * R3F camera to the restored pose after the diff applies. Engine-core's history slice is synchronous.
  */
 export const installGmtCameraSlice = (): void => {
     const set = useEngineStore.setState as (partial: any) => void;
@@ -521,18 +583,11 @@ export const installGmtCameraSlice = (): void => {
     // Wrap engine-core's undoCamera / redoCamera so the R3F camera warps
     // to the restored pose after the diff applies. Engine-core's history
     // slice runs synchronously; we fire the teleport event after it.
-    const prev = get();
-    const origUndoCamera = prev.undoCamera;
-    const origRedoCamera = prev.redoCamera;
-    set({
-        undoCamera: () => {
-            origUndoCamera?.();
-            (get() as any)._applyCameraTeleport?.();
-        },
-        redoCamera: () => {
-            origRedoCamera?.();
-            (get() as any)._applyCameraTeleport?.();
-        },
-    });
+    const step = (which: 'undo' | 'redo') => () => {
+        if (!get()[which === 'undo' ? 'canUndo' : 'canRedo']('camera')) return;
+        settleCameraInStore();   // what the opposite step will come back to
+        if (get()[which]('camera')) get()._applyCameraTeleport();
+    };
+    set({ undoCamera: step('undo'), redoCamera: step('redo') });
 
 };

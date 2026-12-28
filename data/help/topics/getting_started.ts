@@ -48,7 +48,7 @@ You slow down by yourself near a surface, so you can keep going in.
 
 ## If you get lost
 - The buttons that appear above the **DST** readout take you back when nothing is in view. DST is the distance to the surface in front of you.
-- **Ctrl + Shift + Z** undoes the last camera move. It has its own history, apart from your settings.
+- **Ctrl + Shift + Z** undoes the last camera move and **Ctrl + Shift + Y** redoes it: a drag, a zoom, a flight, a reset, a Quick View, a saved camera. They have their own history, apart from your settings. A flight or a scroll with pauses under a second counts as one move.
 - **Reset Position**, in the camera menu, goes back to the formula's opening view.
 - **Ctrl + 1** to **9** remembers a view, and **1** to **9** goes back to it.
 `

@@ -13,8 +13,8 @@
  *   beginParamTransaction()       — snapshot every feature slice + scene
  *                                    fields. Pair with endParamTransaction().
  *   endParamTransaction()         — diff against the snapshot, push if changed.
- *   pushCameraTransaction(state)  — typed entry point for camera gestures
- *                                    (debounced at CAMERA_UNDO_DEBOUNCE_MS).
+ *   pushCameraTransaction(state)  — the pose a camera move begins from; one call, one undo step.
+ *                                    The caller decides what one move is (`continues`).
  *
  *   undo(scope)                   — pop newest in that scope's undo stack.
  *   redo(scope)                   — symmetric.
@@ -89,6 +89,12 @@ export interface HistoryProvider {
      * context provider.
      */
     context?: boolean;
+    /**
+     * OPTIONAL: never part of a param bracket. Captured only when a camera transaction names this
+     * provider (`with`): what some camera moves change besides the pose. First user: GMT's lens
+     * (grep `CAMERA_OPTICS` in engine-gmt/store/cameraSlice.ts).
+     */
+    onDemand?: boolean;
 }
 const EXT_PREFIX = '__ext__';
 const _historyProviders = new Map<string, HistoryProvider>();
@@ -98,6 +104,15 @@ export const registerHistoryProvider = (key: string, provider: HistoryProvider):
 export const unregisterHistoryProvider = (key: string): void => {
     _historyProviders.delete(key);
 };
+
+export interface CameraMoveOptions {
+    /** Part of the move before it (the next wheel notch): no step of its own, unless that move is
+     *  no longer the newest thing to undo. */
+    continues?: boolean;
+    /** `onDemand` history providers to store with the pose: each one's key and its snapshot from
+     *  before the move (by the time a gesture is seen to begin, it has begun). */
+    with?: Record<string, unknown>;
+}
 
 export interface Transaction {
     scope: UndoScope;
@@ -130,7 +145,7 @@ export interface HistorySliceActions {
     // Canonical entry points.
     beginParamTransaction: () => void;
     endParamTransaction: () => void;
-    pushCameraTransaction: (state: CameraState) => void;
+    pushCameraTransaction: (state: CameraState, options?: CameraMoveOptions) => void;
     beginCameraTransaction: () => void;
 
     // Backward-compat shims.
@@ -176,6 +191,7 @@ const getParamSnapshot = (s: EngineStoreState): Partial<EngineStoreState> => {
     }
     // External providers (e.g. the palette generator's curves/slots in their own store).
     for (const [key, p] of _historyProviders) {
+        if (p.onDemand) continue;
         (snap as any)[EXT_PREFIX + key] = JSON.parse(JSON.stringify(p.capture()));
     }
     return snap;
@@ -237,8 +253,24 @@ const applyStateRestore = (data: Partial<EngineStoreState>, set: any, get: any) 
 };
 
 const MAX_STACK = 50;
-const CAMERA_UNDO_DEBOUNCE_MS = 1500;
-let lastCameraUndoPush = 0;
+/** The newest camera step made by a move that may be continued (see `CameraMoveOptions`). */
+let lastCameraMove: Transaction | null = null;
+
+type CameraSnapshot = Partial<EngineStoreState> & Record<string, any>;
+/** Do two camera snapshots show the same picture? The offset is compared by its sum: one position
+ *  has many high + low splits. The distance is a probe reading, not part of the pose. */
+const sameCamera = (a: CameraSnapshot, b: CameraSnapshot): boolean => {
+    for (const k of ['x', 'y', 'z']) {
+        const p = ({ sceneOffset: o }: CameraSnapshot) => { const v = (o ?? {}) as Record<string, number>; return (v[k] ?? 0) + (v[k + 'L'] ?? 0); };
+        if (Math.abs(p(a) - p(b)) > 1e-12 * (1 + Math.abs(p(b)))) return false;
+    }
+    const rot = (s: CameraSnapshot, k: string) => ((s.cameraRot ?? {}) as Record<string, number>)[k] ?? 0;
+    // q and -q are one rotation, and OrbitControls hands back either.
+    const turned = (sign: number) => ['x', 'y', 'z', 'w']
+        .some((k) => Math.abs(rot(a, k) - sign * rot(b, k)) > 1e-9);
+    if (turned(1) && turned(-1)) return false;
+    return Object.keys(a).every((k) => !k.startsWith(EXT_PREFIX) || JSON.stringify(a[k]) === JSON.stringify(b[k]));
+};
 
 const stackKeys = (scope: UndoScope) => scope === 'camera'
     ? { undo: 'cameraUndoStack' as const, redo: 'cameraRedoStack' as const }
@@ -319,19 +351,16 @@ export const createHistorySlice: StateCreator<
         }));
     },
 
-    pushCameraTransaction: (camState) => {
+    pushCameraTransaction: (camState, options = {}) => {
         // A camera gesture is starting — flag the interactive state so the
         // engine can drop quality. Cleared by endParamTransaction (or its
         // handleInteractionEnd shim) on gesture end.
         set({ isUserInteracting: true });
 
-        const now = Date.now();
-        const elapsed = now - lastCameraUndoPush;
-        // Single orbit drag collapses into one transaction via the debounce
-        // window — only suppressed if a camera entry already exists.
-        if (elapsed < CAMERA_UNDO_DEBOUNCE_MS && get().cameraUndoStack.length > 0) {
-            return;
-        }
+        const stack = get().cameraUndoStack;
+        const top = stack.length ? stack[stack.length - 1] : null;
+        if (options.continues && top && top === lastCameraMove) return;
+
         const tx: Transaction = {
             scope: 'camera',
             label: 'Camera gesture',
@@ -339,14 +368,20 @@ export const createHistorySlice: StateCreator<
                 cameraRot: camState.rotation,
                 ...(camState.sceneOffset !== undefined ? { sceneOffset: camState.sceneOffset } : {}),
                 ...(camState.targetDistance !== undefined ? { targetDistance: camState.targetDistance } : {}),
+                ...Object.fromEntries(Object.entries(options.with ?? {}).map(([k, v]) => [EXT_PREFIX + k, v])),
             } as Partial<EngineStoreState>,
-            timestamp: now,
+            timestamp: Date.now(),
         };
-        set((state: any) => ({
-            cameraUndoStack: trim([...state.cameraUndoStack, tx]),
-            cameraRedoStack: [],
-        }));
-        lastCameraUndoPush = now;
+        // Nothing has moved since the last step when that one leads to this very pose (a click into a
+        // position field, a reset that is two calls): the two become one.
+        let kept = stack;
+        if (top) {
+            const extKeys = Object.keys(top.diff).filter((k) => k.startsWith(EXT_PREFIX));
+            const now = { ...captureStateForKeys(extKeys, get()), ...tx.diff };
+            if (sameCamera(top.diff, now)) { kept = stack.slice(0, -1); tx.diff = now; }
+        }
+        set({ cameraUndoStack: trim([...kept, tx]), cameraRedoStack: [] });
+        lastCameraMove = tx;
     },
 
     beginCameraTransaction: () => {
@@ -370,7 +405,14 @@ export const createHistorySlice: StateCreator<
 
     undo: (scope) => {
         const keys = stackKeys(scope);
-        const undoStack = (get() as any)[keys.undo] as Transaction[];
+        let undoStack = (get() as any)[keys.undo] as Transaction[];
+        // A camera step that leads to where the camera already is would look like a dead key.
+        while (scope === 'camera' && undoStack.length > 0) {
+            const top = undoStack[undoStack.length - 1].diff;
+            if (!sameCamera(top, captureStateForKeys(Object.keys(top), get()))) break;
+            undoStack = undoStack.slice(0, -1);
+            set({ cameraUndoStack: undoStack });
+        }
         if (undoStack.length === 0) return false;
 
         const tx = undoStack[undoStack.length - 1];

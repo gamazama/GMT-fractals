@@ -26,6 +26,11 @@
  *       new beginCameraTransaction (camera scope). Guarded here via the
  *       camera-scope capture + restore.
  *
+ * And, since 2026-12-28, real camera moves (orbit drag, wheel, Fly keys, Reset Position): each is
+ * ONE step, and undo and redo land on the exact pose. Until then the wheel, the Fly keys and every
+ * jump made no step at all, and an orbit's undo stopped short, for months, unnoticed: the block
+ * above calls the store and never moves the camera by hand.
+ *
  * NOTE: page.evaluate bodies are passed as strings on purpose — tsx/esbuild
  * annotates named inner functions with a `__name` helper that does not exist
  * in the browser eval context.
@@ -206,6 +211,40 @@ async function main() {
     ok(scopeRes.canUndoParam === true, 'param stack has the entry');
     ok(scopeRes.canUndoCamera === false, 'camera stack is empty');
     ok(scopeRes.camUndoReturn === false, `undo("camera") no-ops when no camera entries (got ${scopeRes.camUndoReturn})`);
+
+    // ── Real camera moves: one step each, there and back exactly ──
+    console.log('\n[camera] real moves, undone and redone to the exact pose:');
+    const pose = () => page.evaluate(`(async function(){
+        var C = (await import('/engine-gmt/utils/CameraUtils.ts')).CameraUtils;
+        var u = C.getUnifiedFromEngine(), q = C.getRotationFromEngine();
+        return { p: [u.x, u.y, u.z], q: [q.x, q.y, q.z, q.w], n: window.__store.getState().cameraUndoStack.length };
+    })()`) as Promise<{ p: number[]; q: number[]; n: number }>;
+    const apart = (a: { p: number[]; q: number[] }, b: { p: number[]; q: number[] }) =>
+        Math.hypot(...a.p.map((v, i) => v - b.p[i])) + (1 - Math.abs(a.q.reduce((t, v, i) => t + v * b.q[i], 0)));
+    const settle = () => page.waitForTimeout(1200);
+    const orbitDrag = async () => {
+        await page.mouse.move(520, 400); await page.mouse.down();
+        await page.mouse.move(640, 440, { steps: 6 }); await page.mouse.up();
+    };
+    const moves: [string, () => Promise<unknown>][] = [
+        ['orbit drag', orbitDrag],
+        ['wheel zoom', async () => { await page.mouse.move(520, 400); for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, -120); await page.waitForTimeout(40); } }],
+        ['Reset Position', () => page.evaluate(`window.__store.getState().resetCamera()`)],
+        ['Fly, W', async () => { await page.keyboard.down('w'); await page.waitForTimeout(500); await page.keyboard.up('w'); }],
+    ];
+    for (const [name, act] of moves) {
+        await page.evaluate(`window.__store.getState().setCameraMode('${name.startsWith('Fly') ? 'Fly' : 'Orbit'}')`);
+        if (name === 'Reset Position') await orbitDrag();
+        await settle();
+        await page.evaluate(`window.__store.getState().clearHistory()`);
+        const before = await pose(); await act(); await settle();
+        const after = await pose();
+        await page.keyboard.press('Control+Shift+Z'); await settle(); const undone = await pose();
+        await page.keyboard.press('Control+Shift+Y'); await settle(); const redone = await pose();
+        ok(apart(before, after) > 1e-3 && after.n === 1, `${name}: moved, one step (got ${after.n})`);
+        ok(apart(before, undone) < 1e-6 && apart(after, redone) < 1e-6,
+            `${name}: undo and redo exact (off by ${apart(before, undone).toExponential(1)}, ${apart(after, redone).toExponential(1)})`);
+    }
 
     // ── Shortcut resolver tiebreak + the Ctrl+Shift+Z camera contract ──
     // engine/plugins/Shortcuts.ts `resolve()` sorts matches by

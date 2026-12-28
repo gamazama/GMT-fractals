@@ -79,6 +79,13 @@
  * end in the same shared tail: detect movement, drive `lastInteraction`
  * timer, project pivot reticle, push camera pose.
  *
+ * ## Undo
+ *
+ * `onStart` fires once per move, whatever makes it (drag, wheel, keys, sticks, touch), with the
+ * pose from before it; what is one move is decided in useFrame (grep `isNew`). A teleport is never
+ * a move here: whoever jumps the camera on the user's word records it itself (`recordCameraJump`
+ * in ../store/cameraSlice.ts).
+ *
  * ## Mounting
  *
  * The custom OrbitControls block (the JSX `return` near the end) only
@@ -134,6 +141,7 @@ import { useEngineStore as useFractalStore, selectMovementLock } from '../../sto
 import { INTERACTION_SOURCES } from '../interaction/interactionSources';
 import { useMobileLayout } from '../../hooks/useMobileLayout';
 import { CameraController } from '../engine/controllers/CameraController';
+import { cameraGlide } from './cameraGlide';
 
 /** Where the fly integrator's displacements go in GMT (ADR-0133): the engine bus's
  *  `offset_shift`, which the worker's virtual space and the tick driver both hear. */
@@ -150,9 +158,29 @@ import { VirtualSpace } from '../engine/PrecisionMath';
 const hasTurned = (a: THREE.Quaternion, b: THREE.Quaternion): boolean =>
     (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2 + (a.w - b.w) ** 2 > 2.5e-23; // about 1e-11 rad
 
+/** The live pose as plain numbers, compared frame by frame to see that the user moved the camera.
+ *  `camera.position` cannot tell: the wheel, the middle drag and the pan put it into `sceneOffset`
+ *  as they go, and Fly never touches it. */
+interface Pose { x: number; y: number; z: number; q: THREE.Quaternion; dist: number; ortho: number }
+
+const poseMoved = (a: Pose, b: Pose): boolean => {
+    const eps = 1e-12 * (1 + Math.abs(b.x) + Math.abs(b.y) + Math.abs(b.z));
+    return Math.abs(a.x - b.x) > eps || Math.abs(a.y - b.y) > eps || Math.abs(a.z - b.z) > eps
+        || hasTurned(a.q, b.q) || a.ortho !== b.ortho;
+};
+
+/** How long after the last input a movement is still the user's. In Fly the offset comes back from
+ *  the worker with its frames, so on a slow scene it lags the key. */
+const INPUT_TAIL_MS = { Orbit: 300, Fly: 1500 } as const;
+/** Wheel notches, key taps and flights closer together than this are one move to undo. */
+const SAME_MOVE_MS = 1000;
+
 interface NavigationProps {
   mode: CameraMode;
-  onStart?: (s: CameraState) => void;
+  /** A move begins: `before` is the pose it began from. `continues` = the same kind of move as the
+   *  last one, within SAME_MOVE_MS: no undo step of its own. `orthoScale`: also from before it, in
+   *  an orthographic view, where the wheel changes that. */
+  onStart?: (before: CameraState, continues: boolean, orthoScale?: number) => void;
   onEnd?: () => void;
   hudRefs: {
       container: React.RefObject<HTMLDivElement | null>;
@@ -276,6 +304,37 @@ const Navigation: React.FC<NavigationProps> = ({
       elapsed: number;
       duration: number;
   } | null>(null);
+
+  // --- What counts as ONE move, for undo ---
+  // `press` is bumped by every pointer press on the picture and by the first wheel notch after one;
+  // an open move with an older number is over. Fly ignores it: keys and look-drags are one flight.
+  const press = useRef({ n: 0, wheel: false });
+  const prevPose = useRef<Pose>({ x: 0, y: 0, z: 0, q: new THREE.Quaternion(), dist: 0, ortho: 0 });
+  const lastInputAt = useRef(-Infinity);
+  const move = useRef({ open: false, n: -1, kind: '', endedAt: -Infinity });
+
+  const readPose = (): Pose => {
+      const so = engine.sceneOffset;
+      const s = useFractalStore.getState();
+      const d = engine.lastMeasuredDistance;
+      return {
+          x: so.x + (so.xL ?? 0) + camera.position.x,
+          y: so.y + (so.yL ?? 0) + camera.position.y,
+          z: so.z + (so.zL ?? 0) + camera.position.z,
+          q: camera.quaternion.clone(),
+          dist: d > 0 && d < 1000 ? d : (s.targetDistance || 3.5),
+          ortho: s.optics && Math.abs(s.optics.camType - 1.0) < 0.1 ? s.optics.orthoScale : 0,
+      };
+  };
+  const poseToState = (p: Pose): CameraState => {
+      const x = VirtualSpace.split(p.x), y = VirtualSpace.split(p.y), z = VirtualSpace.split(p.z);
+      return {
+          position: { x: 0, y: 0, z: 0 },
+          rotation: { x: p.q.x, y: p.q.y, z: p.q.z, w: p.q.w },
+          sceneOffset: { x: x.high, y: y.high, z: z.high, xL: x.low, yL: y.low, zL: z.low },
+          targetDistance: p.dist,
+      };
+  };
 
   // Input & Physics Hooks
   const { moveState, isDraggingRef, dragStart, mousePos, speedRef, joystickMove, joystickLook, invertY, rollVelocity: inputRollVel, isInteracting } = useInputController(
@@ -420,6 +479,9 @@ const Navigation: React.FC<NavigationProps> = ({
           currentFrameVelocity.current.set(0,0,0);
           currentRotVelocity.current.set(0,0,0);
           flyController.current.reset();
+          inputRollVel.current = 0;   // or a Q/E roll easing out goes on turning the new pose
+          transitionRef.current = null;   // or a glide still under way takes the camera on to its end
+          cameraGlide.target = null;
 
           // 3. Update trackers so useFrame doesn't trigger a "move" event
           lastPos.current.copy(camera.position);
@@ -457,6 +519,12 @@ const Navigation: React.FC<NavigationProps> = ({
                    orbitRef.current.update();
                }
           }
+
+          // 7. This is where the next move begins, and the jump itself is not one of the user's hand.
+          prevPose.current = readPose();
+          lastInputAt.current = -Infinity;
+          move.current.open = false;
+          move.current.endedAt = -Infinity;
       };
       
       // Smooth camera transition (lerp/slerp over duration)
@@ -499,6 +567,7 @@ const Navigation: React.FC<NavigationProps> = ({
               elapsed: 0,
               duration: 0.5
           };
+          cameraGlide.target = targetState;
       };
 
       const unsub1 = FractalEvents.on(FRACTAL_EVENTS.CAMERA_TELEPORT, onTeleport);
@@ -518,7 +587,6 @@ const Navigation: React.FC<NavigationProps> = ({
   // legacy captureCameraFrame on useAnimationStore which had a stub
   // CameraUtils.getUnifiedFromEngine in engine-core (returned 0,0,0).
   
-  const isMovingRef = useRef(false);
   const stopTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevMode = useRef(mode);
   const isOrbitDragging = useRef(false);
@@ -674,6 +742,27 @@ const Navigation: React.FC<NavigationProps> = ({
       el.addEventListener('pointermove', onMove);
       return () => el.removeEventListener('pointermove', onMove);
   }, [mode, gl]);
+
+  // Presses and notches on the picture, for `press` above. In the capture phase, before any handler
+  // of the gesture itself, so a flick that starts and ends between two frames still counts.
+  useEffect(() => {
+      const el = gl.domElement;
+      const onPress = (e: PointerEvent) => {
+          if (!e.isPrimary) return;
+          press.current = { n: press.current.n + 1, wheel: false };
+          lastInputAt.current = performance.now();
+      };
+      const onNotch = () => {
+          if (!press.current.wheel) press.current = { n: press.current.n + 1, wheel: true };
+          lastInputAt.current = performance.now();
+      };
+      el.addEventListener('pointerdown', onPress, { capture: true });
+      el.addEventListener('wheel', onNotch, { capture: true, passive: true });
+      return () => {
+          el.removeEventListener('pointerdown', onPress, { capture: true });
+          el.removeEventListener('wheel', onNotch, { capture: true });
+      };
+  }, [gl]);
 
   // Custom wheel handler — cursor-anchored zoom is a TRANSLATION along
   // the cursor ray (camera moves toward/away from the picked point with
@@ -1243,6 +1332,7 @@ const Navigation: React.FC<NavigationProps> = ({
           if (raw >= 1.0) {
               // Transition complete — finalize with exact target state
               transitionRef.current = null;
+              cameraGlide.target = null;
               // Emit a teleport with exact final state to ensure precision
               FractalEvents.emit(FRACTAL_EVENTS.CAMERA_TELEPORT, t.endState);
           }
@@ -1322,6 +1412,7 @@ const Navigation: React.FC<NavigationProps> = ({
       // Cancel smooth transition on user input
       if (isCurrentlyActive && transitionRef.current) {
           transitionRef.current = null;
+          cameraGlide.target = null;
       }
 
       if (setIsCameraInteracting) setIsCameraInteracting(isCurrentlyActive);
@@ -1344,25 +1435,44 @@ const Navigation: React.FC<NavigationProps> = ({
         if (isCurrentlyActive && (posChanged || rotChanged)) {
             // Reset accumulation on camera movement
             engine.dirty = true;
-            if (!isMovingRef.current && onStart) {
-                isMovingRef.current = true;
-                const camState = engine.virtualSpace
-                    ? engine.virtualSpace.getUnifiedCameraState(camera, engine.lastMeasuredDistance)
-                    : { position: { x: camera.position.x, y: camera.position.y, z: camera.position.z }, rotation: { x: camera.quaternion.x, y: camera.quaternion.y, z: camera.quaternion.z, w: camera.quaternion.w }, sceneOffset: { ...engine.sceneOffset }, targetDistance: engine.lastMeasuredDistance };
-                onStart(camState);
-            }
-            if (isRecording && recordCamera) {
-                captureCameraKeyFrame(currentFrame, {
-                    skipSnapshot: true,
-                    interpolation: isPlaying ? 'Linear' : 'Bezier',
-                });
-            }
         }
 
-      if (posChanged || rotChanged || isCurrentlyActive) {
+      // Has the USER moved the camera since the last frame, by any input? The first such frame of a
+      // move hands `onStart` the pose of the frame before it: where Undo Camera Move goes back to.
+      const now = performance.now();
+      const ms = moveState.current;
+      if (ms.forward || ms.backward || ms.left || ms.right || ms.up || ms.down || ms.rollLeft || ms.rollRight
+          || Math.hypot(joystickMove.current.x, joystickMove.current.y, joystickLook.current.x, joystickLook.current.y) > 0.01
+          || isDraggingRef.current || isOrbitDragging.current || isCustomOrbitRef.current || isScrollingRef.current) {
+          lastInputAt.current = now;
+      }
+      const pose = readPose();
+      const userMoved = poseMoved(pose, prevPose.current) && now - lastInputAt.current < INPUT_TAIL_MS[mode === 'Fly' ? 'Fly' : 'Orbit'];
+      if (userMoved) {
+          const m = move.current;
+          const isNew = !m.open || (mode === 'Orbit' && press.current.n !== m.n);
+          if (isNew) {
+              const kind = mode === 'Fly' ? 'fly' : ms.rollLeft || ms.rollRight ? 'roll' : press.current.wheel ? 'wheel' : 'drag';
+              const continues = !m.open && kind !== 'drag' && kind === m.kind && now - m.endedAt < SAME_MOVE_MS;
+              move.current = { open: true, n: press.current.n, kind, endedAt: m.endedAt };
+              onStart?.(poseToState(prevPose.current), continues, prevPose.current.ortho || undefined);
+          }
+          if (isRecording && recordCamera) {
+              captureCameraKeyFrame(currentFrame, {
+                  skipSnapshot: true,
+                  interpolation: isPlaying ? 'Linear' : 'Bezier',
+              });
+          }
+      }
+      prevPose.current = pose;
+
+      if (posChanged || rotChanged || isCurrentlyActive || userMoved) {
           if (stopTimeout.current) clearTimeout(stopTimeout.current);
           stopTimeout.current = setTimeout(() => {
-              isMovingRef.current = false;
+              if (move.current.open) {
+                  move.current.open = false;
+                  move.current.endedAt = performance.now();
+              }
               if (onEnd) onEnd();
               
               if (useFractalStore.getState().isUserInteracting) return;

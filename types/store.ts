@@ -486,7 +486,7 @@ export interface EngineActions extends FeatureSetters, FeatureCustomActions {
     // Canonical history entry points (see historySlice).
     beginParamTransaction: () => void;
     endParamTransaction: () => void;
-    pushCameraTransaction: (state: any) => void;
+    pushCameraTransaction: (state: any, options?: { continues?: boolean; with?: Record<string, unknown> }) => void;
     beginCameraTransaction: () => void;
 
     // Scoped undo / redo. `scope` is required — there is no unscoped

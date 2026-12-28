@@ -370,7 +370,7 @@ export interface EngineActions extends FeatureSetters, FeatureCustomActions {
 
     beginParamTransaction: () => void;
     endParamTransaction: () => void;
-    pushCameraTransaction: (state: CameraState) => void;
+    pushCameraTransaction: (state: CameraState, options?: { continues?: boolean; with?: Record<string, unknown> }) => void;
     beginCameraTransaction: () => void;
 
     undo: (scope: 'param' | 'camera') => boolean;

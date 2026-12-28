@@ -59,6 +59,7 @@ import { GmtRendererCanvas, GmtRendererTickDriver, gmtRenderer, getProxy } from 
 import { BenchProfiler } from '../engine-gmt/utils/BenchProfiler';
 import { estimateCompileTime } from '../engine-gmt/features/engine/profiles';
 import { GmtNavigation, GmtNavigationHud } from '../engine-gmt/navigation';
+import { CAMERA_ORTHO_SCALE } from '../engine-gmt/store/cameraSlice';
 import { LoadingScreen } from './LoadingScreen';
 import { FormulaWorkshop } from '../engine-gmt/features/fragmentarium_import/FormulaWorkshop';
 import { useAppStartup } from '../hooks/useAppStartup';
@@ -309,7 +310,7 @@ export const AppGmt: React.FC = () => {
                                     mode={cameraMode}
                                     hudRefs={hudRefs}
                                     setSceneOffset={setSceneOffset}
-                                    onStart={(s) => (useEngineStore.getState() as any).pushCameraTransaction(s)}
+                                    onStart={(before, continues, orthoScale) => useEngineStore.getState().pushCameraTransaction(before, { continues, with: orthoScale ? { [CAMERA_ORTHO_SCALE]: { orthoScale } } : undefined })}
                                     onEnd={() => useEngineStore.getState().handleInteractionEnd()}
                                 />
                             </Canvas>

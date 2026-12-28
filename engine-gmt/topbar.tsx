@@ -24,9 +24,7 @@ import { useEngineStore } from '../store/engineStore';
 import { safeLocalSet } from '../store/safeLocalStorage';
 import { openSettings } from '../store/settingsPanelState';
 import { useAnimationStore } from '../store/animationStore';
-import { registry } from './engine/FractalRegistry';
 import { saveGMFScene } from './utils/FormulaFormat';
-import { FractalEvents, FRACTAL_EVENTS } from '../engine/FractalEvents';
 import { featureRegistry } from '../engine/FeatureSystem';
 import { CenterHUD } from './topbar/CenterHUD';
 import { ShareLinkButton } from './topbar/ShareLinkButton';
@@ -185,7 +183,7 @@ export interface GmtTopbarOptions {
      *  Default: no-op (Workshop deferred). */
     openFormulaWorkshop?: () => void;
     /** Called when user picks "Reset Camera Position" — app resets view.
-     *  Default: recalls slot 0 if set, else no-op. */
+     *  Default: the store's `resetCamera` (the formula's opening view). */
     resetCamera?: () => void;
 }
 
@@ -204,29 +202,8 @@ export const registerGmtTopbar = (options: GmtTopbarOptions = {}): void => {
         //   host app". Followup q-005.
         openCameraManager = () => console.info('[gmt] Camera Manager panel not registered yet'),
         openFormulaWorkshop = () => console.info('[gmt] Formula Workshop not yet ported'),
-        resetCamera = () => {
-            // Restore the camera to the current formula's defaultPreset pose.
-            // Mirrors GMT's Reset Position — each formula's preset carries
-            // a tuned camera (sceneOffset + rotation + targetDistance) that
-            // frames the fractal well for its default look.
-            const s = useEngineStore.getState();
-            const def = registry.get(s.formula as any);
-            const preset = def?.defaultPreset as any;
-            if (!preset) {
-                console.warn('[gmt] Reset Position — no defaultPreset on current formula');
-                return;
-            }
-            const rotation = preset.cameraRot || { x: 0, y: 0, z: 0, w: 1 };
-            const sceneOffset = preset.sceneOffset || { x: 0, y: 0, z: 0, xL: 0, yL: 0, zL: 0 };
-            const targetDistance = preset.targetDistance ?? 3.5;
-            useEngineStore.setState({ cameraRot: rotation, sceneOffset, targetDistance } as any);
-            FractalEvents.emit(FRACTAL_EVENTS.CAMERA_TELEPORT, {
-                position: { x: 0, y: 0, z: 0 },
-                rotation,
-                sceneOffset,
-                targetDistance,
-            } as any);
-        },
+        // The store's own reset, as the on-screen Reset button calls it: the opening view, undoable.
+        resetCamera = () => { (useEngineStore.getState() as any).resetCamera?.(); },
     } = options;
 
     // ── Left slot — mirrors gmt-0.8.5's RenderTools layout exactly ──────

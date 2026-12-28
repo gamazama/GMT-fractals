@@ -23,7 +23,7 @@ import { CompositionOverlayControls } from '../../../components/CompositionOverl
 import { PlusIcon } from '../../../components/Icons';
 import type { SavedCamera } from '../../types';
 import { calculateDirectionalView } from './logic';
-import { isCameraModified } from '../../store/cameraSlice';
+import { isCameraModified, recordCameraJump } from '../../store/cameraSlice';
 import { CameraUtils } from '../../utils/CameraUtils';
 import { SectionLabel } from '../../../components/SectionLabel';
 import { CollapsibleSection } from '../../../components/CollapsibleSection';
@@ -60,12 +60,14 @@ export const CameraManagerPanel: React.FC<CameraManagerPanelProps> = ({ classNam
     // --- Cardinal-direction toolbar handlers ---
     const handleDirectional = (dir: 'Top' | 'Bottom' | 'Left' | 'Right' | 'Front' | 'Back' | 'Isometric') => {
         const result = calculateDirectionalView(dir, optics);
+        recordCameraJump(true);
         CameraUtils.teleportPosition(result.position, result.rotation, result.targetDistance);
         if (result.optics && setOptics) setOptics(result.optics);
         selectCamera(null);
     };
 
     const handleReset = () => {
+        recordCameraJump(true);
         resetCamera();
         if (setOptics) setOptics({ camType: 0.0, camFov: 60, orthoScale: 2.0 });
     };

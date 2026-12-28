@@ -29,6 +29,7 @@ import { setCameraKeyCaptureFn, type CameraKeyCaptureOptions } from '../../engin
 import { isLogTrack } from '../../engine/animation/logTrackRegistry';
 import { useEngineStore } from '../../store/engineStore';
 import { useAnimationStore } from '../../store/animationStore';
+import { withoutCameraUndo } from '../store/cameraSlice';
 import { FractalEvents, FRACTAL_EVENTS } from '../../engine/FractalEvents';
 import { getProxy } from '../engine/worker/WorkerProxy';
 import { getViewportCamera } from '../engine/worker/ViewportRefs';
@@ -234,7 +235,7 @@ export const installGmtCameraBinders = (): (() => void) => {
             const store = useEngineStore.getState() as any;
             const cameras = store.savedCameras as Array<{ id: string }> | undefined;
             if (cameras && cameras[index]) {
-                store.selectCamera(cameras[index].id);
+                withoutCameraUndo(() => store.selectCamera(cameras[index].id));
                 lastCameraIndex = index;
             }
         },
