@@ -197,5 +197,8 @@ export default defineConfig({
     port: 3400,
     // Standalone dev server (not middleware mode) — HMR WebSocket is
     // attached to the same HTTP server and works out of the box.
+    // Not watched: a test browser's profile there holds files Windows locks, and a locked file in
+    // the watch ends the server (EBUSY; it took 3400 down on 2026-12-28).
+    watch: { ignored: ['**/debug/scratch/**'] },
   }
 });
