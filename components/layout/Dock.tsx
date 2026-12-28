@@ -112,6 +112,15 @@ export const Dock: React.FC<DockProps> = ({ side }) => {
         if (scrollerRef.current && activeTabId) scrollerRef.current.scrollTop = scrollOf.current[activeTabId] ?? 0;
     }, [activeTabId, isCollapsed]);
 
+    // How much of the window's left edge the left dock takes now (0 when it is not there, the rail's
+    // 32 px when folded), for what floats over the picture at that edge: TimelineHost's button reads it.
+    const leftEdge = dockPanels.length === 0 ? 0 : isCollapsed ? 32 : width;
+    useLayoutEffect(() => {
+        if (side !== 'left') return;
+        document.documentElement.style.setProperty('--left-dock-width', `${leftEdge}px`);
+        return () => { document.documentElement.style.removeProperty('--left-dock-width'); };
+    }, [side, leftEdge]);
+
     const resizeRef = useRef<{ startX: number, startW: number } | null>(null);
 
     const handleResizeStart = (e: React.MouseEvent) => {

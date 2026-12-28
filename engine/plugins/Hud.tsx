@@ -95,7 +95,7 @@ interface HudHostProps {
 }
 
 // Bottom-left reserves ~52px for `<TimelineHost>`'s timeline-toggle
-// button (`fixed bottom-4 left-4`, ~40px square + a 12px gap). Hud
+// button (`fixed bottom-4`, just right of the left dock, ~40px square + a 12px gap). Hud
 // items stack ABOVE the toggle so they don't overlap when the timeline
 // is hidden, and they sit above the timeline panel when it's open. The
 // extra whitespace is invisible when no items are registered. If a

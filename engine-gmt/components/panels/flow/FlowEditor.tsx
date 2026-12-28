@@ -511,9 +511,7 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ state, actions }) => {
                 multiSelectionKeyCode={['Control', 'Meta']}
             >
                 <Background color="#222" gap={20} size={1} />
-                {/* Raised clear of the timeline's Animate button, which sits over the left dock's corner. */}
                 <Controls
-                    style={{ bottom: 44 }}
                     className="!shadow-lg [&>button]:!bg-surface-sunken [&>button]:!border-line/20 [&>button]:!fill-current [&>button]:!text-fg-muted hover:[&>button]:!text-fg"
                 />
                 <MiniMap

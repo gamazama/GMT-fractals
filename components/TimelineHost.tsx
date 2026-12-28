@@ -103,7 +103,8 @@ export const TimelineHost: React.FC<TimelineHostProps> = ({ hidden = false }) =>
     return (
         <>
             {!showTimeline && (
-                <div className="fixed bottom-4 left-4 z-50 flex gap-2 transition-all duration-500">
+                // Beside the left dock (Dock.tsx says how wide it is), so it covers no panel's last row.
+                <div className="fixed bottom-4 z-50 flex gap-2" style={{ left: 'calc(var(--left-dock-width, 0px) + 1rem)' }}>
                     <button
                         type="button"
                         onClick={() => setShowTimeline(true)}
