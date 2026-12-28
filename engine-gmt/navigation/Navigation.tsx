@@ -142,6 +142,14 @@ const emitOffsetShift = (x: number, y: number, z: number): void => {
 };
 import { VirtualSpace } from '../engine/PrecisionMath';
 
+/** Has the camera turned since the last frame? Compared number by number, not with `angleTo`: that
+ *  goes through acos, and of a rotation that is not normalised to the last bit it gives about 1e-8
+ *  even against ITSELF. At one resting angle in fourteen the camera then turned for ever: the 100 ms
+ *  stop timer below was put off every frame, the gesture never ended (`isUserInteracting` stayed
+ *  on) and the store kept the rotation from before it. */
+const hasTurned = (a: THREE.Quaternion, b: THREE.Quaternion): boolean =>
+    (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2 + (a.w - b.w) ** 2 > 2.5e-23; // about 1e-11 rad
+
 interface NavigationProps {
   mode: CameraMode;
   onStart?: (s: CameraState) => void;
@@ -1253,7 +1261,7 @@ const Navigation: React.FC<NavigationProps> = ({
       }
 
       const posChanged = camera.position.distanceToSquared(lastPos.current) > 1e-12;
-      const rotChanged = camera.quaternion.angleTo(lastRot.current) > 1e-11;
+      const rotChanged = hasTurned(camera.quaternion, lastRot.current);
       const cameraMoving = posChanged || rotChanged;
       const isCurrentlyActive = isInteracting() || isOrbitDragging.current || isCustomOrbitRef.current || isScrollingRef.current;
 
