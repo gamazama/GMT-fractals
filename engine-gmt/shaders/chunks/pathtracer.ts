@@ -992,7 +992,8 @@ ${M(`
         // their outputs are written and never read. The fog block is the one
         // exception — it adds a real radiance contribution along the bounce
         // ray — so we keep the loop running when fog is enabled.
-        bool lastBounce = bounce + 1 >= maxBounces && uFogDensity < 0.001;
+        bool bounceFog = uFogDensity * uFogIntensity > 0.001;
+        bool lastBounce = bounce + 1 >= maxBounces && !bounceFog;
 
         if (!hit) {
             // The miss ray's environment light, read where the paths join (below).
@@ -1314,9 +1315,11 @@ ${neeLightContrib}
         hit = tracePTBounce(currentRo, currentRd, d, result, bounceGlow, seed + float(bounce), bounceVol, bounceScatter, bounceLightT, bounceLightIdx, lightHit);
 
         // Absorption-only fog on bounce paths (Beer-Lambert with actual march distance).
-        // Primary-ray scatter (god rays) is accumulated in traceScene on the camera ray.
-        if (uFogDensity > 0.001) {
-            float trans = exp(-uFogDensity * d);
+        // Fog Density belongs to Distance Fog and counts by its strength, as on the camera's ray
+        // (features/atmosphere). Until 2026-12-28 it counted at Distance Fog 0 too: a ray that missed had
+        // gone so far that nothing of the sky was left, and a metal under a gradient sky was black.
+        if (bounceFog) {
+            float trans = 1.0 - (1.0 - exp(-uFogDensity * d)) * min(uFogIntensity, 1.0);
             radiance += uFogColorLinear * (1.0 - trans) * throughput;
             throughput *= trans;
         }
