@@ -181,10 +181,10 @@ export const Claude: FractalDefinition = {
             optics: { camFov: 40, dofStrength: 0, dofFocus: 2.5 }
         },
         cameraPos: { x: 0, y: 0, z: 0 },
-        cameraRot: { x: -0.18, y: -0.42, z: -0.08, w: 0.89 },
+        cameraRot: { x: -0.1861, y: 0.3101, z: 0.062, w: 0.9303 },
         cameraFov: 40,
-        sceneOffset: { x: 1, y: 1, z: 1, xL: 0, yL: 0, zL: 0 },
-        targetDistance: 3.8,
+        sceneOffset: { x: 3.6, y: 2.6, z: 4.8, xL: 0, yL: 0, zL: 0 },
+        targetDistance: 6.5,
         cameraMode: "Orbit",
         lights: [
             { type: 'Point', position: { x: -0.8, y: 3.2, z: 3.5 }, rotation: { x: 0, y: 0, z: 0 }, color: "#FFE4CC", intensity: 6.66, falloff: 0, falloffType: "Quadratic", fixed: false, visible: true, castShadow: true, radius: 0.5349, hideSphere: true },
