@@ -66,3 +66,5 @@ How this file is kept:
 11. **To feel by hand after the 28 December pass:** the end of an orbit (5c358b5f: about one in fourteen never ended, here and on the
     live site), and the two new opening views, Claude and Pseudo Kleinian 06. The second opens rather dark: only its camera
     changed. Brighten its lights too? Recommendation: yes, a little. (2026-12-28)
+    Also undoing camera moves (Ctrl+Shift+Z), which covers every kind now: a flight, or a scroll, is one step until you
+    pause for a second. Is that the right size of step, or should a long flight be cut into several? (2026-12-28)
