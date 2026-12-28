@@ -3,11 +3,13 @@ import { FILM_WHITE_NM } from '../../features/coloring/layerUniforms';
  * THE SURFACE'S NORMAL and its CAVITY, through one call of the distance in a loop the compiler cannot
  * unroll (chunks/opaque_loop.ts). Also in the histogram's program (ShaderBuilder), so a layer that reads
  * them shows its real values there. It fills g_surface, which the mappings read (coloring/MappingModes.ts).
- *  - The normal, in both modes: a tetrahedron's corners, a little wider after the camera's hit, and always in
- *    Direct, whose first frame has to stand alone while moving: 1.5 took a tenth to a quarter off its grain
- *    on deep views; 2.2 flattened real relief there (likeness to path tracing 0.95 -> 0.90 -> 0.81). Being
- *    symmetric it has no lean of its own. Until 2026-12-26 Direct stepped from the point along +X, +Y and
- *    +Z, and its normals leaned that way (0.08 on the boot Mandelbulb, against 0.01).
+ *  - The normal, in both modes: a tetrahedron's corners, 1 pixel along each axis for the camera's hit, 1.5
+ *    for the hits after it. Being symmetric it has no lean of its own: until 2026-12-26 Direct stepped from
+ *    the point along +X, +Y and +Z, and its normals leaned that way (0.08 on the boot Mandelbulb, against
+ *    0.01). Direct then had 1.5 for two days, to calm its first frame on deep views, and a mirror's faces
+ *    lost their light (gallery scene rhombicdodecahedron: lit at 1, dark at 1.5, at any size of picture;
+ *    the corners lie 1.7 times as far off as the axes say, probably through the surface). Of 7 other scenes
+ *    against themselves drawn at 4 times the size, 1 was nearer or level in 6 (2026-12-28).
  *    One estimator for all bounces: choosing between two at run time compiled both. @see docs/adr/0075-pt-single-normal-estimator.md
  *  - Cavity: how much of the room it should have the surface has, along its normal, at three sizes. Its
  *    samples run only while a layer reads it.
@@ -25,11 +27,7 @@ vec4 mapInput(float mode, vec4 result) {
 float layerPosition(vec4 look, float v, float spiral) { return pow(abs(fract(mod(v * look.y + look.z + spiral, 1.0))), look.w); }
 
 vec3 surfaceNormal(vec3 p_ray, vec3 p_fractal, float eps, bool camera) {
-#ifdef RENDER_MODE_PATHTRACING
     float reach = camera ? eps : eps * 1.5;
-#else
-    float reach = eps * 1.5;
-#endif
     float dist = length(p_ray);
     vec3 n = vec3(0.0);
     float open = 0.0;
