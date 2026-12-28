@@ -435,6 +435,16 @@ export type DzFrameResult<T> =
     | { ok: true; data: T; width: number; height: number }
     | { ok: false; reason: 'busy' | 'no-deep-orbit' | 'cancelled' | 'error'; message?: string };
 
+/** A place the renderer's CPU rays stand at (`probeAt`). Distances are in world units. */
+export interface DzProbe {
+    /** The iteration count its rays and estimates use. */
+    readonly iters: number;
+    /** A ray this long that has met nothing never will. */
+    readonly far: number;
+    ray(dir: [number, number, number], opt?: { tol?: number; maxSteps?: number }): { t: number; kind: 'hit' | 'open' | 'inside' };
+    estimate(offset?: [number, number, number]): number;
+}
+
 // ── the interface ────────────────────────────────────────────────────────────────────────────────
 
 /** The file header says, member by member, what each one does in stage 1. */
@@ -519,6 +529,14 @@ export interface DeepZoomHost {
      * (milliseconds at depth: not for a render path). Moves nothing and draws nothing.
      */
     estimateAtPoint(cam: [string, string, string], iters?: number): number;
+    /**
+     * Stand at an exact position the camera is not at: the same rays (`freeDistance`) and estimates
+     * (`estimateAt`) from there, off ONE reference orbit built for the call and held, so each after it
+     * costs microseconds. `iters`: the count to use; without it, the count the picture would settle on
+     * standing there, from `floor` (14) up. Reads the formula in force when called; moves nothing and
+     * draws nothing. What a route is worked out with (deep-zoom/zoomOut.ts, deep-zoom/goRound.ts).
+     */
+    probeAt(cam: [string, string, string], opt?: { iters?: number; floor?: number }): DzProbe;
     /**
      * The point looked at: where the view axis meets the drawn solid, as three fixed-point decimal
      * strings (as `DzView.cam`), exact in the camera's own arithmetic. `kind` 'open': nothing is

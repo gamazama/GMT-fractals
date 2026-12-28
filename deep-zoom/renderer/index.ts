@@ -357,6 +357,13 @@ export interface DzHostHandle {
      *  and the count in force, and 0 at the bulb's centre: measured in the app on 2026-10-11
      *  (debug/scratch/r3/app-route.mts), no standing guard. */
     estimateAtPoint(position: [string, string, string], iters?: number): number;
+    /** STAND ANYWHERE (2026-12-28, for a host's routes): the same rays and estimates from an exact position the camera
+     *  is not at (three fixed-point decimal strings). One reference orbit is built there and held: each `ray` or
+     *  `estimate` after it costs microseconds, where `estimateAtPoint` builds an orbit a call. `opt.iters` is the count
+     *  to use; without it, the count the picture would settle on standing there, from `opt.floor` (14) up. `ray` is
+     *  `freeDistance` from there ('open' past `far`); `estimate(offset)` is `estimateAt` from there, 0 inside the solid.
+     *  Reads the formula in force when called; moves nothing and draws nothing. */
+    probeAt(position: [string, string, string], opt?: { iters?: number; floor?: number }): DzProbe;
     /** THE POINT LOOKED AT (for a host's "Julia from this place"; grep JULIA MODE in core.js): where the view
      *  axis meets the drawn solid, by the same CPU ray as `freeDistance`, as three fixed-point decimal strings
      *  exact in the camera's arithmetic. `kind` 'hit'; 'open' = nothing is looked at within the steps (the
@@ -366,6 +373,16 @@ export interface DzHostHandle {
      *  THE WHOLE OBJECT in core.js), or null when the scan finds none (a Julia constant with no set). Rough
      *  on purpose: what a host places a from-outside camera by. About 24,000 short orbits: a button, not a frame. */
     wholeObject(): { center: [number, number, number]; radius: number } | null;
+}
+
+/** A place the renderer's CPU rays stand at (`probeAt`). Distances are in world units. */
+export interface DzProbe {
+    /** The iteration count its rays and estimates use. */
+    readonly iters: number;
+    /** A ray this long that has met nothing never will. */
+    readonly far: number;
+    ray(dir: [number, number, number], opt?: { tol?: number; maxSteps?: number }): { t: number; kind: 'hit' | 'open' | 'inside' };
+    estimate(offset?: [number, number, number]): number;
 }
 
 /** What a bundle of rays read (`DzHostHandle.sense`). Distances are in world units from the camera. */

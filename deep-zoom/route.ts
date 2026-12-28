@@ -46,6 +46,8 @@
  *     every move, turn and set view, and passes each on to the trail. A route from the PREVIOUS
  *     trail first puts back the formula that trail was flown in, when another is in force: a jump
  *     (`jumpToTrailEnd`, deep-zoom/locations.ts).
+ *   - THE THIRD WAY is a route the app works out itself, laid whole (`layRoute`): the way out from a view
+ *     to the whole object, and the way in (`deep-zoom/routeMaker.ts`, the rule in `deep-zoom/zoomOut.ts`).
  *   - OUT: the post-scrub hook hands the host ONE `setView` for a scrubbed frame, and only when the
  *     view differs from the last one it set - a parked playhead leaves the still to gather. The
  *     path between keyframes is the engine's (`engine/animation/zoomPath.ts`), with time in frames
@@ -1348,6 +1350,8 @@ export function clearRoute(): void {
  *  sample of it. The oldest go past `MADE_KEPT`. */
 const made = new Map<string, { trail: readonly TrailSample[]; sample: number }>();
 const MADE_KEPT = 4000;
+/** By key id: a keyframe the app worked out itself (`layRoute`, a leg gone round): neither set by hand nor cut from a trail. */
+const workedOut = new Set<string>();
 
 const timing = (): RouteTiming => ({ fps: anim().fps, pace: ROUTE_PACE, maxLegSeconds: ROUTE_MAX_LEG_SECONDS });
 const viewOfSample = (s: TrailSample): RouteView =>
@@ -1369,46 +1373,70 @@ export function routeSource(): { trail: readonly TrailSample[]; samples: number[
         : { trail: first.trail, samples };
 }
 
-/** The route holds a keyframe that no trail made: one set by hand, or from a scene. */
-export const routeHandSet = (): boolean => route().keys.some((k) => !made.has(k.id));
+/** The route holds a keyframe that nothing here made: one set by hand, or from a scene. (One the app worked
+ *  out and that was then replaced by hand carries the K mark.) */
+export const routeHandSet = (): boolean => route().keys.some((k) => !made.has(k.id) && (!workedOut.has(k.id) || !!k.exact));
 
-/** Replace the route with the one cut from `trail` (its dead ends gone). One animation-undo step. */
-function cutRoute(trail: readonly TrailSample[]): number {
+/** A keyframe of a route laid whole: its view, what is looked at from it, its iterations, and which way it goes. */
+export interface LaidKey { view: RouteView; depth: number; iters: number; heading?: V3 }
+
+/**
+ * Put `keys` on the timeline as THE route, in place of the one there: one animation-undo step, returning
+ * the new keyframes' ids. `frames`: when each is passed. `stand`: the
+ * keyframe the camera is expected to be on. If it is, the playhead goes to it and no view is set.
+ */
+function lay(keys: readonly LaidKey[], frames: readonly number[], stand: 'first' | 'last'): string[] {
     stopAt = null;
     if (anim().isPlaying) anim().pause();
-    const pick = pickKeyframes(trail, { ...timing(), tolerance: ROUTE_SMOOTHING, cap: ROUTE_TRAIL_KEYS });
-    const frames = pick.frames;
-    const directions = trailDirections(trail);
-    // The keys the pick measured, as they are: what was measured is what plays.
-    const depthKeys: Keyframe[] = depthCurve(frames, pick.index.map((i) => trail[i].depth)).keys.map((k, j) => {
-        const h = directions[pick.index[j]];
-        const payload: RoutePayload = { view: viewOfSample(trail[pick.index[j]]), ...(h ? { heading: h } : {}) };
+    const depthKeys: Keyframe[] = depthCurve(frames, keys.map((k) => k.depth)).keys.map((k, j) => {
+        const { view, heading } = keys[j], payload: RoutePayload = { view, ...(heading ? { heading } : {}) };
         return { ...k, id: nanoid(), payload };
     });
-    const countKeys: Keyframe[] = pick.index.map((i, j) =>
-        ({ id: nanoid(), frame: frames[j], value: trail[i].iters, interpolation: 'Linear', autoTangent: false, brokenTangents: false }));
+    const countKeys: Keyframe[] = keys.map((k, j) =>
+        ({ id: nanoid(), frame: frames[j], value: k.iters, interpolation: 'Linear', autoTangent: false, brokenTangents: false }));
     anim().snapshot();
     ensureTrack(ROUTE_TRACK, 'Depth');
     ensureTrack(ROUTE_ITERATIONS_TRACK, 'Iterations');
     dropTrack(ROUTE_PACE_TRACK);                                     // a pass's timing was the old route's
     anim().replaceKeyframes([{ trackId: ROUTE_TRACK, newKeys: depthKeys }, { trackId: ROUTE_ITERATIONS_TRACK, newKeys: countKeys }]);
-    depthKeys.forEach((k, j) => made.set(k.id, { trail, sample: pick.index[j] }));
-    for (const id of made.keys()) { if (made.size <= MADE_KEPT) break; made.delete(id); }
     // Their pictures, a moment from now: none of them was on screen as a keyframe.
     owed = depthKeys.map((k) => k.id);
     picturesSoon();
 
-    // (A recorded free look is left as it is: where it turns the last keyframe, the camera does not stand on it.)
-    const end = frames[frames.length - 1], last = routeShownAt(frames[frames.length - 1]) ?? viewOfSample(trail[trail.length - 1]), host = getHost();
+    // (A recorded free look is left as it is: where it turns that keyframe, the camera does not stand on it.)
+    const end = frames[frames.length - 1], j = stand === 'last' ? keys.length - 1 : 0, at = frames[j], shown = routeShownAt(at) ?? keys[j].view, host = getHost();
     if (end > anim().durationFrames) anim().setDuration(end);
-    if (host && sameCamera(host.getView(), last)) {
-        // The camera stands on the last keyframe: the scrub brings the timeline's values level and sets no view.
-        anim().seek(end);
-        lastSet = { ...last, iters: itersAt(route(), end) };
-        animationEngine.scrub(end);
+    if (host && sameCamera(host.getView(), shown)) {
+        // The camera stands on that keyframe: the scrub brings the timeline's values level and sets no view.
+        anim().seek(at);
+        lastSet = { ...shown, iters: itersAt(route(), at) };
+        animationEngine.scrub(at);
     } else if (driving) animationEngine.scrub(anim().currentFrame);
     bump();
-    return depthKeys.length;
+    return depthKeys.map((k) => k.id);
+}
+
+/**
+ * Lay a route the app worked out (`deep-zoom/routeMaker.ts`) at the even pace, in place of the one there (ask
+ * first when `routeHandSet()`). One animation-undo step. Returns its length in seconds, 0 when nothing was laid.
+ */
+export function layRoute(keys: readonly LaidKey[], stand: 'first' | 'last'): number {
+    if (routeRendering() || keys.length === 0) return 0;
+    const frames = evenFrames(keys.map((k) => zoomKey({ frame: 0, ...k })), timing());
+    for (const id of lay(keys, frames, stand)) workedOut.add(id);
+    for (const id of workedOut) { if (workedOut.size <= MADE_KEPT) break; workedOut.delete(id); }
+    return frames[frames.length - 1] / anim().fps;
+}
+
+/** Replace the route with the one cut from `trail` (its dead ends gone). One animation-undo step. */
+function cutRoute(trail: readonly TrailSample[]): number {
+    const pick = pickKeyframes(trail, { ...timing(), tolerance: ROUTE_SMOOTHING, cap: ROUTE_TRAIL_KEYS });
+    const directions = trailDirections(trail);
+    // The keys the pick measured, as they are: what was measured is what plays.
+    const ids = lay(pick.index.map((i) => ({ view: viewOfSample(trail[i]), depth: trail[i].depth, iters: trail[i].iters, heading: directions[i] })), pick.frames, 'last');
+    ids.forEach((id, j) => made.set(id, { trail, sample: pick.index[j] }));
+    for (const id of made.keys()) { if (made.size <= MADE_KEPT) break; made.delete(id); }
+    return ids.length;
 }
 
 /**

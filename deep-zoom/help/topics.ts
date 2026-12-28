@@ -155,6 +155,11 @@ The app remembers how you fly. That is the trail, and its line on the Route tab 
 - When a jump ends a trail that went deep, that trail is kept: **Route from the previous trail**, in the ⋯ menu, makes the route from it.
 - The **Trail** button switches the remembering off and on.
 
+## From the app
+- **Zoom out from here** makes a route that starts on this view and ends with the whole object in frame. **Zoom in to here** is the same route the other way: it ends on this view.
+- The app finds a way that is clear of the solid, with a keyframe every decade. Deep down that can take some seconds; **Stop** leaves the route as it was.
+- Where no straight way leads out, the route winds, and a note says by how much. Where no way is found at all, the part that was found is kept.
+
 ## Timing
 - **As flown** times a route made from the trail the way you flew it.
 - **Even** times every leg by its length on screen, half a decade a second. Of the two, the one the route is in is lit.
@@ -278,7 +283,7 @@ The three tabs on the right change how the picture looks, never where you are. \
 - **Fly into a Mandelbulb, a Mandelbox or a KaliBox, down to 1e-77.** Each has a Julia mode.
 - **Fly or Orbit** (\`Tab\`), or type a depth and **Dive** to it; \`B\` saves a place and \`1\` to \`9\` go back to them.
 - **Schedule by iteration**: the button beside the Mandelbox's rows, the Mandelbulb's phase or the Julia constant gives it other values at chosen iterations, so a dive changes as it goes deeper; each value can be keyframed.
-- **Routes**: \`K\` drops a keyframe as you fly, and **Play** flies through them.
+- **Routes**: \`K\` drops a keyframe as you fly, and **Play** flies through them. The app can make one too: **Zoom out from here**, or **Zoom in to here**.
 - **Render** a route as a video (MP4 or WebM) or as PNG or JPG frames, at GMT's sizes; **Fixed** gives the picture its own size and shape.
 
 ### If you used the earlier prototype

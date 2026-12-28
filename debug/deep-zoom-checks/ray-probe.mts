@@ -46,10 +46,18 @@
  *   - `BULB_JUMP_TAU` 1e-5 -> 1 (every jump far too long)                  -> 1 red ("ray: no ray ends past the surface ...": 7 rays, the worst at 1.27)
  *   - the jet at the jump left as rd (`jet = mv3(M, rd)` -> `jet = rd.slice()`) -> 8 red ("jet: and with a phase ...", the pole-axis
  *                                                                              gradient line, "ray: no ray ends past ...": 39 rays, the worst at 16.3)
+ * 2026-12-28, STAND ANYWHERE (`probeAtJS`, lifted with the rest) and the way out (deep-zoom/zoomOut.ts): see
+ * the "stand: ..." and "way out: ..." lines, and their breaks above them.
  */
 import { readFileSync } from 'node:fs';
 import { PLACES } from '../../deep-zoom/data/places.ts';
 import { STARTERS } from '../../deep-zoom/data/starters.ts';
+import { buildZoomPath, zoomPathPosition } from '../../engine/animation/zoomPath.ts';
+import type { ZoomKey } from '../../engine/animation/zoomPath.ts';
+import { FIXED_UNIT, depthCurve, evenFrames } from '../../deep-zoom/trail.ts';
+import type { Fixed3 } from '../../deep-zoom/trail.ts';
+import { finish, wayIn, wayOut } from '../../deep-zoom/zoomOut.ts';
+import type { OutKey } from '../../deep-zoom/zoomOut.ts';
 
 let failed = 0;
 function check(ok: boolean, label: string, detail = ''): void {
@@ -74,6 +82,8 @@ interface Lib {
     setIters(n: number): void;
     iters(): number;
     camHP(): bigint[];
+    probeAt(p: string[], opt?: { iters?: number; floor?: number }): { iters: number; far: number;
+        ray(d: V3, o?: { tol?: number; maxSteps?: number }): { t: number; kind: 'hit' | 'open' | 'inside' }; estimate(d?: V3): number };
 }
 
 // ── lift the two spans ──
@@ -85,14 +95,19 @@ function cut(from: string, to: string, keepEnd = false): string {
 }
 const lib = new Function(`"use strict";
     let nPower = 8, phaseTheta = 0, phasePhi = 0;
-    let curOrbit = null, deepActive = false, orbitDirty = true;
+    let curOrbit = null, deepActive = false, orbitDirty = true, rayUse = 5;
     const cam = { iters: 14, yaw: 0, pitch: 0 };
     let camHP = [0n, 0n, 0n];
     ${cut('const binom = (n) =>', '\n')}
+    ${cut('const BOX_ITER_MAX = ', '\n')}
+    ${cut('const RAY_ITER_REACH = ', '\n')}
+    ${cut('const itersMax = ', '\n')}
     ${cut('function basis(){', '\n}\n', true)}
     ${cut('function makeHP(P) {', '/* ════════ uniforms set before each deep draw')}
     ${cut('/* ════════ CPU f64 perturbed march', '/* probe FBO: 1×1 RGBA32F readback')}
-    return { buildRefOrbit, pertOrbitJS, pertOrbitJetJS, rayFreeJS, senseBundle, senseDirs,
+    ${cut('function orbitEstimate(O){', '\n}\n', true)}
+    ${cut('const depthCount = ', 'async function dzRenderFrame')}
+    return { buildRefOrbit, pertOrbitJS, pertOrbitJetJS, rayFreeJS, senseBundle, senseDirs, probeAt: probeAtJS,
         place: (v, phase) => { nPower = v.power; phaseTheta = phase ? phase[0] : (v.phase ? v.phase[0] : 0); phasePhi = phase ? phase[1] : (v.phase ? v.phase[1] : 0);
             camHP = v.cam.map(BigInt); cam.iters = v.iters; cam.yaw = v.yaw; cam.pitch = v.pitch; },
         move: (d) => { camHP = camHP.map((c, j) => c + hp.fromNum(d[j])); },
@@ -368,6 +383,49 @@ function jetError(v: View, phase?: [number, number]): number {
     it.state(5, 'mandelbox');
     const box = [it.set(450), it.set(999), it.view(450)];
     check(box.join() === '450,500,450', 'iterations: the Mandelbox takes its own 500, as before', box.join());
+}
+
+// ── stand anywhere, and the way out (deep-zoom/zoomOut.ts) ──
+// Falsified 2026-12-28, one break a run, restored byte for byte:
+//   - zoomOut.ts: the thin width 0.05 (THIN = WIDTHS[0])                   -> 3 red (the views turn 360, 155 and 165 degrees)
+//   - zoomOut.ts: the depth keyed as the middle ray reads it (no `Dn`)     -> 1 red ("a decade or less at a time": 3.11, then -1.11)
+//   - zoomOut.ts: `wayIn` leaving the headings as they were                -> 3 red ("the way in leaves every keyframe ...")
+//   - core.js: `probeAtJS` standing 1e-17 aside                             -> 1 red ("stand: a ray and an estimate ...")
+{
+    // From a point the camera is not at, the same numbers as with the camera there.
+    const v = PLACES[1].state.view as View, { O } = enter(v), n = lib.iters(), f = forward(v), at = lib.probeAt(v.cam, { iters: n });
+    const mine = at.ray(f, { tol: 0.005, maxSteps: 512 }), ref = lib.rayFreeJS(O, f, n, 0.005, 512), off = scl(f, ref.t * 0.3);
+    lib.place({ ...v, cam: START.cam });
+    const again = lib.probeAt(v.cam, { iters: n });
+    check(mine.kind === 'hit' && mine.t === ref.t && at.estimate(off) === lib.pertOrbitJS(O, off, n).de && again.ray(f, { tol: 0.005, maxSteps: 512 }).t === ref.t,
+        'stand: a ray and an estimate from a position are the ones the camera reads standing there, wherever the camera is', `${mine.t} and ${ref.t}`);
+    const settled = lib.probeAt(v.cam, { floor: 14 }).iters, axis = lib.probeAt(['0', '0', fixed(2.6)], { floor: 14 }).estimate();
+    check(settled >= n && settled < n + 12 && axis > 0.3, 'stand: without a count it settles where the picture would, and a point on the bulb\'s axis reads its distance', `${settled} against ${n}; ${axis}`);
+
+    /** The route as the engine plays it: the legs of which one of 9 points is in the solid as drawn with the count keyed there. */
+    const inSolid = (keys: readonly OutKey[]): number => {
+        const zoom: ZoomKey[] = keys.map((k) => ({ time: 0, scale: k.depth, position: [k.p[0], k.p[1], k.p[2]], heading: k.heading }));
+        const frames = evenFrames(zoom, { fps: 30, pace: 0.5, maxLegSeconds: 180 }), curve = depthCurve(frames, keys.map((k) => k.depth));
+        const path = buildZoomPath(zoom.map((k, i) => ({ ...k, time: frames[i] })), { unit: FIXED_UNIT, scaleAt: curve.at });
+        let legs = 0;
+        for (let i = 1; i < keys.length; i++) for (let j = 1; j <= 9; j++) {
+            const q = zoomPathPosition(path, frames[i - 1] + ((frames[i] - frames[i - 1]) * j) / 10), count = Math.trunc(keys[i - 1].iters + ((keys[i].iters - keys[i - 1].iters) * j) / 10);
+            if (!(lib.probeAt(q.map(String), { iters: count }).estimate() > 0)) { legs++; break; }
+        }
+        return legs;
+    };
+    for (const [name, view, most] of [['Power 2 at 5e-20', PLACES[0].state.view, 15], ['the slicing place at 2.8e-39', PLACES[2].state.view, 130], ['"Grain of sand" at 1e-30', STARTERS[3].view, 75]] as Array<[string, View, number]>) {
+        lib.place(view);
+        const out = finish(wayOut(view.cam.map(BigInt) as unknown as Fixed3, forward(view), {
+            stand: (p) => lib.probeAt(p.map(String), { floor: 14 }), whole: { centre: [0, 0, 0], reach: 7.5, framed: true } }));
+        const keys = out.keys, last = keys[keys.length - 1], turned = (out.turn * 180) / Math.PI;
+        const steps = keys.slice(1).map((k, i) => Math.log10(k.depth / keys[i].depth)), solid = inSolid(keys), back = wayIn(keys);
+        check(out.end === 'whole' && last.depth > 1 && turned < most, `way out: from ${name} it ends on the whole object, the view turning less than ${most} degrees`, `${out.end}, ${last?.depth}, ${turned.toFixed(0)} degrees`);
+        check(steps.every((s) => s > -0.05 && s < 1.7), 'way out: ... a decade or less at a time, never back in', steps.map((s) => s.toFixed(2)).join(' '));
+        const ahead = back.slice(1).every((k, i) => [0, 1, 2].reduce((sum, j) => sum + back[i].heading[j] * Number(k.p[j] - back[i].p[j]), 0) > 0);
+        check(ahead, 'way out: ... and the way in leaves every keyframe towards the next one');
+        check(solid === 0 && inSolid(back) === 0, 'way out: ... and no leg as the engine plays it is in the solid, either way round', `${solid} legs, ${inSolid(back)} the other way`);
+    }
 }
 
 console.log(failed === 0 ? 'ray-probe: all green' : `ray-probe: ${failed} FAILED`);

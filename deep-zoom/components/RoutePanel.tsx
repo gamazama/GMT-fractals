@@ -20,6 +20,10 @@
  *     route from either trail replaces it (the engine's `Modal`: Escape or Cancel leaves the route
  *     alone, a click outside does nothing). The `⋯` is on this line, not the first: beside the
  *     three buttons there it wrapped "Replace keyframe 11 (K)" onto two lines (seen 2026-10-17).
+ *   - "Zoom out from here" and "Zoom in to here": the route between this view and the whole object, worked
+ *     out by the app (`makeWayOut` in deep-zoom/routeMaker.ts). It replaces the route, and asks first as
+ *     the trail's does. While it is worked out the two give way to a line that says how far it has got, with
+ *     Stop (Escape too).
  *   - TIMING, one row (two keyframes or more): the engine's `Segmented` [As flown | Even | Smooth...]
  *     and "Reverse" beside it. As flown and Even are `retimeRoute`, key times only, one undo step
  *     each; the one the route is in is lit (`routeTiming`: neither after a typed leg, a key moved on
@@ -154,6 +158,7 @@ import {
     setKeyframe, setLegSeconds, unpinKeyframe, useRoute,
 } from '../route';
 import type { RouteKey } from '../route';
+import { makeWayOut, stopRouteWork, useRouteWork } from '../routeMaker';
 import { SmoothDialog } from './SmoothDialog';
 import { setTrailOn, useTrail } from '../trail';
 import { formatDepth, formatDepthCompact } from './depthFormat';
@@ -234,6 +239,41 @@ const LegSeconds: React.FC<{ id: string; frames: number; fps: number }> = ({ id,
     );
 };
 
+/** The routes the app works out from the view on screen, or what it is working out now. */
+const MakeRow: React.FC<{ onMake: (inward: boolean) => void }> = ({ onMake }) => {
+    const line = useRouteWork((s) => s.line);
+    if (line !== null) {
+        return (
+            <div data-dz-route-work className="px-2 pt-1 flex items-center gap-2 text-[10px] text-fg-secondary">
+                <span className="flex-1 min-w-0 truncate tabular-nums" title={line}>{line}</span>
+                <button type="button" data-dz-route-work-stop onClick={stopRouteWork} className={`${plainButton} px-2 shrink-0`} title="Stop: nothing is changed (Escape)">Stop</button>
+            </div>
+        );
+    }
+    return (
+        <div className="px-2 pt-1 flex gap-1">
+            <button
+                type="button"
+                data-dz-route-out
+                onClick={() => onMake(false)}
+                title="Make a route that starts on this view and ends with the whole object in frame. The app finds a way out that is clear of the solid. It replaces the route."
+                className={`${plainButton} flex-1`}
+            >
+                Zoom out from here
+            </button>
+            <button
+                type="button"
+                data-dz-route-in
+                onClick={() => onMake(true)}
+                title="Make a route that starts with the whole object in frame and ends on this view. The app finds a way in that is clear of the solid. It replaces the route."
+                className={`${plainButton} flex-1`}
+            >
+                Zoom in to here
+            </button>
+        </div>
+    );
+};
+
 export const RoutePanel: React.FC = () => {
     // The track is another object after every edit of the route: the list follows it.
     useAnimationStore((s) => s.sequence.tracks[ROUTE_TRACK]);
@@ -250,8 +290,8 @@ export const RoutePanel: React.FC = () => {
     useRoute((s) => s.rev);
     useDzNavigation((s) => s.flying);
     const previous = useTrail((s) => s.previous);
-    /** The trail a route is asked for from (true: the previous one), while the question stands. */
-    const [asking, setAsking] = useState<boolean | null>(null);
+    /** What replaces the route once the question is answered, while it stands. */
+    const [asking, setAsking] = useState<{ run: () => void } | null>(null);
     /** The rows picked (key ids), and the row a Shift-click takes its range from. */
     const [picked, setPicked] = useState<readonly string[]>([]);
     const rangeFrom = useRef<string | null>(null);
@@ -291,7 +331,9 @@ export const RoutePanel: React.FC = () => {
     const pace = length > 0 && fps > 0 ? (Math.abs(Math.log10(keys[0].depth / keys[keys.length - 1].depth)) / (length / fps)).toFixed(2) : '0.00';
     const off = !playing && keys.length > 0 && !cameraOnRoute();
     const act = (run: (id: string) => void, id: string) => (e: React.MouseEvent): void => { e.stopPropagation(); run(id); };
-    const make = (fromPrevious: boolean): void => { if (routeHandSet()) setAsking(fromPrevious); else routeFromTrail(fromPrevious); };
+    /** Run what replaces the route: at once, or after the question when it holds keyframes set by hand. */
+    const replaceBy = (run: () => void): void => { if (routeHandSet()) setAsking({ run }); else run(); };
+    const make = (fromPrevious: boolean): void => replaceBy(() => { routeFromTrail(fromPrevious); });
     /** A click on a row. With Shift: the range from the row clicked last. With Ctrl / Cmd: this row
      *  in or out. Plain: this row alone. None of them moves the playhead or the camera. */
     const pick = (key: RouteKey, i: number) => (e: React.MouseEvent): void => {
@@ -379,6 +421,7 @@ export const RoutePanel: React.FC = () => {
                     ⋯
                 </button>
             </TrailRow>
+            <MakeRow onMake={(inward) => replaceBy(() => { void makeWayOut(inward); })} />
             {keys.length > 1 && (
                 <div data-dz-route-timing className="px-2 pt-1 flex gap-1">
                     <Segmented<Timing>
@@ -457,7 +500,7 @@ export const RoutePanel: React.FC = () => {
             <div data-dz-route-list tabIndex={0} onKeyDown={onListKey} className="p-2 space-y-1 outline-none">
                 {keys.length === 0 && (
                     <div className="text-center text-fg-faint text-[10px] italic py-4 px-2 break-words">
-                        No keyframes yet. Press K to add this view, or fly and make the route from the trail.
+                        No keyframes yet. Press K to add this view, fly and make the route from the trail, or let the app find the way out from here.
                     </div>
                 )}
                 {keys.map((key, i) => {
@@ -557,7 +600,7 @@ export const RoutePanel: React.FC = () => {
                     <div data-dz-route-ask className="bg-surface border border-warn/30 rounded-md shadow-2xl w-[420px] p-4 space-y-3">
                         <h3 className="text-[12px] font-bold text-warn">Replace the route?</h3>
                         <p className="text-[11px] text-fg-tertiary leading-snug">
-                            The route holds keyframes that were set by hand. A route made from the trail replaces all of them.
+                            The route holds keyframes that were set by hand. The new route replaces all of them.
                             One undo on the timeline brings them back.
                         </p>
                         <div className="flex items-center justify-end gap-2 pt-1">
@@ -572,7 +615,7 @@ export const RoutePanel: React.FC = () => {
                             <button
                                 type="button"
                                 data-dz-route-ask-replace
-                                onClick={() => { const fromPrevious = asking; setAsking(null); routeFromTrail(fromPrevious); }}
+                                onClick={() => { const { run } = asking; setAsking(null); run(); }}
                                 className="px-3 py-1 text-[10px] font-bold bg-warn-strong hover:bg-warn text-fg rounded"
                             >
                                 Replace

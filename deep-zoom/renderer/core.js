@@ -3921,8 +3921,8 @@ function boxExtent(){
   if (juliaOn) return 1.1 * (2 * Math.sqrt(3) * fold * aS + kMax) / (aS - 1);
   return 1.8 * (2 * fold * (aS + 1) / (aS - 1) + fixedR);
 }
-function boxFar(){
-  const d = Math.hypot(hp.toNum(camHP[0]), hp.toNum(camHP[1]), hp.toNum(camHP[2]));
+function boxFar(at = camHP){
+  const d = Math.hypot(hp.toNum(at[0]), hp.toNum(at[1]), hp.toNum(at[2]));
   /* KALIBOX (grep) with c = the point: the octant has no end, so a far distance that stays put cuts it into a
      corner with a round back as soon as the camera stands far out (seen 2026-10-12: from 60 the corner filled 78 %
      of the picture, from 400 it was a small pyramid on sky). It is the same at every size, so the reach follows
@@ -4610,7 +4610,7 @@ function navJump(O){
    Nothing here draws, reads the GPU or changes the camera. Proof: npm run check:deep-zoom-ray-probe (node). */
 const SENSE_ANGLE = 0.0735;                      // radians (4.2 degrees): how far off the axis the six outer rays stand
 const SENSE_FAR = 8;                             // a ray this far from the camera has left the bulb: "open"
-const senseFar = () => (boxOn() ? boxFar() : SENSE_FAR);   // the box is larger, and its size follows its scale (grep THE FORMULA SEAM)
+const senseFar = (at) => (boxOn() ? boxFar(at) : SENSE_FAR);   // the box is larger, and its size follows its scale (grep THE FORMULA SEAM)
 /* the triplex power's derivative at the full point z, applied to the direction j, plus the + c term's own (v) */
 function pushJetJS(z, j, v, i=0){
   const NP=nPower, x=z[0], y=z[1], zz=z[2];
@@ -4718,9 +4718,10 @@ function pertOrbitJetJS(O, dc, rd, maxIter, fixed, jump){
 }
 /* one ray from the camera: { t, prev, kind, steps }, kind 1 = met the drawn solid at t, 0 = open (t is a lower bound;
    prev is the last sample known to be outside), 2 = the camera itself is inside the drawn solid (t = 0).
-   t0 / prev0: go on from where an open ray stopped (the camera not having moved since). */
-function rayFreeJS(O, rd, maxIter, tol, maxSteps, t0, prev0){
-  let t=t0>0?t0:0, tPrev=prev0>0?prev0:0, steps=0; const far=senseFar();
+   t0 / prev0: go on from where an open ray stopped (the camera not having moved since).
+   far: past it the ray is open; the camera's own unless the orbit stands elsewhere (grep probeAtJS). */
+function rayFreeJS(O, rd, maxIter, tol, maxSteps, t0, prev0, far = senseFar()){
+  let t=t0>0?t0:0, tPrev=prev0>0?prev0:0, steps=0;
   for(; steps<maxSteps; steps++){
     const o=pertOrbitJetJS(O, scl3(rd,t), rd, maxIter, false, true);   // THE NAVIGATION'S JUMP (grep), here and in the halving below
     if(!o.escaped || !(o.de>0)){
@@ -6089,6 +6090,47 @@ function viewDistance(O){
   if (!(d > 0)) d = orbitEstimate(buildRefOrbit(camHP, itersMax() + 2));
   return d > 0 ? d : 1;
 }
+/* THE TWO COUNT RULES of a frame (grep `auto iteration budget` and ITERATIONS AS A MARGIN in frame(), which says why
+   each is what it is). depthCount: by the distance, the bulb's. marginCount: by how fast the orbit O, built for n
+   iterations, stretches space; n + 32 while O has not escaped within them. */
+const depthCount = (dist) => Math.min(160, 32 + Math.ceil(1.35 * Math.max(0, -Math.log10(dist))));
+function marginCount(O, n){
+  const escR = O.box ? BOX_ESC : 2;
+  let ke = -1;
+  for (let k = 0; k < O.len; k++) if (O.Rk[k] > escR) { ke = k; break; }
+  let want = n + 32;                              // the camera's own orbit has not escaped within the cap: certainly too low
+  if (ke >= 0) {
+    const grow = ke > 0 ? Math.log(Math.max(O.DRk[ke], 2)) / ke : 2;     // nats of stretch an iteration, from the orbit itself
+    want = ke + 2 + Math.ceil(RAY_ITER_REACH / Math.max(grow, 0.2));
+  }
+  return Math.min(itersMax(), want);
+}
+/* STAND ANYWHERE (2026-12-28, for the shell's routes): the navigation's rays and estimates from an exact position the
+   camera is not at. One reference orbit, built there and held, so what follows costs microseconds where estimateAtPoint
+   builds an orbit a call. `opt.iters`: the count to use. Without it, the one the picture itself would settle on standing
+   there, from `opt.floor` up (the two rules above: raised, never lowered). `ray`: as freeDistance; `open` past `far`.
+   `estimate(offset)`: as estimateAt, 0 inside the solid; good for offsets within some 16 digits of the distance here.
+   A point exactly on the bulb's axis is asked a hair aside (POLE GUARD: an azimuth does not exist there).
+   Reads the formula in force; the camera, the frame's orbit and the picture are not touched. */
+function probeAtJS(pos, opt){
+  const o = opt || {}, P = pos.map(BigInt), most = itersMax();
+  let n = Math.max(4, Math.min(most, (o.iters > 0 ? o.iters : o.floor > 0 ? o.floor : 14) | 0)), O = buildRefOrbit(P, n + 2);
+  if (!boxOn() && P[0] === 0n && P[1] === 0n) {
+    const est = orbitEstimate(O);
+    P[0] = hp.fromNum(Math.max((est > 0 ? est : 1) * 1e-9, 1e-30)); O = buildRefOrbit(P, n + 2);
+  }
+  for (let i = 0; i < 30 && !(o.iters > 0); i++) {
+    const est = orbitEstimate(O);
+    const want = Math.max(boxOn() || !(est > 0) ? n : depthCount(est), rayUse || boxOn() ? marginCount(O, n) : n);
+    if (want <= n) break;
+    n = want; O = buildRefOrbit(P, n + 2);
+  }
+  const far = senseFar(P);
+  return { iters: n, far,
+    estimate: (d) => { const e = pertOrbitJS(O, d ? [+d[0], +d[1], +d[2]] : [0, 0, 0], n); return e.escaped && e.de > 0 ? e.de : 0; },
+    ray: (dir, q) => { const w = q || {}, r = rayFreeJS(O, unit3(dir), n, w.tol > 0 ? +w.tol : 0.05, w.maxSteps > 0 ? (w.maxSteps|0) : 64, 0, 0, far);
+      return { t: r.t, kind: r.kind === 1 ? 'hit' : r.kind === 2 ? 'inside' : 'open' }; } };
+}
 async function dzRenderFrame(req){
   if (!deepReady || dzDisposed) throw new Error('The deep renderer is not ready.');
   if (exporting) throw new Error('A render is already running.');
@@ -6255,7 +6297,7 @@ function frame(now){
      (1,457 pixels), 3.9e-23: 63 and 37 (2,218), 6.6e-35: 79 and 68 (6,234). Why power 8 needs more than the
      margin gives was not looked into. */
   if (autoIters && deepActive && smoothedDist > 0 && !boxOn()) {   // (the box: by ITERATIONS AS A MARGIN alone, below)
-    const rec = Math.min(160, 32 + Math.ceil(1.35 * Math.max(0, -Math.log10(smoothedDist))));
+    const rec = depthCount(smoothedDist);
     if (rec > cam.iters) { cam.iters = rec; orbitDirty = true; }
   }
 
@@ -6312,15 +6354,7 @@ function frame(now){
      where the bulb's worst is 3.7. In single precision an orbit that runs more than about 17 iterations (scale 2)
      past where it left the reference is noise, so a cap far above this margin buys nothing. */
   if ((rayUse || boxOn()) && autoIters && deepActive && curOrbit) {
-    const escR = curOrbit.box ? BOX_ESC : 2;
-    let ke = -1;
-    for (let k = 0; k < curOrbit.len; k++) if (curOrbit.Rk[k] > escR) { ke = k; break; }
-    let want = cam.iters + 32;                    // the camera's own orbit has not escaped within the cap: certainly too low
-    if (ke >= 0) {
-      const grow = ke > 0 ? Math.log(Math.max(curOrbit.DRk[ke], 2)) / ke : 2;     // nats of stretch an iteration, from the orbit itself
-      want = ke + 2 + Math.ceil(RAY_ITER_REACH / Math.max(grow, 0.2));
-    }
-    want = Math.min(itersMax(), want);
+    const want = marginCount(curOrbit, cam.iters);
     if (want > cam.iters) { cam.iters = want; orbitDirty = true; }
   }
   if (snapDist) { smoothedDist = rawDist; snapDist = false; }
@@ -6595,6 +6629,7 @@ api.dz = {
      a path: does it pass through the solid? (Added 2026-10-11, for the shell's route.) */
   estimateAtPoint: (pos, iters) => { const n = iters > 0 ? Math.max(4, Math.min(itersMax(), iters|0)) : cam.iters;
     const o = pertOrbitJS(buildRefOrbit(pos.map(BigInt), n + 2), [0, 0, 0], n); return o.escaped && o.de > 0 ? o.de : 0; },
+  probeAt: (pos, opt) => probeAtJS(pos, opt),      // rays and estimates from an exact position the camera is not at (grep STAND ANYWHERE)
   /* JULIA MODE (grep), for a host's "Julia from this place". lookPoint: THE POINT LOOKED AT - where the view axis
      meets the drawn solid, by the navigation's CPU ray (opt.tol: the share of its distance it may stop short by,
      default 0.005) - as three fixed-point decimal strings, exact in the camera's own arithmetic. kind 'hit'; else

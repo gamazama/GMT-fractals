@@ -282,6 +282,11 @@ const fixed = (x: number): string => String(BigInt(Math.round(x * 2 ** 40)) << B
  * puts the octant on the other side of the origin, and the same view is then taken from there.
  */
 const KALI_HOME = { cam: [2.8400989489522894, 2.523655503975011, 3.141106044453628], yaw: -2.3249546567620767, pitch: -0.4342807733694343 };
+/** The point KaliBox's fixed view looks at, `away` units ahead of it: the middle of the octant's shapes. */
+export function formulaWholeCentre(away: number): [number, number, number] {
+    const home = formulaHome(formulaChoiceNow()), c = Math.cos(home.pitch), at = home.cam.map((x) => Number(BigInt(x)) / 2 ** 256);
+    return [at[0] + away * c * Math.cos(home.yaw), at[1] + away * Math.sin(home.pitch), at[2] + away * c * Math.sin(home.yaw)];
+}
 function formulaHome(choice: DzFormulaChoice): DzView {
     if (choice.kind === FORMULA_KALI) {
         const far = (choice.kaliScale ?? 1.8) < 0;                   // the octant is the opposite one: stand opposite, look back

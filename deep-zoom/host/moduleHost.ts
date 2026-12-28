@@ -529,6 +529,7 @@ export function createModuleHost(instance: DeepZoomInstance, canvas: HTMLCanvasE
         freeDistance: (dir, opt) => dz.freeDistance(dir, opt),
         estimateAt: (offset) => dz.estimateAt(offset),
         estimateAtPoint: (cam, iters) => dz.estimateAtPoint(cam, iters),
+        probeAt: (cam, opt) => dz.probeAt(cam, opt),
         lookPoint: (opt) => dz.lookPoint(opt),
         wholeObject: () => dz.wholeObject(),
         // The same two questions `poll` asks for the `compile` event, answered now. The box draws with a variant of

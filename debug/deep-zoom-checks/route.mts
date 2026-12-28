@@ -205,7 +205,7 @@ import {
     LOOK_FIT_TOLERANCE, LOOK_TRACKS, ROUTE_ITERATIONS_TRACK, ROUTE_MAX_LEG_SECONDS, ROUTE_MIN_LEG_SECONDS, ROUTE_PACE_TRACK, ROUTE_SOLID_SAMPLES, ROUTE_TRACK, ROUTE_UNIT,
     cameraOnRoute, clearLook, clearRoute, closeKeyframes, deleteKeyframe, deleteKeyframes, headingNow, installRoute, legFrames, legInSolid, lookKeyed, lookTurned,
     mergeCloseKeyframes, noteMove, pinKeyframe, playLeg, replaceKeyframe, retimeRoute, returnToRoute, reverseRoute, routeDrives, routeKeys, routePaceAt,
-    routePictureSpeed, routeShownAt, routeViewAt, scrubRouteTo, setKeyframe, setLegSeconds, setRouteRendering, smoothRoute, stopRoutePlayback, unpinKeyframe, useRoute,
+    routePictureSpeed, routeShownAt, routeViewAt, scrubRouteTo, setKeyframe, setLegSeconds, setRouteRendering, smoothRoute, stopRoutePlayback, unpinKeyframe, useRoute, layRoute, routeTiming, routeHandSet,
 } from '../../deep-zoom/route';
 import type { RouteKey, RoutePayload } from '../../deep-zoom/route';
 import { carryLook, paceChange, paceSpan, speedMargin, warpRoute } from '../../deep-zoom/routeSmooth';
@@ -1631,6 +1631,28 @@ function smoothScene(): void {
     pinKeyframe(other);
     check(closeRows(routeKeys(), closeKeyframes(), anim().fps).every((r) => !r.merge) && mergeCloseKeyframes().length === 0,
         'dialog: a leg whose two keyframes are both K keyframes (or ends) offers no merge, and a merge leaves it');
+}
+
+// ── a route laid whole (deep-zoom/routeMaker.ts) ──
+// Falsified 2026-12-28, one break a run: `lay` without its snapshot -> 1 red (the undo step); the playhead put on the last
+// keyframe whatever `stand` says -> 1 red (the playhead); `workedOut` not told of the ids -> 1 red (asked about).
+{
+    flyTo(1e-3, { yaw: 0.4, pitch: -0.2, roll: 0.1 });
+    const own = host.getView(), depths = [1e-3, 1e-2, 0.1, 1], out: V3 = [-INWARD[0], -INWARD[1], -INWARD[2]];
+    const laid = depths.map((depth, i) => ({ depth, iters: 60 - i, heading: out,
+        view: i === 0 ? { cam: own.cam, yaw: own.yaw, pitch: own.pitch, roll: own.roll } : { cam: at(depth), yaw: 0.5, pitch: -0.1, roll: 0.1 } }));
+    const steps = anim().undoStack.length, before = depthKeys().length;
+    calls.length = 0;
+    const seconds = layRoute(laid, 'first'), made = routeKeys();
+    check(seconds > 0 && made.length === 4 && anim().undoStack.length === steps + 1 && countKeys().map((k) => k.value).join() === '60,59,58,57',
+        'laid: a route worked out by the app replaces the one there in ONE undo step, each keyframe with its own count', `${made.length} keyframes, ${anim().undoStack.length - steps} steps, ${countKeys().map((k) => k.value)}`);
+    check(made.every((k, i) => sameCamera(k.view, laid[i].view) && sameWay(k.heading, out) && !k.exact) && routeTiming() === 'even' && !routeHandSet(),
+        'laid: ... every view to the digit, at the even pace, none of them pinned; another may replace it without asking about it');
+    check(anim().currentFrame === made[0].frame && setViews().length === 0 && cameraOnRoute(), 'laid: ... the playhead on the keyframe the camera stands on, and the camera is not touched', `frame ${anim().currentFrame}, ${setViews().length} views set`);
+    setKeyframe(0);
+    check(routeHandSet(), 'laid: ... and once a keyframe of it was replaced by hand, it asks');
+    anim().undo(); anim().undo();
+    check(depthKeys().length === before, 'laid: undone, the route that was there is back');
 }
 
 stopSync();
