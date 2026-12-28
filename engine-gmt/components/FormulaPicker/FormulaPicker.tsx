@@ -247,7 +247,7 @@ export const FormulaPicker = forwardRef<FormulaPickerRef, FormulaPickerProps>(
             if (showNativeFormulas) {
                 const customs: string[] = [];
                 for (const def of allDefs) {
-                    if (def.id === 'Modular') continue;
+                    if (def.id === 'Modular' || def.weaveBlock) continue;
                     if (def.importSource) customs.push(def.id);
                     else if (!FORMULA_TO_CATEGORY.has(def.id)) customs.push(def.id);
                 }
@@ -294,7 +294,7 @@ export const FormulaPicker = forwardRef<FormulaPickerRef, FormulaPickerProps>(
             const allDefs = registry.getAll();
             const scored: Array<{ id: string; score: number }> = [];
             for (const def of allDefs) {
-                if (def.id === 'Modular') continue;
+                if (def.id === 'Modular' || def.weaveBlock) continue;
                 const name = def.name.toLowerCase();
                 const idLow = def.id.toLowerCase();
                 const cat = FORMULA_TO_CATEGORY.get(def.id) ?? '';
@@ -675,13 +675,13 @@ export const FormulaPicker = forwardRef<FormulaPickerRef, FormulaPickerProps>(
 
         // ── Random pick ──────────────────────────────────────────────────────
         // Pool is every registered formula except the Modular graph-editor
-        // entry and anything the caller disabled. Drawn from the registry
+        // entry, the weave blocks and anything the caller disabled. Drawn from the registry
         // (not the current pane) so the dice can surface formulas from
         // categories the user isn't currently viewing.
         const pickRandom = useCallback(() => {
             const pool: string[] = [];
             for (const def of registry.getAll()) {
-                if (def.id === 'Modular') continue;
+                if (def.id === 'Modular' || def.weaveBlock) continue;
                 if (disabledIds?.has(def.id)) continue;
                 pool.push(def.id);
             }

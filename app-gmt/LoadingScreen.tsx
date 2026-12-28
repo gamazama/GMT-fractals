@@ -210,7 +210,7 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({ isReady, onFinishe
         s.applyScalabilityPreset?.(isLiteRender ? 'balanced' : 'fastest');
     };
 
-    const formulas = useMemo(() => registry.getAll(), [isMenuOpen]);
+    const formulas = useMemo(() => registry.getAll().filter((d) => !d.weaveBlock), [isMenuOpen]);
 
     useEffect(() => {
         if (!fgCanvasRef.current) return;

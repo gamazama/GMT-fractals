@@ -13,8 +13,9 @@
  *    registered formula id). The whole build path (buildWeaveScene →
  *    loadUserWeave → emitFusedHybrid → nativeResolver) already accepts these.
  *  - {@link getNativeSlotCatalog} — registered native formulas grouped by the
- *    unified FormulaPicker's category map, plus an "Imported" group for
- *    registered frag/DEC (importSource) and unclassified natives.
+ *    unified FormulaPicker's category map, plus the "Box Folds" (weaveBlock, listed
+ *    nowhere else) and an "Imported" group for registered frag/DEC (importSource)
+ *    and unclassified natives.
  *
  * SCOPE (v1, confirmed with the owner 2026-07-04): only REGISTERED formulas are
  * weavable, so the raw 438-thumbnail catalog is NOT surfaced here — a user
@@ -102,6 +103,14 @@ export function getNativeSlotCatalog(): NativeSlotGroup[] {
         }
         if (entries.length) groups.push({ category: cat.name, entries });
     }
+
+    const blocks: NativeSlotEntry[] = [];
+    for (const def of all) {
+        if (!def.weaveBlock || placed.has(def.id)) continue;
+        placed.add(def.id);
+        blocks.push({ id: def.id, label: def.name ?? def.id, disabledReason: nativeSlotReject(def) });
+    }
+    if (blocks.length) groups.push({ category: 'Box Folds', entries: blocks });
 
     // Imported (registered frag/DEC) + unclassified natives — the picker's Custom
     // bucket. `importSource` marks a Workshop-imported formula; an unclassified

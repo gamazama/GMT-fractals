@@ -193,6 +193,7 @@ if (${P}hasRot) {
         description: `Geometry's Hybrid Box fold step (${fold.label}) as a registered formula: fold → sphere fold → scale, the classic Mandelbox-family building block. Weave it with other formulas to reproduce (and go beyond) the legacy interleaved Hybrid Box.`,
         juliaType: 'offset',
         tags: ['boxfold', 'ifs'],
+        weaveBlock: true,
         shader: {
             function: fn,
             loopBody: `formula_${id}(z, dr, trap, c);`,

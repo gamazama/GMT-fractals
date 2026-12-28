@@ -185,6 +185,9 @@ export interface FractalDefinition {
             isDegrees?: boolean;
         }>;
     };
+    /** A building block for weaves (the Box Folds): listed in the weave picker only. The formula
+     *  picker, its search and dice, and the loading screen skip it; a scene that uses one loads as before. */
+    weaveBlock?: true;
     /** Present on user-authored weaves (the Weave Editor). Enables reopening the
      *  weave for re-editing — the importSource pattern for WeaveSpecs.
      *  @see docs/adr/0089-weave-core-unification.md (ADR-0058 for the pattern) */
