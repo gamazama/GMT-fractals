@@ -1716,7 +1716,8 @@ function FormulaCard({
         <button
             ref={register}
             onClick={() => onCommit(id)}
-            onMouseEnter={() => onHover(id, index)}
+            onMouseEnter={() => onHover(id, -1)}
+            onMouseMove={() => onHover(id, index)} // a still mouse must not take the keyboard's place
             onMouseLeave={() => onHover(null, -1)}
             disabled={disabled}
             title={disabled ? disabledReason : label}
@@ -1764,7 +1765,8 @@ function FormulaRow({
         <button
             ref={register}
             onClick={() => onCommit(id)}
-            onMouseEnter={() => onHover(id, index)}
+            onMouseEnter={() => onHover(id, -1)}
+            onMouseMove={() => onHover(id, index)} // a still mouse must not take the keyboard's place
             onMouseLeave={() => onHover(null, -1)}
             disabled={disabled}
             title={disabled ? disabledReason : (def?.shortDescription ?? label)}

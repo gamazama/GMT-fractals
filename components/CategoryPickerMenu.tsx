@@ -296,7 +296,9 @@ export const CategoryPickerMenu: React.FC<CategoryPickerMenuProps> = ({
                     key={`${m.categoryId}::${m.key}`}
                     ref={i === activeIndex ? activeItemRef : undefined}
                     onClick={m.disabled ? undefined : () => { onSelect(m.key); onClose(); }}
-                    onMouseEnter={() => setActiveIndex(i)}
+                    // Move, not enter: the list opens and shrinks under a still mouse, and Enter then
+                    // took the row that happened to land there instead of the first match.
+                    onMouseMove={() => setActiveIndex(i)}
                     className={`w-full px-3 py-1.5 text-left transition-colors flex items-center gap-1.5 ${
                         m.disabled
                             ? 'text-fg-faint cursor-not-allowed'
