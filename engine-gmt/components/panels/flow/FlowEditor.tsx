@@ -23,7 +23,7 @@ import ReactFlow, {
 import type { Connection, NodeTypes } from 'reactflow';
 import { FractalState, FractalActions, NodeType, GraphNode } from '../../../types';
 import { ShaderNode, StartNode, EndNode } from './ShaderNode';
-import { hasCycle, structureKey, topologicalSort } from '../../../utils/graphAlg';
+import { hasCycle, nodeCardHeight, structureKey, topologicalSort } from '../../../utils/graphAlg';
 import { nanoid } from 'nanoid';
 import { GraphContextMenu, GraphMenuState } from './GraphContextMenu'; // Keep for "Add Node" menu only
 import { nodeRegistry } from '../../../engine/NodeRegistry';
@@ -111,9 +111,9 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ state, actions }) => {
         });
         
         let maxY = 50;
-        graph.nodes.forEach(n => { if (n.position?.y > maxY) maxY = n.position.y; });
+        graph.nodes.forEach(n => { if (n.position) maxY = Math.max(maxY, n.position.y + nodeCardHeight(n)); });
         
-        flowNodes.push({ id: 'root-end', type: 'end', position: persistedRootPositions.end ?? { x: 250, y: maxY + 200 }, data: {}, selectable: false, draggable: true });
+        flowNodes.push({ id: 'root-end', type: 'end', position: persistedRootPositions.end ?? { x: 250, y: maxY + 45 }, data: {}, selectable: false, draggable: true });
         
         graph.edges.forEach(e => {
             flowEdges.push({
@@ -511,7 +511,11 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ state, actions }) => {
                 multiSelectionKeyCode={['Control', 'Meta']}
             >
                 <Background color="#222" gap={20} size={1} />
-                <Controls />
+                {/* Raised clear of the timeline's Animate button, which sits over the left dock's corner. */}
+                <Controls
+                    style={{ bottom: 44 }}
+                    className="!shadow-lg [&>button]:!bg-surface-sunken [&>button]:!border-line/20 [&>button]:!fill-current [&>button]:!text-fg-muted hover:[&>button]:!text-fg"
+                />
                 <MiniMap
                     style={{ height: 100, backgroundColor: '#111' }}
                     maskColor="rgba(0,0,0,0.5)"

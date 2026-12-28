@@ -1,5 +1,6 @@
 
 import { FractalGraph, PipelineNode, GraphNode, GraphEdge } from '../types';
+import { nodeRegistry } from '../engine/NodeRegistry';
 
 /**
  * Checks if adding an edge would create a cycle in the graph.
@@ -103,15 +104,22 @@ export const topologicalSort = (nodes: GraphNode[], edges: {source: string, targ
 
 // --- Helpers Migrated from Store ---
 
+/** How tall a node's card is drawn (ShaderNode), in graph units: its header and Logic row, and a
+ *  row per slider. Close enough to lay cards out without measuring them. */
+export const nodeCardHeight = (node: PipelineNode): number =>
+    node.type === 'Note' ? 145 : 90 + 52 * (nodeRegistry.get(node.type)?.inputs.length ?? Object.keys(node.params ?? {}).length);
+
 /**
  * Converts a linear pipeline array into a visual node graph structure.
- * Assigns default vertical positions.
+ * Stacks the cards down one column, each under the one before it.
  */
 export const pipelineToGraph = (pipeline: PipelineNode[]): FractalGraph => {
-    const nodes = pipeline.map((p, i) => ({
-        ...p,
-        position: { x: 250, y: 150 + i * 200 }
-    }));
+    let y = 150;
+    const nodes = pipeline.map((p) => {
+        const node = { ...p, position: { x: 250, y } };
+        y += nodeCardHeight(p) + 45;
+        return node;
+    });
     const edges = [];
     if (nodes.length > 0) {
         edges.push({ id: `e-root-start-${nodes[0].id}`, source: 'root-start', target: nodes[0].id });
