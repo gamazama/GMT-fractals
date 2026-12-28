@@ -110,7 +110,7 @@ const FlowEditorInner: React.FC<FlowEditorProps> = ({ state, actions }) => {
             });
         });
         
-        let maxY = 50;
+        let maxY = 150; // an empty graph still has room between Input and Output
         graph.nodes.forEach(n => { if (n.position) maxY = Math.max(maxY, n.position.y + nodeCardHeight(n)); });
         
         flowNodes.push({ id: 'root-end', type: 'end', position: persistedRootPositions.end ?? { x: 250, y: maxY + 45 }, data: {}, selectable: false, draggable: true });

@@ -433,7 +433,10 @@ const Navigation: React.FC<NavigationProps> = ({
                engine.lastMeasuredDistance = newState.targetDistance;
           }
 
-          // 5. Update store + forward offset to worker
+          // 5. Update store + forward offset to worker. The rotation too: step 3 keeps useFrame's stop
+          // timer from writing it, and a Quick View used to leave the store with the angle before it
+          // (a share link, a formula reload and the camera list's "modified" mark all read it).
+          useFractalStore.setState({ cameraRot: { ...newState.rotation } });
           if (newState.sceneOffset) {
               setSceneOffset(newState.sceneOffset);
               engine.shouldSnapCamera = true;
