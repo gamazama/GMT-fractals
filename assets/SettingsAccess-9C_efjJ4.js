@@ -1,0 +1,1 @@
+import{j as t,as as e}from"./CollapsibleSection-CTB_hwtn.js";import{o,j as a,S as i,k as r}from"./support-Q-Y_Yj9u.js";const l=()=>t.jsx("button",{onClick:o,className:"icon-btn",title:"Settings","aria-label":"Settings",children:t.jsx(e,{})}),g=({storage:s})=>{const n=a();return t.jsx(i,{open:n,onClose:r,storage:s})};export{g as S,l as a};

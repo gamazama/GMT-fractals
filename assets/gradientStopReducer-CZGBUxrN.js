@@ -1,0 +1,1 @@
+import{a5 as o}from"./CollapsibleSection-CTB_hwtn.js";const e=o(),c=t=>e.set(t),a=()=>e.get(),i=t=>e.subscribe(t),s=o(),n=t=>s.set(t),d=()=>s.get(),b=t=>s.subscribe(t);export{n as a,i as b,b as c,d,a as g,c as s};

@@ -1,0 +1,1 @@
+const s=new Set;let n=null;const o=e=>{n={id:e,t:Date.now()},s.forEach(t=>t(e))},c=e=>{if(n&&Date.now()-n.t<2e3&&e(n.id)){const t=n.id;return n=null,t}return null},r=e=>(s.add(e),()=>{s.delete(e)});export{c,o as r,r as s};

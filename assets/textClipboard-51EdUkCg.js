@@ -1,0 +1,1 @@
+let e="",a=!1;const s=1500,c=async t=>{e=t,a=!1;try{await navigator.clipboard.writeText(t),e===t&&(a=!0)}catch{}},o=async()=>{if(e&&!a)return e;const t=Promise.resolve().then(()=>navigator.clipboard.readText()).catch(()=>e);return e?Promise.race([t,new Promise(r=>setTimeout(()=>r(e),s))]):t};export{c,o as p};
