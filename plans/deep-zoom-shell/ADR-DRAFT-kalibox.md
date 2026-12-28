@@ -140,6 +140,13 @@ back on the Mandelbox its rows are as they were left.
 
 ## Not decided here (the owner's)
 
+> **Rechecked 2026-12-28 against the app.** Closed by what came after (2026-10-22: a switch opens GMT's preset in
+> Julia mode): 3, 4 and 8. Left as they are, nothing wrong seen: 5, 6 (half steps cost time on the CPU only) and 7.
+> Open, one word from him: **1** the cards' "Detail 1 only" is wrong now - at Detail 8 the tower and the city are the
+> same ones, finer (`debug/scratch/way-out/kalicards.png`); **2** the tower card shows what the switch itself shows, so
+> it can go and the city stay; and a new one, **9**: Julia mode off leaves GMT's numbers, which draw nothing with the
+> point added - an empty sky with no word why. Fixed on the way: a Julia set's start view cut the tower off at both ends.
+
 1. **Detail at GMT's preset.** The cards say "holds these shapes at Detail 1 only", as decided. On the GPU a
    high Detail is not grain but a finer picture (above). Keep the words, or say it the other way round: "Detail
    shows a finer city each step"? His eye: the two stills.

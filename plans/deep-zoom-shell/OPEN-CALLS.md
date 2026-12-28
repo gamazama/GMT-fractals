@@ -11,6 +11,9 @@ same morning). Branch `deep-zoom-tool`, local, 140 commits ahead of `main`, neve
 is verified and committed (see call 17). The two dev servers (3410 the working tree, 3420 the fly tree) belong to that session and stop
 with it: a new session starts `dz-worktree-dev` and `dz-fly` itself.
 
+**Open on 2026-12-28, all the rest answered or parked:** KaliBox, three small ones (`ADR-DRAFT-kalibox.md`,
+"Rechecked"); for his eye, the new occlusion, a zoom-out and a leg gone round; the paperwork of E.
+
 ## A. The kernel
 
 1. **The Mandelbox's ray step** was built and is NOT in the tree: cleaner at all 92 view-settings
@@ -138,6 +141,7 @@ with it: a new session starts `dz-worktree-dev` and `dz-fly` itself.
 14. **Undoing a Reverse leaves the playhead on the mirrored frame** (the playhead is not in the
     undo), so the camera is off the route and the tab offers Return. Put to him 2026-10-17, not
     answered. Recommended: leave it unless it bothers him (grep `reverseRoute` in route.ts).
+    **ANSWERED 2026-12-28: left as it is.**
 
 ## C. The shell (built the night of 2026-10-12; each was decided without him)
 
@@ -153,6 +157,7 @@ with it: a new session starts `dz-worktree-dev` and `dz-fly` itself.
     **ANSWERED 2026-10-12: confirmed.** (The two rows in fluid-toy and fractal-toy: not answered.)
 16. **The Diagnostics tab**: the renderer's accuracy gate has been on all along (a one-pixel
     readback twice a second while a still gathers). Should the shell start with it off?
+    **ANSWERED 2026-12-28: yes. DONE, `c3d5fdec`.**
 17. **Help, the shortcuts page, What's New and the first-dive lesson are built** (the commit after
     `df202f04`; `deep-zoom/help/`, `deep-zoom/tutorial/`, `check:deep-zoom-help`). All of it is
     wording for him to cut:
@@ -170,6 +175,7 @@ with it: a new session starts `dz-worktree-dev` and `dz-fly` itself.
       arrives; the engine's tutorial switches hints ON when a lesson ends, whatever they were;
       the app still says "perturbation" in a toast and the top-bar badge, and one card is named
       "Past f64".
+    **ANSWERED 2026-12-28: the words of the help, What's New and the lesson are fine.**
 18. Found, not fixed: after File > Load Scene the project is named "mandelbulb-deepzoom"; the
     engine's dock does not notice a `showIf` flip by itself (worked round in `DeepZoomApp.tsx`);
     smoke stage 3's dive overshot once in 7 runs of one night.
@@ -180,12 +186,15 @@ with it: a new session starts `dz-worktree-dev` and `dz-fly` itself.
     at its foot; the main ones: "Reverse" replaces the route as one undo step; the buttons "Zoom
     out from here" / "Zoom in to here"; least turn before most room; the place stays centred on
     the way out. *Recommended: yes to stages Z1 to Z3 as written.*
+    **ANSWERED 2026-12-28: yes. DONE, `863e3576`** (Z1 was). And `ROUTE-AROUND.md`, "Go round" for a leg
+    through the solid, **yes the same day. DONE, `04824447`**, with another rule than the study's.
 20. **The prototype's removal** (`PROTOTYPE-REMOVAL.md`, session 5): five empty rows block it.
     Three close with the help work (17). The other two are "a real render finishes" and "its
     progress can be read", which have no standing test: he declined new smoke steps twice. Rule:
     a smoke step for a real render after all, or accept the scratch proofs and delete? And three
     things a prototype user would miss with no drop recorded: still export at a chosen size and
     samples, a path file's import, a length typed as seconds.
+    **ANSWERED 2026-12-28: delete it, no standing test of a real render. DONE, `f76615f3`.**
 21. **Sessions still ahead** (`NEXT.md`): 3 zoom-outs, 5 the prototype, 7 the march (his ran-out
     places are owed), 8 the Mandelbox (the math session is done: `BOX-RAY-STEP.md`), 9 navigation
     leftovers, 10 pause controls and the 1:1 row (both need a renderer handle), 11 Light Studio,
@@ -423,6 +432,7 @@ with it: a new session starts `dz-worktree-dev` and `dz-fly` itself.
   GMT's own estimator, both worked out on the CPU for the same view
   (`debug/scratch/ao-design/`). What neither can do is see past one depth layer: that is what
   GMT's marched samples do, and it stays the "maybe 4".
+  **ANSWERED 2026-12-28: "the better one", the horizons. DONE, `884962c6`.**
   **THE STUDY IS BACK (scratch only; sheets `1-*-occlusion.png`, `2-*-picture.png`,
   `3-*-error.png`, `4-*-radius.png`; tables `metrics-*.txt`).** Three shallow views, pixel for
   pixel against 128 traced rays a pixel, radius 0.12, error as rms:
@@ -481,4 +491,4 @@ section."** Nothing is open. S1 is with a builder (session started 2026-10-16).
 ## J. The streamline (`STREAMLINE.md`, built from 2026-10-17)
 Delete a line when he answers. His answers of 2026-10-17 to the first eight are in the commits of that day.
 - Starter places: yours. You generate proper ones and review them; the cards take them when they come (2026-10-17: "the place/zooms are generally random").
-- Frame size is the LONG edge the renderer draws (the width in a wide picture, the height in a tall one), with "drawn W x H" on its row; the canvas's scale pill stays hidden beside it. Keep the name "Frame size", or call it "Long edge"? (He asked: "rename frame size to frame width is it?")
+- Frame size is the LONG edge the renderer draws (the width in a wide picture, the height in a tall one), with "drawn W x H" on its row; the canvas's scale pill stays hidden beside it. Keep the name "Frame size", or call it "Long edge"? (He asked: "rename frame size to frame width is it?") **ANSWERED 2026-12-28: "frame size".**

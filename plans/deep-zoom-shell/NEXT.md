@@ -32,9 +32,9 @@ then what lets it ship, then quality, then the large optional pieces.
 |---|---|---|---|---|
 | 1 | **Routes** (`ROUTES.md` R0 to R5) | Roll on Q / E; the trail; keyframes as you dive; a route on the timeline that plays and scrubs exactly and retimes by sliding; free look while a route plays | **built 2026-10-11** (R0 to R5): `ROUTES.md` "Where it stands" | done |
 | 2 | **Rendering** (`ROUTES.md` R6, R7) | PNG frames to a folder, MP4 / WebM, and a question when frames are already there | **built 2026-10-11** (R6a to R6c, R7): frames, video, the question; GMT's half of the question waits for his calls (`ROUTES.md` R6c) | done |
-| 3 | **Zoom-outs** | A route made from one place without flying it, his kept places first (`e20power2iters85.json`); a route played backwards | 1 | 1, guess |
+| 3 | **Zoom-outs** (built 2026-12-28) | A route made from one place without flying it, his kept places first (`e20power2iters85.json`); a route played backwards | 1 | 1, guess |
 | 4 | **Help and the first dive** (the rest of stage 4) | Help topics, the shortcuts page, What's New, lesson 1 | 1 for the route step of the lesson; the rest any time | 1 to 2 |
-| 5 | **The prototype goes** (stage 7) | Nothing new on screen; about 8,500 lines leave the repo; the map page and README | 1 and 2 (the prototype's record panel is the last thing only it has) | 1 |
+| 5 | **The prototype goes** (stage 7; gone 2026-12-28) | Nothing new on screen; about 8,500 lines leave the repo; the map page and README | 1 and 2 (the prototype's record panel is the last thing only it has) | 1 |
 | 6 | **Ship** | The app on the site, at app.gmt-fractals.com beside GMT | **after every other session of this table** (his word, 2026-10-11) | his call |
 | 7 | **The march, finished** | Fewer places that crawl or run out of steps; the older marches retired | his places where rays ran out of steps (owed by him) | 1 to 2 |
 | 8 | **Mandelbox, the rest** | A math session first: can the box take the ray march's step, so the page's step rule leaves the shader. Then faster flying on the box, cheaper deep frames | `ROUTES.md` R7 (the page's program retired for the bulb) | 1 to 3, guess |
