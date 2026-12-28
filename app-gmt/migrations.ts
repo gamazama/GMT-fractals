@@ -487,7 +487,9 @@ registerMigration({
 // aliases 'es' / 'eb' still decode: materials.retiredParams), so a pre-overhaul
 // scene always names an old key and converts; a scene saved since names the new
 // ones and is left alone (v5 above steps aside for it); a preset naming neither
-// is sparse, hand-written data and takes the new defaults.
+// is sparse, hand-written data and takes the new defaults. But for the first two
+// save formats (to January 2026): a `material` at the top and no `features`, so
+// they name no key at all. Both levels then took their old default, 0: black.
 //
 // A converted scene the user opened (a file, a share link, the gallery) gets a
 // one-line notice with a link to the legacy app (app-gmt/legacyNotice.ts).
@@ -499,6 +501,7 @@ registerMigration({
     id: 'app-gmt.env-strength-visible',
     apply: (p: any) => {
         const direct = !presetIsPathTraced(p);
+        if (p && !p.features && p.material) p.features = { materials: { envStrength: 0, envBackgroundStrength: 0 } };
         if (convertLegacyEnvLevels(p)) {
             flagMigrationNotice(p, ENV_LEVELS_NOTICE);
             // The same release stopped Direct's AO from darkening the lights: a scene lit under the old

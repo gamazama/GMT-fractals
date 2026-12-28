@@ -413,6 +413,9 @@ console.log('\n[11] v11 — the environment levels convert exactly, by key, in t
   const foggy = m11({ envStrength: 0, envBackgroundStrength: 0, envSource: 1 }, { atmosphere: { fogIntensity: 0.5, fogEnvTint: 1 } }).materials;   // v6: fog follows the sky
   assert(foggy.envSource === 1 && foggy.envIntensity === 0 && foggy.envVisible === 0,
     'E = 0, B = 0 with fog that follows the Gradient: the ground stays, Strength 0, Visible 0');
+  // The first two save formats: `material` at the top, no `features`, so no level is named.
+  const first = applyMigrations({ version: 1, formula: 'AmazingBox', material: { envStrength: 0 }, atmos: {}, lights: [] }).features?.materials;
+  assert(first?.envSource === 2 && first.envIntensity === 1 && first.envVisible === 1, 'a save of the first formats opens on black, not on the new default environment');
 
   // What drives the old levels carries the factor: Strength's values x 0.33 in Direct, Visible's
   // / (E x 0.33) while E is static, / 0.33 while it is animated.
