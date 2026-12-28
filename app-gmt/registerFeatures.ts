@@ -112,6 +112,7 @@ for (const k of [1, 2, 3, 4]) registerSendTarget<FavientDragPayload>({
   },
   editsParam: { featureId: 'maps', paramKey: `gradient${k}` },
   reveal: () => revealGradientSection('Gradient', `map${k}`),
+  revealOnDrop: true,   // a Map's range is fitted while it is open: until then the surface is grey-white
 });
 registerSendTarget<FavientDragPayload>({
   id: 'env-gradient', label: 'Environment', group: 'host',

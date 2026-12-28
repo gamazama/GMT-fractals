@@ -42,6 +42,7 @@ export const installGradientDrop = (): void => {
     if (!payload) return;
     e.preventDefault();
     sendGradient(over.target, payload);
+    if (over.target.revealOnDrop) over.target.reveal?.();
   });
   window.addEventListener('dragend', () => mark(null));
 };

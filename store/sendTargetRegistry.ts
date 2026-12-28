@@ -68,6 +68,8 @@ export interface SendTarget<P = unknown> {
      * `window`: the gradient is in the gradient window, which a popup would cover.
      */
     reveal?: (window?: boolean) => void;
+    /** A gradient DROPPED here reveals it too: its settings are what makes the gradient show well. */
+    revealOnDrop?: boolean;
     /** Its panel is one control among others where it stands (a popup), so it comes up with nothing open. */
     startsClosed?: boolean;
     /**

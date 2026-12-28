@@ -15,6 +15,7 @@
 
 import type { PanelManifest, PanelItem, PanelListSection } from '../engine/PanelManifest';
 import { registry } from './engine/FractalRegistry';
+import { MAPPING } from './features/coloring/MappingModes';
 
 /**
  * The environment's controls: the popup of the light bar's Environment square
@@ -71,6 +72,14 @@ export const ENVIRONMENT_ITEMS: PanelItem[] = [
  *   clarity") alongside the Camera menu's "Undo/Redo Camera Move";
  *   the id stayed put because it is serialized into saved scenes.
  */
+/** The noise shows somewhere: mixed into the colour, in its own Bump, or read by a layer or a Map. */
+const noiseInUse = (state: unknown): boolean => {
+    const { coloring: c = {}, maps: m = {} } = state as { coloring?: Record<string, unknown>; maps?: Record<string, unknown> };
+    const reads = (mode: unknown): boolean => Math.round(Number(mode)) === MAPPING.noise;
+    return Number(c.layer3Strength) > 0 || !!Number(c.layer3Bump) || reads(c.mode) || (Number(c.blendOpacity) > 0 && reads(c.mode2))
+        || [1, 2, 3, 4].some((k) => Number(m[`target${k}`]) > 0.5 && reads(m[`mode${k}`]));
+};
+
 /** One Gradient Map's section in the Gradient panel. */
 const gradientMapSection = (k: number): PanelListSection => {
     const target = (map: number) => (s: unknown): boolean =>
@@ -436,7 +445,7 @@ export const GmtPanels: PanelManifest = [
                     {
                         id: 'noise',
                         label: 'Noise',
-                        activePredicate: (s: any) => (s.coloring?.layer3Strength ?? 0) > 0,
+                        activePredicate: noiseInUse,
                         offBadge: 'off',
                         helpId: 'grad.noise',
                         items: [
