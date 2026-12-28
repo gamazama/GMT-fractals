@@ -1571,8 +1571,9 @@ function movedKeys(track: Track, to: (f: number) => number): Keyframe[] {
 }
 
 /** The route's keyframes go from the frames `was` to the frames `now`, with everything keyed on
- *  its two tracks between them, and `fresh` (new depth keys, at frames of `now`) among them; the Pace track's keys in proportion (a clock is not put on whole
- *  frames: two of its keys would meet). One animation-undo step; none when no key moves. */
+ *  its two tracks between them, and the Pace track's keys in proportion (a clock is not put on whole
+ *  frames: two of its keys would meet). `fresh`: new depth keys that go in among them, at frames of
+ *  `now`. One animation-undo step; none when no key moves and none is new. */
 function moveKeyframes(r: Built, was: readonly number[], now: readonly number[], dropPace = false, fresh: readonly Keyframe[] = []): void {
     const paced = !!r.pace && r.pace.keyframes.length > 0;
     if (!r.depth || (fresh.length === 0 && now.every((f, i) => f === was[i]) && !(dropPace && paced))) return;
