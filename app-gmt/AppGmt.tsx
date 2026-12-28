@@ -64,6 +64,7 @@ import { LoadingScreen } from './LoadingScreen';
 import { FormulaWorkshop } from '../engine-gmt/features/fragmentarium_import/FormulaWorkshop';
 import { useAppStartup } from '../hooks/useAppStartup';
 import { useMobileLayout } from '../hooks/useMobileLayout';
+import { useGlobalContextMenu } from '../hooks/useGlobalContextMenu';
 import { LandscapeGate } from '../engine/components/LandscapeGate';
 import { MobileViewportShell } from '../engine/components/MobileViewportShell';
 import { MobileScrollIntro } from '../engine/components/MobileScrollIntro';
@@ -107,6 +108,7 @@ export const AppGmt: React.FC = () => {
     const contextMenu                = useEngineStore((s) => s.contextMenu);
     const cameraMode                 = useEngineStore((s) => (s as any).cameraMode ?? 'Orbit');
 
+    useGlobalContextMenu();
     const { isMobile } = useMobileLayout();
     // Mobile-menu state is only ever set when on mobile (MenuAnchor
     // gates `mobileMenu.toggle` on isMobile), so the active id alone

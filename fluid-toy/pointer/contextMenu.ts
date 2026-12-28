@@ -11,6 +11,7 @@ import { useEngineStore } from '../../store/engineStore';
 import type { ContextMenuItem } from '../../types/help';
 import type { FluidEngine } from '../fluid/FluidEngine';
 import type { PointerState } from './types';
+import { FLUID_CANVAS_TOPIC } from '../help/topicIds';
 
 export const useCanvasContextMenu = (
     canvasRef: React.RefObject<HTMLCanvasElement>,
@@ -57,7 +58,7 @@ export const useCanvasContextMenu = (
                     action: () => { engineRef.current?.resetFluid(); },
                 },
             ];
-            openContextMenu(e.clientX, e.clientY, items, ['ui.fluid-canvas']);
+            openContextMenu(e.clientX, e.clientY, items, [FLUID_CANVAS_TOPIC]);
         };
         canvas.addEventListener('contextmenu', onMenu);
         return () => canvas.removeEventListener('contextmenu', onMenu);

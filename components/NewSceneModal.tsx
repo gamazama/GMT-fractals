@@ -615,7 +615,7 @@ export const NewSceneModal: React.FC = () => {
 
     return (
         <Modal onClose={closeNewScene} z={Z.modal} dismissOnBackdrop={false}>
-            <div className="bg-surface border border-line/10 rounded-md shadow-2xl w-[min(720px,95vw)] max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="bg-surface border border-line/10 rounded-md shadow-2xl w-[min(720px,95vw)] max-h-[90vh] flex flex-col overflow-hidden" data-help-id="ui.new_scene">
                 {/* Header */}
                 <div className="flex items-center justify-between px-4 py-3 border-b border-line/10">
                     <h2 className="text-sm font-bold text-fg-secondary tracking-tight">New Scene</h2>

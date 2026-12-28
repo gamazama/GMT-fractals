@@ -48,11 +48,11 @@ export interface GenericToggleSwitchProps<T> {
 
 // Map color prop string to vec-style toggle classes
 const getToggleColor = (color: string) => {
-    if (color.includes('red')) return { on: 'bg-red-500/30 text-red-300 border-red-500/40', off: 'bg-line/[0.04] text-fg-faint border-line/5' };
-    if (color.includes('green')) return { on: 'bg-green-500/30 text-green-300 border-green-500/40', off: 'bg-line/[0.04] text-fg-faint border-line/5' };
-    if (color.includes('amber') || color.includes('yellow')) return { on: 'bg-amber-500/30 text-amber-300 border-amber-500/40', off: 'bg-line/[0.04] text-fg-faint border-line/5' };
-    if (color.includes('purple')) return { on: 'bg-purple-500/30 text-purple-300 border-purple-500/40', off: 'bg-line/[0.04] text-fg-faint border-line/5' };
-    return { on: 'bg-accent-500/30 text-accent-300 border-accent-500/40', off: 'bg-line/[0.04] text-fg-faint border-line/5' };
+    if (color.includes('red')) return { on: 'bg-red-500/30 text-red-300 border-red-500/40', off: 'bg-line/[0.04] text-fg-muted border-line/5' };
+    if (color.includes('green')) return { on: 'bg-green-500/30 text-green-300 border-green-500/40', off: 'bg-line/[0.04] text-fg-muted border-line/5' };
+    if (color.includes('amber') || color.includes('yellow')) return { on: 'bg-amber-500/30 text-amber-300 border-amber-500/40', off: 'bg-line/[0.04] text-fg-muted border-line/5' };
+    if (color.includes('purple')) return { on: 'bg-purple-500/30 text-purple-300 border-purple-500/40', off: 'bg-line/[0.04] text-fg-muted border-line/5' };
+    return { on: 'bg-accent-500/30 text-accent-300 border-accent-500/40', off: 'bg-line/[0.04] text-fg-muted border-line/5' };
 };
 
 export function GenericToggleSwitch<T extends string | number | boolean>({
@@ -211,7 +211,7 @@ export function GenericToggleSwitch<T extends string | number | boolean>({
                             ${!label ? 'flex-1' : ''}
                         `}
                     >
-                        <span className={`text-[8px] ${value ? 'opacity-90' : 'opacity-50'}`}>{value ? 'ON' : 'OFF'}</span>
+                        <span className={`text-[8px] ${value ? 'opacity-90' : 'opacity-80'}`}>{value ? 'ON' : 'OFF'}</span>
                     </div>
                     {onLfoToggle && (
                         <button

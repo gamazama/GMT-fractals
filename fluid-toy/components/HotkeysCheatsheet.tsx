@@ -47,7 +47,7 @@ export const HotkeysCheatsheet: React.FC = () => {
                     <li><Key>Right-click</Key> (tap) canvas for quick actions menu</li>
                     <li><Key>Shift</Key>/<Key>Alt</Key> precision modifiers (5× / 0.2×) for any drag</li>
                     <li><Key>Wheel</Key> zoom · <Key>Middle</Key>+<Key>Drag</Key> smooth zoom · <Key>Home</Key> recenter</li>
-                    <li><Key>Space</Key> pause sim · <Key>R</Key> clear fluid · <Key>O</Key> toggle c-orbit · <Key>H</Key> hide hints</li>
+                    <li><Key>Space</Key> pause sim · <Key>R</Key> clear fluid · <Key>H</Key> hide hints</li>
                 </ul>
             </div>
         );

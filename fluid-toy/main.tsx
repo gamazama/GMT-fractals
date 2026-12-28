@@ -58,6 +58,7 @@ import { installUndo } from '../engine/plugins/Undo';
 import { installCamera, camera } from '../engine/plugins/Camera';
 import { installMenu } from '../engine/plugins/Menu';
 import { installHelp, help } from '../engine/plugins/Help';
+import { setHelpTopicsLoader } from '../data/help/registry';
 import { gmtSupportConfig } from '../engine-gmt/support';
 import { feedbackMenuItem, registerFeedbackUI } from '../engine-gmt/feedback';
 import { installHud, hud } from '../engine/plugins/Hud';
@@ -285,6 +286,7 @@ installMenu();
 // `support` + `feedbackMenuItem` are shared GMT-brand entries so every
 // engine app surfaces the same Support GMT / Send Feedback options.
 registerFeedbackUI();
+setHelpTopicsLoader(() => import('./help/topics').then((m) => m.FLUID_HELP_TOPICS));
 installHelp({
     support: gmtSupportConfig(),
     extraItems: [feedbackMenuItem()],

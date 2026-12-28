@@ -11,7 +11,7 @@ registerGmtSettings();
 /** Mounted once in AppGmt; renders the Settings modal while it's open. */
 export const SettingsHost: React.FC = () => {
     const open = useSettingsOpen();
-    return <SettingsPanel open={open} onClose={closeSettings} />;
+    return <SettingsPanel open={open} onClose={closeSettings} helpId="ui.settings" />;
 };
 
 export default SettingsHost;

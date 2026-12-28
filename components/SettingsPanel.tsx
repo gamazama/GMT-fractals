@@ -30,6 +30,8 @@ interface Props {
     onClose: () => void;
     /** Files ▸ Storage, the raw localStorage inspector. Default true. */
     storage?: boolean;
+    /** The app's help page about these settings, for a right-click in the window. */
+    helpId?: string;
 }
 
 /** Preferred tab order; tabs not listed here are appended in registration order. */
@@ -120,7 +122,7 @@ export const SettingsPanel: React.FC<Props> = ({ open, ...rest }) => {
     return open ? <OpenSettings {...rest} activeTab={activeTab} setActiveTab={setActiveTab} /> : null;
 };
 
-const OpenSettings: React.FC<Omit<Props, 'open'> & { activeTab: string | null; setActiveTab: (tab: string) => void }> = ({ onClose, storage = true, activeTab, setActiveTab }) => {
+const OpenSettings: React.FC<Omit<Props, 'open'> & { activeTab: string | null; setActiveTab: (tab: string) => void }> = ({ onClose, storage = true, helpId, activeTab, setActiveTab }) => {
     const settings = useRegisteredSettings();
     const [tick, bump] = useReducer((n: number) => n + 1, 0);
     const [confirmClear, setConfirmClear] = useState(false);
@@ -217,7 +219,7 @@ const OpenSettings: React.FC<Omit<Props, 'open'> & { activeTab: string | null; s
             </div>
 
             {/* Tab content */}
-            <div className="overflow-y-auto overflow-x-hidden custom-scroll px-4 py-2 flex-1 min-h-0">
+            <div className="overflow-y-auto overflow-x-hidden custom-scroll px-4 py-2 flex-1 min-h-0" data-help-id={helpId}>
                 {currentSections && [...currentSections.entries()].map(([section, items]) => (
                     <section key={section} className="py-2">
                         <div className="text-[10px] uppercase tracking-wider text-fg-dim font-bold mb-1">{section}</div>
