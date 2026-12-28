@@ -32,6 +32,47 @@ This creates hollow, skeletal structures that resemble microscopic Radiolaria sh
 - **Tip**: Set Coloring Mode to **Trap** to highlight the "cut" surfaces, which are assigned a trap value of 0.
 `
     },
+    'formula.riemannbrot': {
+        id: 'formula.riemannbrot',
+        category: 'Formulas',
+        title: 'Riemannbrot',
+        parentId: 'formula.active',
+        content: `
+## The Idea
+Squaring a complex number does two things: it squares the length and it doubles the angle.
+In 3D the angle becomes a **direction**, a point on a sphere. Riemannbrot squares the length and turns the direction with a **rational map of the Riemann sphere**, the kind of map that stretches equally in every direction.
+$$ p(x) = |x|^d R(x / |x|) + c $$
+
+That equal stretch is what makes the Mandelbrot set's bulbs round and its spirals true, and it carries over:
+- Seen from the front (the XY plane) it **is** the Mandelbrot set: heart, head, needle, seahorse valley.
+- The **minibrots** on the needle are whole 3D bodies, with filaments leaving them in every direction.
+- There are no pinched poles.
+
+**Credits:** the polyhedral maps are from **Peter Doyle** and **Curt McMullen**, *Solving the quintic by iteration* (1989), after **Felix Klein**. The Crown is a **McMullen** perturbation.
+
+## Parameters
+- **Power**: How the length grows. 2 is the Mandelbrot set, 3 and up are its many-headed relatives. Between whole powers a seam opens along the needle.
+- **Form**: The map of directions.
+  - **Mandelbrot**: One heart, one head, one needle.
+  - **Tetrahedron, Octahedron, Cube, Icosahedron**: The set takes the symmetry of the solid. Try them at Power 3.
+  - **Arms**: The same maps with every direction reversed: a small core with a Mandelbrot arm on each corner.
+- **Rotation**: Turns every step. With the axis at its default (A 90°) it twists the set around the needle, and the needle itself stays exact.
+
+These four shape the Mandelbrot form only:
+- **Crown**: The size of the cap at each pole that is turned inside out. It grows the filaments into depth. At **0** the front slice is the exact Mandelbrot set on a smooth body.
+- **Crown Turn**: Spins the crown.
+- **Crown Points**: How many rays the crown has.
+- **Flatten**: How deep the body is. 0 is an egg, 2 a cushion.
+
+## Places to Visit
+- The needle at **X = -1.755**: the largest minibrot.
+- Seahorse valley, near **X = -0.75, Y = 0.1**: the spirals are shells.
+- Turn on **Julia** for the matching 3D Julia sets.
+
+## Tip
+Smooth terraces where the head meets the heart mean the orbits ran out of **Iterations**: raise them.
+`
+    },
     'formula.appell': {
         id: 'formula.appell',
         category: 'Formulas',

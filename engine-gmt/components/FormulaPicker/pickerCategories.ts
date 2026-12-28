@@ -30,7 +30,7 @@ export const NATIVE_CATEGORIES: PickerCategory[] = [
         id: 'power',
         name: 'Power Fractals',
         items: [
-            'Mandelbulb', 'Mandelbar3D', 'Mandelorus', 'Buffalo', 'Phoenix',
+            'Mandelbulb', 'Riemannbrot', 'Mandelbar3D', 'Mandelorus', 'Buffalo', 'Phoenix',
             'BoxBulb', 'MakinBrot', 'Quaternion', 'Bristorbrot', 'Tetrabrot',
             'JuliaMorph', 'MandelTerrain', 'MandelMap', 'MandelBolic', 'Claude',
         ],

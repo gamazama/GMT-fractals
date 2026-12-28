@@ -49,12 +49,14 @@ import { Julia3D } from './Julia3D';
 import { Julia3DLattes } from './Julia3DLattes';
 import { Julia3DKucera } from './Julia3DKucera';
 import { Julia3DZorich } from './Julia3DZorich';
+import { Riemannbrot } from './Riemannbrot';
 
 
 // Organized list determines UI order on LOADING SCREEN
 const formulas = [
     // --- Featured / Cool ---
     Mandelbulb,
+    Riemannbrot,
     Mandelorus, // Formerly HyperTorus
     MixPinski,
     SierpinskiTetrahedron,
