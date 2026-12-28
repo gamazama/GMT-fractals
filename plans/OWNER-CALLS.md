@@ -63,3 +63,6 @@ How this file is kept:
    v099.gmt-fractals.com in is one line in the R2 bucket's CORS settings. (2026-12-27)
 10. **Should a gradient dropped on a Map open that Map?** Its range is fitted only once it is open, so until then the
     fractal goes grey-white. Opening it on the drop fixes that and saves the click before Drives. (2026-12-28)
+11. **To feel by hand after the 28 December pass:** the end of an orbit (5c358b5f: about one in fourteen never ended, here and on the
+    live site), and the two new opening views, Claude and Pseudo Kleinian 06. The second opens rather dark: only its camera
+    changed. Brighten its lights too? Recommendation: yes, a little. (2026-12-28)
