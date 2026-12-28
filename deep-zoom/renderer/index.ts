@@ -153,7 +153,7 @@ export type { DeepZoomBoxParams };
 export type DzFormulaKind = 'mandelbulb' | 'mandelbox' | 'kalibox';
 
 /** A camera view. The fields a recorded keyframe has, so a bookmark and a path frame are
- *  interchangeable, plus the roll. (Shapes copied from deep-zoom-prototype/bridge.ts, the iframe prototype's seam.) */
+ *  interchangeable, plus the roll. */
 export interface DzView {
     /** BigInt fixed-point decimal strings, exactly as the recorder's keyframes store them. */
     cam: [string, string, string];

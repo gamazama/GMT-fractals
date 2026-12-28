@@ -24,8 +24,6 @@
  *   - The File menu's two autosave rows ("Autosave", "Restore Last Session"): they are app-gmt's,
  *     reading and writing app-gmt's keys, and are taken off this app's menu below.
  *   - `engine/plugins/camera/presetField`: not imported, with the Camera plugin.
- *
- * The prototype this replaces is still served at deep-zoom-prototype.html (dev only).
  */
 
 // Side-effect registrations — the DDFS features. MUST come before anything

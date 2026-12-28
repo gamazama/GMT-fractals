@@ -32,9 +32,8 @@ import type { DzTelemetry, DzView } from '../../deep-zoom/host/DeepZoomHost';
 
 /**
  * A view that is deep at once and holds its own iteration count, so the picture switches to
- * perturbation and accumulates without flying there. COPIED AS DATA from
- * `deep-zoom-prototype/ui/starters.ts`, `STARTERS[3].view` ("Grain of sand · 1e-30", a frame of the
- * frozen page's sample flight); that folder is deleted in stage 7, so it is not imported.
+ * perturbation and accumulates without flying there: "Grain of sand · 1e-30", a frame of the frozen
+ * page's sample flight.
  * Measured in the shell on 2026-10-08: depth 1.14e-17, mode deep, 64 of 64 samples in about 1.3 s.
  */
 export const DEEP_VIEW: DzView = {

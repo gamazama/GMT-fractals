@@ -8,7 +8,6 @@
     "fractal-toy/main.tsx",
     "mesh-export/main.tsx",
     "deep-zoom/main.tsx",
-    "deep-zoom-prototype/main.tsx",
     "deep-zoom/renderer/harness.ts",
     "gradient-explorer/v2/main.tsx",
     "engine/plugins/**/*.{ts,tsx}",

@@ -1,5 +1,8 @@
 # Deep zoom - the prototype's removal: the table it starts from
 
+> **Removed 2026-12-28** on the owner's word ("OK"), with no standing test of a real render. `git log --
+> deep-zoom-prototype` has it. What it could do and the shell cannot is listed below ("What the prototype has").
+
 Written 2026-10-11 (night) from a read-only survey; nothing was run and nothing deleted. This is the
 table `NEXT.md` session 5 asks for: "every step of the prototype's smoke against the shell step that
 covers it. Nothing is deleted until that table has no empty row." Not established: whether

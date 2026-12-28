@@ -6,8 +6,8 @@
  * (FIRST_DIVE_STARTER, deep-zoom/tutorial/steps.tsx), the bulb's whole view (`formulaHome` in
  * deep-zoom/locations.ts takes the first card's), and the test data the checks and smokes march.
  *
- * DATA, hand-editable. Ported 2026-10-08 from last week's prototype (deep-zoom-prototype/ui/starters.ts,
- * which goes in stage 7). The start views are frames copied verbatim from the frozen page's
+ * DATA, hand-editable. Ported 2026-10-08 from the first prototype (removed 2026-12-28;
+ * `git log -- deep-zoom-prototype`). The start views are frames copied verbatim from the frozen page's
  * sample flight (mandelbulb_deepzoom/sample-flight.json, a recorded dive) at 0 %, 10 %, 50 % and
  * 95 % of its 1291 frames. Camera values are 256-bit decimal STRINGS: never parse them.
  *

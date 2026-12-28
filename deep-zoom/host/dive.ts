@@ -3,7 +3,7 @@
  * distance away. It is what `DeepZoomHost.diveTo(depth)` runs.
  *
  * PURPOSE
- *   The loop is last week's prototype loop (`diveTo` in `deep-zoom-prototype/bridge.ts`), not the
+ *   The loop is the first prototype's (removed 2026-12-28), not the
  *   module's own `api.dz.diveTo`. The module's version catches up with its schedule by moving 40 to
  *   70 % of the distance estimate in one frame; in deep mode that estimate comes from a reference
  *   orbit with a bailout of 2 and can be well over the true distance, so a dive from a starter view
