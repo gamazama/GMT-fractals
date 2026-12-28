@@ -6,6 +6,12 @@
  *     `deep-zoom/zoomOut.ts`'s; the route is laid by `layRoute` (deep-zoom/route.ts), one
  *     animation-undo step, the playhead on the keyframe the camera stands on.
  *
+ *   - `goRoundLeg(id)` ("Go round" on a red row of the Route tab): new keyframes that take the leg arriving at
+ *     that keyframe round the solid it passes through. The rule is `deep-zoom/goRound.ts`'s; `bendLeg` writes
+ *     it, one animation-undo step, the later keyframes moving with it. Each new keyframe LOOKS AT the point
+ *     between what the leg's two keyframes look at (turned evenly from one to the other, the owner's own case
+ *     looked away from the bulb half way round).
+ *
  * NOTHING MOVES WHILE IT WORKS. The rays are cast by `host.probeAt`, from positions the camera is not
  * at, a slice of `SLICE_MS` at a time, so the picture stays live and the camera stays the user's: a
  * second at 1e-20, about ten at 1e-76. `useRouteWork` says what is being worked out (the Route tab's
@@ -23,6 +29,7 @@
  *     way out ends `KALI_REACH` from the middle of its shapes.
  */
 import { create } from 'zustand';
+import { useAnimationStore } from '../store/animationStore';
 import { useEngineStore } from '../store/engineStore';
 import { showToast } from '../engine/store/toastStore';
 import { getHost } from './host/current';
@@ -32,11 +39,13 @@ import { FORMULA_KALI } from './features/formula';
 import { formulaWholeCentre } from './locations';
 import { viewBasis } from './orbitCamera';
 import type { V3 } from './orbitCamera';
-import { layRoute, routeRendering } from './route';
-import type { LaidKey } from './route';
+import { goRound } from './goRound';
+import type { RoundKey } from './goRound';
+import { ROUTE_MAX_LEG_SECONDS, ROUTE_PACE, bendLeg, layRoute, legIterations, routeKeys, routeRendering } from './route';
+import type { LaidKey, RouteKey } from './route';
 import type { Fixed3 } from './trail';
 import { flushHostSync } from './useHostSync';
-import { movedBy, wayIn, wayOut } from './zoomOut';
+import { between, movedBy, wayIn, wayOut } from './zoomOut';
 import type { OutKey, OutWorld } from './zoomOut';
 
 /** What is being worked out, in the words the Route tab shows; null when nothing is. */
@@ -138,4 +147,38 @@ export async function makeWayOut(inward = false): Promise<void> {
         return;
     }
     showToast(`Route made: ${count} keyframes, ${Math.log10(last.depth / own.depth).toFixed(1)} decades, ${seconds.toFixed(1)} s${turned > 45 ? `. It winds: the view turns ${turned} degrees on the way` : ''}`, 'success', turned > 45 ? 7000 : undefined);
+}
+
+/** Take the leg that arrives at keyframe `id` round the solid it passes through. */
+export async function goRoundLeg(id: string): Promise<void> {
+    const host = getHost(), keys = routeKeys(), i = keys.findIndex((k) => k.id === id);
+    if (!host || !host.bootParams() || i < 1 || routeRendering() || useRouteWork.getState().line !== null) return;
+    flushHostSync();
+    const iters = legIterations(i) || host.getView().iters, line = `Taking leg ${i} round the solid`;
+    const found = await sliced(host, goRound(
+        keys.map((k): RoundKey => ({ frame: k.frame, depth: k.depth, p: fixedOf(k.view.cam), heading: k.heading })), i - 1,
+        (p) => { const at = host.probeAt(stringsOf(p), { iters }); return (offset) => at.estimate(offset); },
+        { fps: useAnimationStore.getState().fps, pace: ROUTE_PACE, maxLegSeconds: ROUTE_MAX_LEG_SECONDS }), () => line);
+    if (!found) return;
+    if (routeKeys() !== keys) { showToast('The route changed meanwhile: nothing was added', 'info'); return; }
+    if (!found.ok) {
+        const why = { inside: 'A keyframe of this leg stands inside the solid: move that one first', clear: 'This leg is clear of the solid',
+            narrow: 'No way round was found, and the leg is as it was. A keyframe set by hand between the two can still take it past' }[found.why];
+        showToast(why, found.why === 'clear' ? 'info' : 'warning', 7000);
+        return;
+    }
+    // What the two keyframes look at, from the deeper one's own position: its digits are the ones that count.
+    const a = keys[i - 1], b = keys[i], origin = fixedOf((b.depth < a.depth ? b : a).view.cam);
+    const seen = ({ view, depth }: RouteKey): V3 => {
+        const p = between(origin, fixedOf(view.cam)), f = viewBasis({ yaw: view.yaw, pitch: view.pitch, roll: 0 }).fwd;
+        return [p[0] + depth * f[0], p[1] + depth * f[1], p[2] + depth * f[2]];
+    };
+    const from = seen(a), to = seen(b);
+    const fresh = found.keys.map((k) => {
+        const p = between(origin, k.p), d = [0, 1, 2].map((j) => from[j] + (to[j] - from[j]) * k.share - p[j]), far = Math.hypot(d[0], d[1], d[2]) || 1;
+        const roll = (a.view.roll ?? 0) + ((b.view.roll ?? 0) - (a.view.roll ?? 0)) * k.share;
+        return { frame: k.frame, depth: k.depth, iters, heading: k.heading,
+            view: { cam: stringsOf(k.p), yaw: Math.atan2(d[2], d[0]), pitch: Math.asin(Math.max(-1, Math.min(1, d[1] / far))), ...(roll ? { roll } : {}) } };
+    });
+    if (bendLeg(id, fresh, found.end)) showToast(`Leg ${i} goes round the solid: ${fresh.length} new keyframes`, 'success');
 }

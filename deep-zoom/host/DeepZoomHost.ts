@@ -81,6 +81,8 @@
  *     `estimateAtPoint(`  the same estimate at any exact position (camera strings), with a given
  *                         iteration count: 0 inside the solid. What the route asks along each leg
  *                         (`deep-zoom/route.ts`); the camera stays where it is.
+ *     `probeAt(`          stand at an exact position the camera is not at: rays and estimates from there, off one
+ *                         reference orbit. What the app works out routes with (`deep-zoom/routeMaker.ts`).
  *     `lookPoint(` `wholeObject()`   for "Julia from this place" (`deep-zoom/locations.ts`): the point
  *                         looked at as three exact strings, and a ball about the whole of the solid
  *                         in force. Both CPU only; nothing is drawn or moved.

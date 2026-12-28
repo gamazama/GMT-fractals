@@ -50,7 +50,7 @@
  * `unpinKeyframe`, one undo step each): pinned, a smoothing pass keeps this keyframe's aim to the
  * digit (K, Key Cam and a replace pin it; a keyframe cut from the trail or from an older scene is
  * not). The pin stays shown while it is on. A row is red when the leg that arrives at it passes
- * through the solid.
+ * through the solid; its "Go round" adds the keyframes that take it past (`goRoundLeg` in routeMaker.ts).
  * PARKED: while the playhead stands on a keyframe that is not the last (and nothing plays), K
  * gives that keyframe the view on screen (route.ts, `setKeyframe`; the owner's rule). So the add
  * button then reads "Replace keyframe N (K)", and that row says "K replaces" beside its times.
@@ -158,7 +158,7 @@ import {
     setKeyframe, setLegSeconds, unpinKeyframe, useRoute,
 } from '../route';
 import type { RouteKey } from '../route';
-import { makeWayOut, stopRouteWork, useRouteWork } from '../routeMaker';
+import { goRoundLeg, makeWayOut, stopRouteWork, useRouteWork } from '../routeMaker';
 import { SmoothDialog } from './SmoothDialog';
 import { setTrailOn, useTrail } from '../trail';
 import { formatDepth, formatDepthCompact } from './depthFormat';
@@ -287,6 +287,8 @@ export const RoutePanel: React.FC = () => {
     const thumbnails = useRoute((s) => s.thumbnails);
     const solid = useRoute((s) => s.solid);
     const rendering = useRoute((s) => s.rendering);
+    /** A route or a leg is being worked out (`MakeRow` says which). */
+    const working = useRouteWork((s) => s.line !== null);
     useRoute((s) => s.rev);
     useDzNavigation((s) => s.flying);
     const previous = useTrail((s) => s.previous);
@@ -542,8 +544,18 @@ export const RoutePanel: React.FC = () => {
                                     )}
                                 </div>
                                 {through && (
-                                    <div data-dz-route-solid className="text-[9px] leading-tight text-danger truncate" title="The leg that arrives at this keyframe passes through the solid: the picture goes blank on the way. Move one of its two keyframes, or add one between them.">
-                                        Leg passes through the solid
+                                    <div data-dz-route-solid className="flex items-center gap-1.5 text-[9px] leading-tight text-danger" title="The leg that arrives at this keyframe passes through the solid: the picture goes blank on the way.">
+                                        <span className="truncate">Through the solid</span>
+                                        <button
+                                            type="button"
+                                            data-dz-route-round
+                                            disabled={working}
+                                            onClick={act((id) => { void goRoundLeg(id); }, key.id)}
+                                            title="Add keyframes that take this leg round the solid. Its two keyframes stay as they are, and the later ones move in time. One undo on the timeline takes them out."
+                                            className="shrink-0 px-1 rounded border border-danger/40 text-[9px] text-fg-secondary hover:text-fg hover:border-danger disabled:opacity-40"
+                                        >
+                                            Go round
+                                        </button>
                                     </div>
                                 )}
                             </div>

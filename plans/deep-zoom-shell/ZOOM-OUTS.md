@@ -1,5 +1,9 @@
 # Deep zoom - zoom-outs: a route played backwards, and a route out of a place nobody flew to
 
+> **All built (Z1 2026-10; Z2, Z3 and Z4 2026-12-28), with the recommended answers.** Two things differ from this
+> page: the camera does not move while it works (Z4 came first: `probeAt`), so the progress line and Stop are on the
+> Route tab; and the depth keyed is never more than the distance to the place.
+
 Written 2026-10-12 for `NEXT.md` session 3 ("one page and his yes before code"). No app file was
 changed. It rests on the source read directly (`deep-zoom/route.ts`, `trail.ts`,
 `engine/animation/zoomPath.ts`, the host contract, the CPU ray block of `core.js`) and on a CPU study

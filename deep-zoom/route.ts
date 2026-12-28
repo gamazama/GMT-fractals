@@ -47,7 +47,8 @@
  *     trail first puts back the formula that trail was flown in, when another is in force: a jump
  *     (`jumpToTrailEnd`, deep-zoom/locations.ts).
  *   - THE THIRD WAY is a route the app works out itself, laid whole (`layRoute`): the way out from a view
- *     to the whole object, and the way in (`deep-zoom/routeMaker.ts`, the rule in `deep-zoom/zoomOut.ts`).
+ *     to the whole object, and the way in (`deep-zoom/routeMaker.ts`, the rule in `deep-zoom/zoomOut.ts`). It
+ *     can also take one leg round the solid (`bendLeg`; the rule in `deep-zoom/goRound.ts`).
  *   - OUT: the post-scrub hook hands the host ONE `setView` for a scrubbed frame, and only when the
  *     view differs from the last one it set - a parked playhead leaves the still to gather. The
  *     path between keyframes is the engine's (`engine/animation/zoomPath.ts`), with time in frames
@@ -1570,16 +1571,19 @@ function movedKeys(track: Track, to: (f: number) => number): Keyframe[] {
 }
 
 /** The route's keyframes go from the frames `was` to the frames `now`, with everything keyed on
- *  its two tracks between them, and the Pace track's keys in proportion (a clock is not put on whole
+ *  its two tracks between them, and `fresh` (new depth keys, at frames of `now`) among them; the Pace track's keys in proportion (a clock is not put on whole
  *  frames: two of its keys would meet). One animation-undo step; none when no key moves. */
-function moveKeyframes(r: Built, was: readonly number[], now: readonly number[], dropPace = false): void {
+function moveKeyframes(r: Built, was: readonly number[], now: readonly number[], dropPace = false, fresh: readonly Keyframe[] = []): void {
     const paced = !!r.pace && r.pace.keyframes.length > 0;
-    if (!r.depth || (now.every((f, i) => f === was[i]) && !(dropPace && paced))) return;
+    if (!r.depth || (fresh.length === 0 && now.every((f, i) => f === was[i]) && !(dropPace && paced))) return;
     const warp = legWarp(was, now, true);
     anim().snapshot();
     if (dropPace) dropTrack(ROUTE_PACE_TRACK);                      // a retime is a timing of its own (`retimeRoute`)
     anim().replaceKeyframes([
-        ...[r.depth, r.iters].filter((t): t is Track => !!t).map((t) => ({ trackId: t.id, newKeys: movedKeys(t, warp) })),
+        ...[r.depth, r.iters].filter((t): t is Track => !!t).map((t) => ({
+            trackId: t.id,
+            newKeys: t === r.depth && fresh.length > 0 ? timelineHandles(t.id, [...movedKeys(t, warp), ...fresh].sort((a, b) => a.frame - b.frame)) : movedKeys(t, warp),
+        })),
         ...(paced && !dropPace ? [{ trackId: ROUTE_PACE_TRACK, newKeys: movedKeys(r.pace!, legWarp(was, now, false)) }] : []),
     ]);
     const end = now[now.length - 1], at = warp(anim().currentFrame);
@@ -1588,6 +1592,32 @@ function moveKeyframes(r: Built, was: readonly number[], now: readonly number[],
     anim().seek(at);
     if (driving) animationEngine.scrub(at); else lastFrame = at;
     bump();
+}
+
+/** The iterations keyed on the leg that arrives at keyframe `index`: the lower of its two ends (0: none keyed). */
+export const legIterations = (index: number): number => {
+    const r = route(), a = r.keys[index - 1], b = r.keys[index];
+    return a && b ? Math.min(itersAt(r, a.frame), itersAt(r, b.frame)) : 0;
+};
+
+/**
+ * Put keyframes the app worked out into the leg that arrives at `id` (`deep-zoom/routeMaker.ts`, "Go round"), the
+ * keyframe itself moving to frame `end` and every later one with it. One animation-undo step. The leg's two
+ * keyframes keep their views, headings and marks.
+ */
+export function bendLeg(id: string, fresh: readonly (LaidKey & { frame: number })[], end: number): boolean {
+    const r = route(), i = r.keys.findIndex((k) => k.id === id);
+    if (i < 1 || !r.depth || fresh.length === 0 || routeRendering()) return false;
+    stopAt = null;
+    if (anim().isPlaying) anim().pause();
+    const was = r.keys.map((k) => k.frame), by = end - was[i];
+    const added = fresh.map(({ frame, depth, view, heading }): Keyframe => ({
+        id: nanoid(), frame, value: depth, interpolation: 'Bezier', autoTangent: true, brokenTangents: false, payload: { view, ...(heading ? { heading } : {}) } satisfies RoutePayload,
+    }));
+    moveKeyframes(r, was, was.map((f, j) => (j < i ? f : f + by)), false, added);
+    for (const k of added) workedOut.add(k.id);
+    owePictures();
+    return true;
 }
 
 // ── reverse ──────────────────────────────────────────────────────────────────────────────────────

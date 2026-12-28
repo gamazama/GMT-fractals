@@ -175,6 +175,7 @@ const ON_SCREEN: Array<[name: string, file: string, needle?: string]> = [
     ['Reverse', 'deep-zoom/components/RoutePanel.tsx', 'Reverse\n'],
     ['Zoom out from here', 'deep-zoom/components/RoutePanel.tsx', 'Zoom out from here\n'],
     ['Zoom in to here', 'deep-zoom/components/RoutePanel.tsx', 'Zoom in to here\n'],
+    ['Go round', 'deep-zoom/components/RoutePanel.tsx', 'Go round\n'],
     ['Return', 'deep-zoom/components/RoutePanel.tsx', 'Return\n'],
     ['Clear', 'deep-zoom/components/RoutePanel.tsx', 'Clear\n'],
     ['Video MP4', 'data/constants.ts', "label: 'Video MP4'"],

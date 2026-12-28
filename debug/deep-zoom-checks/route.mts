@@ -203,7 +203,7 @@ import * as THREE from 'three';
 import { toOrientation } from '../../deep-zoom/orbitCamera';
 import {
     LOOK_FIT_TOLERANCE, LOOK_TRACKS, ROUTE_ITERATIONS_TRACK, ROUTE_MAX_LEG_SECONDS, ROUTE_MIN_LEG_SECONDS, ROUTE_PACE_TRACK, ROUTE_SOLID_SAMPLES, ROUTE_TRACK, ROUTE_UNIT,
-    cameraOnRoute, clearLook, clearRoute, closeKeyframes, deleteKeyframe, deleteKeyframes, headingNow, installRoute, legFrames, legInSolid, lookKeyed, lookTurned,
+    bendLeg, cameraOnRoute, clearLook, clearRoute, closeKeyframes, deleteKeyframe, deleteKeyframes, headingNow, installRoute, legFrames, legInSolid, lookKeyed, lookTurned,
     mergeCloseKeyframes, noteMove, pinKeyframe, playLeg, replaceKeyframe, retimeRoute, returnToRoute, reverseRoute, routeDrives, routeKeys, routePaceAt,
     routePictureSpeed, routeShownAt, routeViewAt, scrubRouteTo, setKeyframe, setLegSeconds, setRouteRendering, smoothRoute, stopRoutePlayback, unpinKeyframe, useRoute, layRoute, routeTiming, routeHandSet,
 } from '../../deep-zoom/route';
@@ -1651,6 +1651,19 @@ function smoothScene(): void {
     check(anim().currentFrame === made[0].frame && setViews().length === 0 && cameraOnRoute(), 'laid: ... the playhead on the keyframe the camera stands on, and the camera is not touched', `frame ${anim().currentFrame}, ${setViews().length} views set`);
     setKeyframe(0);
     check(routeHandSet(), 'laid: ... and once a keyframe of it was replaced by hand, it asks');
+    anim().undo();
+    // (Falsified 2026-12-28: the third keyframe left at its frame -> 2 red; the new keys' handles not worked out -> 1 red;
+    // `workedOut` not told of them -> 1 red.)
+    // A leg of it gone round: two keyframes into the leg that arrives at the third, which moves from its frame to 40 later.
+    const legs = routeKeys(), third = legs[2], fresh = [0.3, 0.6].map((s) => ({ frame: Math.round(legs[1].frame + (third.frame + 40 - legs[1].frame) * s), depth: 0.03, iters: 58, heading: out, view: { cam: at(0.03), yaw: 0.6, pitch: 0 } }));
+    const was = anim().undoStack.length, counts = countKeys().map((k) => k.frame);
+    const done = bendLeg(third.id, fresh, third.frame + 40), now = routeKeys();
+    check(done && now.length === 6 && anim().undoStack.length === was + 1 && now[4].id === third.id && now[4].frame === third.frame + 40 && now[5].frame === legs[3].frame + 40 && now[1].frame === legs[1].frame,
+        'bend: keyframes put into a leg: ONE undo step, the keyframe it arrives at and every later one moved along, the earlier where they were', now.map((k) => k.frame).join());
+    check(now[2].frame === fresh[0].frame && now[3].frame === fresh[1].frame && sameCamera(now[4].view, third.view) && sameWay(now[4].heading, out) && !routeHandSet()
+        && countKeys().map((k) => k.frame).join() === counts.map((f) => (f >= third.frame ? f + 40 : f)).join(), 'bend: ... the leg\'s own keyframes keep their view and heading, and the iteration keys go with theirs', countKeys().map((k) => k.frame).join());
+    const k2 = depthKeys()[2], auto = AnimationMath.calculateTangents(k2, depthKeys()[1], depthKeys()[3], 'Auto', true);
+    check(k2.rightTangent?.x === auto.r.x && k2.rightTangent?.y === auto.r.y && k2.leftTangent?.x === auto.l.x, 'bend: ... and the depth curve is the timeline\'s own through the new ones');
     anim().undo(); anim().undo();
     check(depthKeys().length === before, 'laid: undone, the route that was there is back');
 }

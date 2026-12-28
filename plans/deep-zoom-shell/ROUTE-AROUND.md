@@ -1,5 +1,10 @@
 # Route a leg round the solid ("Go round") - CPU study, 2026-10-12
 
+> **Built 2026-12-28, with another rule than this page's.** The elastic band below, ported and measured over many
+> pairs of keyframes, lost most of the ways it had found: 3 of 40 at 1e-3. `deep-zoom/goRound.ts` bends the leg into
+> an arch and checks what plays: 26 of 40, and some legs that change depth. Its header has the numbers. Of the calls:
+> share 0.75, look between, the pace rule, headings kept, the host handle, 12 directions, as recommended; no depth rule.
+
 The owner: "we need to provide an option to fix a leg and avoid crossing the solid using the shortest smooth path,
 otherwise a run is ruined by a deleted keyframe." A node-only study; nothing in the app was edited. Every claim is
 marked **M** (measured; the script is named), **D** (derived) or **R** (read; the file is named). Scripts, logs and

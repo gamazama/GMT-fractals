@@ -58,6 +58,9 @@ import { FIXED_UNIT, depthCurve, evenFrames } from '../../deep-zoom/trail.ts';
 import type { Fixed3 } from '../../deep-zoom/trail.ts';
 import { finish, wayIn, wayOut } from '../../deep-zoom/zoomOut.ts';
 import type { OutKey } from '../../deep-zoom/zoomOut.ts';
+import { goRound } from '../../deep-zoom/goRound.ts';
+import type { RoundAnswer, RoundKey } from '../../deep-zoom/goRound.ts';
+import { between, movedBy } from '../../deep-zoom/zoomOut.ts';
 
 let failed = 0;
 function check(ok: boolean, label: string, detail = ''): void {
@@ -426,6 +429,59 @@ function jetError(v: View, phase?: [number, number]): number {
         check(ahead, 'way out: ... and the way in leaves every keyframe towards the next one');
         check(solid === 0 && inSolid(back) === 0, 'way out: ... and no leg as the engine plays it is in the solid, either way round', `${solid} legs, ${inSolid(back)} the other way`);
     }
+}
+
+// ── a leg taken round the solid (deep-zoom/goRound.ts) ──
+// Falsified 2026-12-28, one break a run, restored byte for byte, in goRound.ts:
+//   - the last look taken out                          -> 1 red (the thin disc)
+//   - the near tie given to the other side             -> 1 red ("on the side the second keyframe's heading comes from")
+//   - no clearance asked while stepping                -> 4 red (a step of nothing: the budget goes and nothing is made)
+//   - the new headings along the chord                 -> 1 red (the bulb, over 1.45 times the leg)
+{
+    const O: Fixed3 = [0n, 0n, 0n], timing = { fps: 30, pace: 0.5, maxLegSeconds: 180 };
+    type Solid = (p: Fixed3) => number;
+    const solidOf = (sdf: (p: V3) => number): Solid => (p) => Math.max(0, sdf(between(O, p)));
+    const legOf = (solid: Solid, a: V3, b: V3, heading?: V3): RoundKey[] => {
+        const ks = [a, b].map((p, i) => ({ p: movedBy(O, p), depth: solid(movedBy(O, p)), ...(i && heading ? { heading } : {}) }));
+        const frames = evenFrames(ks.map((k) => ({ time: 0, scale: k.depth, position: [k.p[0], k.p[1], k.p[2]] })), timing);
+        return ks.map((k, i) => ({ ...k, frame: frames[i] }));
+    };
+    const solve = (solid: Solid, keys: RoundKey[]): RoundAnswer => {
+        const work = goRound(keys, 0, (p) => (d) => solid(movedBy(p, d)), timing);
+        for (;;) { const r = work.next(); if (r.done) return r.value; }
+    };
+    /** Along the leg as it plays, 20 points a frame: the least estimate over the depth there, the way's length, and the nearest it comes to `point`. */
+    const play = (solid: Solid, keys: readonly RoundKey[]): { least: number; length: number } => {
+        const curve = depthCurve(keys.map((k) => k.frame), keys.map((k) => k.depth)), end = keys[keys.length - 1].frame;
+        const path = buildZoomPath(keys.map((k) => ({ time: k.frame, scale: k.depth, position: [k.p[0], k.p[1], k.p[2]], heading: k.heading })), { unit: FIXED_UNIT, scaleAt: curve.at });
+        let least = Infinity, length = 0, was = keys[0].p;
+        for (let f = 0.05; f <= end; f += 0.05) { const p = zoomPathPosition(path, f) as Fixed3; least = Math.min(least, solid(p) / curve.at(f)); length += len(between(was, p)); was = p; }
+        return { least, length };
+    };
+    const tried = (name: string, solid: Solid, keys: RoundKey[], most: number): RoundKey[] => {
+        const r = solve(solid, keys), all: RoundKey[] = r.ok ? [keys[0], ...r.keys, { ...keys[1], frame: r.end }] : keys, now = play(solid, all), before = play(solid, keys);
+        check(before.least === 0 && r.ok && now.least > 0.5 && now.length < most * before.length, `round: ${name}: clear of the solid as it plays, keeping half the depth, in under ${most} times the leg`,
+            `${r.ok ? `${r.keys.length} new` : r.why}, least ${now.least.toFixed(3)}, ${(now.length / before.length).toFixed(2)} times`);
+        return all;
+    };
+    const ballAt = (c: V3, r: number) => (p: V3): number => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) - r;
+    const one = solidOf(ballAt([0, 0, 0], 1));
+    tried('a ball', one, legOf(one, [0.3, 0, 3], [0.3, 0, -3]), 1.4);
+    const ring = solidOf((p) => Math.hypot(Math.hypot(p[0], p[2]) - 2, p[1]) - 0.5);
+    tried('a ring, its core a tenth outside the leg', ring, legOf(ring, [1.9, 2.5, 0], [1.9, -2.5, 0]), 1.5);
+    // A thin disc beside which the estimate reads eight times the distance, as it does beside a thin shell at 1e-35.
+    const disc = solidOf((p) => 8 * Math.hypot(Math.max(0, Math.hypot(p[0], p[1]) - 1), Math.max(0, Math.abs(p[2]) - 0.02)));
+    const over = solve(disc, legOf(disc, [0.1, 0, 1], [0.1, 0, -1])), discLeg = legOf(disc, [0.1, 0, 1], [0.1, 0, -1]);
+    check(over.ok && play(disc, [discLeg[0], ...over.keys, { ...discLeg[1], frame: over.end }]).least > 0, 'round: a thin disc the estimate reads far too much room beside: round its edge, not through it');
+    const wall = solidOf((p) => Math.abs(p[2]) - 0.2), none = solve(wall, legOf(wall, [0, 0, 3], [0, 0, -3]));
+    check(!none.ok && none.why === 'narrow', 'round: behind a wall without end nothing is made', JSON.stringify(none));
+    const free = solve(one, legOf(one, [3, 0, 3], [3, 0, -3]));
+    check(!free.ok && free.why === 'clear', 'round: a leg that is clear is left as it is', JSON.stringify(free));
+    // The owner's own case: half way round the bulb, the keyframes between deleted.
+    lib.place({ power: 8, iters: 32, yaw: 0, pitch: 0, cam: START.cam });
+    const bulb: Solid = (p) => lib.probeAt(p.map(String), { iters: 32 }).estimate();
+    const own = legOf(bulb, [0, 0, 3.2], [0, 0, -3.2], [-0.997, 0, -0.078]), round = tried('the bulb, half way round it', bulb, own, 1.45);
+    check(round.slice(1, -1).every((k) => between(O, k.p)[0] > 0.5), 'round: ... on the side the second keyframe\'s heading comes from', round.map((k) => between(O, k.p)[0].toFixed(2)).join(' '));
 }
 
 console.log(failed === 0 ? 'ray-probe: all green' : `ray-probe: ${failed} FAILED`);

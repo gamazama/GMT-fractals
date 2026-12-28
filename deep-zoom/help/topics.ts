@@ -144,7 +144,7 @@ A route is a camera move through keyframes: views you set along the way. It is k
 - Fly to a view and press \`K\`, or **Add keyframe**. Fly on and press \`K\` again: the route now runs from the first view to the second.
 - Click a row to select it. Its play button goes to its keyframe, playing the leg that arrives there, and stops on it; its other buttons replace the keyframe with the view on screen, and delete it.
 - With the playhead stopped on a keyframe before the last, \`K\` gives that keyframe the view on screen: the button then reads **Replace keyframe**.
-- A row is red when its leg passes through the solid. Move one of its two keyframes, or add one between them.
+- A row is red when its leg passes through the solid. **Go round** on that row adds keyframes that take it past. Where the app finds no way, move one of the two keyframes or add one between them.
 - The ⋯ menu beside **Route to here** has **Delete selected**, for the rows you selected, and **Clear route**, for all of it. One undo brings either back.
 - \`T\` opens the timeline, where a keyframe can be moved in time.
 - With the pointer over the Route tab, as over the timeline, \`Space\` plays and pauses the route and \`Ctrl+Z\` undoes its edits; the fly keys wait until the pointer leaves.
