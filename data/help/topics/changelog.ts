@@ -56,7 +56,6 @@ Every GMT release, newest first.
 - **Lights have a Size.** It turns a Point light into a glowing ball, and sets how soft a light's shadow is. It replaces Sphere lights, True Area Lights and the shadow Hardness slider.
 - **Direct is closer to path tracing.** Surfaces take the light of the whole environment, very smooth ones get their full highlights and rough metals keep their light. The default scene comes out about 15% brighter.
 - **Fog in three parts.** **Distance Fog** dims with the sky behind it, **Physical Fog** is a real fog for path tracing, and **Color Haze** has its own section. Direct's god rays are gone: Physical Fog does it better.
-- **Better water.** Reflections fade out where they used to end at a line, and water scenes draw 10 to 14% faster.
 
 ### Materials and gradients
 - **Coat and Thin Film.** A clear layer like lacquer or car paint, and the rainbow colours of soap bubbles, oil and heated metal.
@@ -82,7 +81,7 @@ Every GMT release, newest first.
 - **Help with pictures.** Most of it is rewritten, shorter, with every control named as it is on screen.
 
 ### Fractals
-- **Riemannbrot, a new formula.** The Mandelbrot set as a solid: from the front it is the set you know, and the minibrots on its needle are whole 3D bodies. **Form** gives it the symmetry of a tetrahedron, octahedron, cube or icosahedron.
+- **Riemannbrot, another 3D Mandelbrot experiment.** From the front it looks like the set you know, and the minibrots on its needle are 3D bodies too. **Form** gives it the symmetry of a tetrahedron, octahedron, cube or icosahedron.
 - **Deep Zoom makes its own routes.** **Zoom out from here** and **Zoom in to here** make a flight for you, and **Go round** takes one past the solid in its way.
 
 ### Your older scenes
