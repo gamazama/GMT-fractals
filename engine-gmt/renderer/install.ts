@@ -29,7 +29,7 @@ import type { ShaderConfig } from '../engine/ShaderFactory';
 import { getProxy } from '../engine/worker/WorkerProxy';
 import { setProxy as setEngineProxy } from '../../engine/worker/WorkerProxy';
 import { bindGmtRenderer } from './bindings';
-import { useEngineStore } from '../../store/engineStore';
+import { useEngineStore, getShaderConfigFromState } from '../../store/engineStore';
 
 export interface InstallGmtRendererOptions {
     /** Called when the worker finishes BOOT (compile + BOOTED reply).
@@ -39,6 +39,17 @@ export interface InstallGmtRendererOptions {
     /** Called on worker crash — main thread can display a recovery UI. */
     onCrash?: (reason: string) => void;
 }
+
+/** Two shader configs hold the same values: each entry, and each param of a feature's slice. */
+const sameConfig = (a: Record<string, any>, b: Record<string, any>, depth = 0): boolean => {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const k of keys) {
+        const x = a[k], y = b[k];
+        if (Object.is(x, y)) continue;
+        if (depth || !x || !y || typeof x !== 'object' || typeof y !== 'object' || !sameConfig(x, y, 1)) return false;
+    }
+    return true;
+};
 
 let _installed = false;
 
@@ -73,6 +84,13 @@ export const installGmtRenderer = (options: InstallGmtRendererOptions = {}): voi
         const s = useEngineStore.getState();
         proxy.isPaused = s.isPaused;
         proxy.setPreviewSampleCap(s.sampleCap);
+        // A scene opened while the first program compiled: GmtRendererTickDriver drops every CONFIG
+        // until BOOTED, so the picture stayed the boot scene's for good.
+        const now = getShaderConfigFromState(s);
+        if (proxy.bootConfig && !sameConfig(proxy.bootConfig, now)) {
+            proxy.sendConfig(now);
+            proxy.post({ type: 'CONFIG_DONE' });
+        }
         if (options.onBooted) options.onBooted();
     };
     if (options.onCrash)  proxy.onCrash  = options.onCrash;

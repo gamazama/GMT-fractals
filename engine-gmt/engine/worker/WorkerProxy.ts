@@ -826,6 +826,8 @@ export class WorkerProxy implements AccumulationController {
     /** Whether a BOOT message has been sent (worker may still be compiling) */
     private _bootSent = false;
     get bootSent() { return this._bootSent; }
+    /** What the last BOOT carried. On BOOTED, install.ts sends what the store changed since. */
+    bootConfig: ShaderConfig | null = null;
 
     /**
      * @assumption Automatically `restart()`s when `_bootSent` is already
@@ -834,6 +836,7 @@ export class WorkerProxy implements AccumulationController {
      *   to have been stashed during the first init. See ADR-0041.
      */
     bootWithConfig(config: ShaderConfig, initialCamera?: { position: [number, number, number]; quaternion: [number, number, number, number]; fov: number }) {
+        this.bootConfig = config;
         // If a boot was already sent (worker is likely compiling — especially on Firefox
         // where the synchronous compile blocks the worker from sending BOOTED back),
         // terminate and restart. There's no API to cancel a synchronous GL compile.
