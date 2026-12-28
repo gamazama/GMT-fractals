@@ -211,7 +211,7 @@ The camera's lens, in the **Scene** tab.
 ![The same view through each projection.](help/projections.webp#480x158)
 
 - **Perspective**: what an eye or a camera sees. **Field of View** is how much fits in: 60° is natural, 90° and more feels vast and fast, 20° flattens the scene like a long lens.
-- **Orthographic**: no perspective at all, like a drawing. **Ortho Scale** sets how much fits in.
+- **Orthographic**: no perspective at all, like a drawing. **Ortho Scale** sets how much fits in, and so does the mouse wheel. Flying in or out does not zoom here: things are the same size from any distance.
 - **360° Skybox**: everything around you in one picture, twice as wide as it is high. For VR and as an environment image.
 
 **Dolly Link** moves the camera as you change the Field of View, so that the subject keeps its size and only the depth changes.

@@ -21,6 +21,8 @@ interface HudOverlayProps {
         dist: React.RefObject<HTMLSpanElement>;
         reset: React.RefObject<HTMLButtonElement>;
         reticle: React.RefObject<HTMLDivElement>;
+        /** Shown by Navigation while a key flies in or out of an orthographic view. */
+        orthoNote?: React.RefObject<HTMLDivElement>;
     };
     /** Which slice of the HUD to render. 'top' = crosshair + reticle
      *  (canvas-relative, tied to view direction). 'bottom' = nav pill
@@ -201,6 +203,17 @@ const HudOverlay: React.FC<HudOverlayProps> = ({ isMobile, activeHint: _activeHi
                     </div>
                 </div>
             </div>
+            )}
+
+            {showTop && state.cameraMode === 'Fly' && (
+                <div
+                    ref={hudRefs.orthoNote}
+                    data-hud-ortho-note
+                    className="absolute left-1/2 top-1/2 -translate-x-1/2 mt-10 px-3 py-1.5 rounded border border-warn/40 bg-surface/80 text-warn text-[11px] font-medium text-center pointer-events-none"
+                    style={{ opacity: 0, width: 'max-content', maxWidth: '90%' }}
+                >
+                    Orthographic view: flying in or out doesn't zoom. {isMobile ? 'Use Ortho Scale.' : 'Scroll to zoom.'}
+                </div>
             )}
 
             {/* Bottom cluster — fades slowly (10s) */}

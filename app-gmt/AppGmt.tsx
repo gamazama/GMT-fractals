@@ -155,6 +155,7 @@ export const AppGmt: React.FC = () => {
         dist:      React.createRef<HTMLSpanElement>(),
         reset:     React.createRef<HTMLButtonElement>(),
         reticle:   React.createRef<HTMLDivElement>(),
+        orthoNote: React.createRef<HTMLDivElement>(),
     }), []);
 
     // Action functions are stable across setState calls — capture once via

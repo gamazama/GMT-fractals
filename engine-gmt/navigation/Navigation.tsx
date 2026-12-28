@@ -188,6 +188,7 @@ interface NavigationProps {
       dist: React.RefObject<HTMLSpanElement | null>;
       reset: React.RefObject<HTMLButtonElement | null>;
       reticle: React.RefObject<HTMLDivElement | null>;
+      orthoNote?: React.RefObject<HTMLDivElement | null>;
   };
   setSceneOffset: (v: any) => void;
   fitScale?: number; 
@@ -1520,6 +1521,16 @@ const Navigation: React.FC<NavigationProps> = ({
               } else {
                   hudRefs.reticle.current.style.opacity = '0';
               }
+          }
+
+          // An orthographic picture is the same size from any distance: say so while a key flies in or
+          // out of it. Letting go leaves the note up for a moment (its fade starts late).
+          const note = hudRefs.orthoNote?.current;
+          if (note) {
+              const inOut = ms.forward || ms.backward || Math.abs(joystickMove.current.y) > 0.1;
+              const show = !!isOrtho && inOut;
+              note.style.transition = show ? 'opacity 120ms ease-out' : 'opacity 600ms ease-in 1800ms';
+              note.style.opacity = show ? '1' : '0';
           }
 
           flyController.current.update(
