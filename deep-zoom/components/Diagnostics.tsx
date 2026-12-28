@@ -21,7 +21,7 @@
  *             bar's chip until 2026-10-17 (STREAMLINE.md, stage 4), the speed scale the depth box's
  *             "pace" line: one word, pace, now means decades a second and nothing else.
  *   Levers    Accuracy gate (the renderer checks one pixel against a CPU referee twice a second
- *             while a still gathers; it is ON in the renderer from the start, and this is the only
+ *             while a still gathers; it starts off, and this is the only
  *             switch for it); Path (Deep is the shell's; Auto draws the plain single-precision
  *             picture while shallower than 1e-4; Plain always); Rebase to the origin; Far hand-off.
  *   Ray march the Mandelbulb's program: its three bits as switches (step by the ray estimate, test

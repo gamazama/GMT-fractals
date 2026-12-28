@@ -863,17 +863,20 @@ console.log('[5] input     focus, and the host-input members');
         'input: lookPoint is the module\'s own ray, its point three strings as the module gave them');
     check(rig.count('wholeObject') === 1 && !!ball && ball.radius === 1.25 && ball.center.join() === '0.1,0.2,0.3', 'input: wholeObject is the module\'s own answer');
     // THE DEVELOPER LEVERS (2026-10-12): the Diagnostics tab's two members.
+    check(rig.count('setGate') === 1 && rig.calls.setGate[0][0] === false && host.diagnostics().levers.gate === false && host.diagnostics().gate === null,
+        'levers: the gate starts off: the host sets it off as it is made, for the module starts with it on');
+    host.setLevers({ gate: true });
     const d0 = host.diagnostics();
     check(d0.levers.gate === true && d0.levers.mode === 'auto' && d0.levers.rebaseOrigin === true && d0.levers.farHandOff === 0.5 && JSON.stringify(d0.levers.ray) === JSON.stringify(rig.state.ray) && d0.levers.ray !== rig.state.ray,
-        'levers: diagnostics() reads the module\'s own values back - the gate on, as the module starts - and hands out copies', JSON.stringify(d0.levers));
+        'levers: diagnostics() reads the module\'s own values back, the gate once it is on, and hands out copies', JSON.stringify(d0.levers));
     check(JSON.stringify(d0.compileMs) === JSON.stringify({ S: 9.5, PR: 8400 }) && d0.gate?.relT === 1.25e-7 && d0.gate.gpu === 1.244 && d0.gate.cpu === 1.2440001,
         'levers: the build times are the programs that are built, and the gate\'s reading is the module\'s own record', JSON.stringify([d0.compileMs, d0.gate]));
     host.setLevers({ farHandOff: 0.125 });
-    check(rig.count('setFarHandOff') === 1 && rig.calls.setFarHandOff[0][0] === 0.125 && rig.count('setGate') + rig.count('setMode') + rig.count('setRebaseOrigin') + rig.count('setRayMarch') === 0
+    check(rig.count('setFarHandOff') === 1 && rig.calls.setFarHandOff[0][0] === 0.125 && rig.count('setGate') === 2 && rig.count('setMode') + rig.count('setRebaseOrigin') + rig.count('setRayMarch') === 0
         && host.diagnostics().levers.farHandOff === 0.125, 'levers: setLevers hands the module the one lever a patch names, by its own setter, and no other');
     host.setLevers({ gate: false, mode: 'f32', rebaseOrigin: false });
     const d1 = host.diagnostics();
-    check(rig.count('setGate') === 1 && rig.calls.setGate[0][0] === false && rig.calls.setMode[0][0] === 'f32' && rig.calls.setRebaseOrigin[0][0] === false
+    check(rig.count('setGate') === 3 && rig.calls.setGate[2][0] === false && rig.calls.setMode[0][0] === 'f32' && rig.calls.setRebaseOrigin[0][0] === false
         && d1.levers.gate === false && d1.gate === null && d1.levers.mode === 'f32' && d1.levers.rebaseOrigin === false,
         'levers: the gate, the path and the rebase reach their setters; with the gate off there is no reading');
     host.setLevers({ ray: { tol: 0.25 } });

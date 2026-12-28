@@ -160,12 +160,10 @@
  *   their setters; with the gate off there is no reading"). Falsified 2026-10-12, one break a
  *   line: the far hand-off's line taken out of `setLevers`; a ray patch sent with all six numbers
  *   read back; the `!gateOn` test taken out of the reading. 1 red each.
- * @assumption THE GATE'S SWITCH IS KEPT HERE, AND STARTS ON. The module has `setGate` and no
- *   read-back, so `diagnostics().levers.gate` is what this host last set, true before it set
- *   anything - which is what the module starts with (grep `let gateOn` in renderer/core.js, read
- *   2026-10-12). Should the module's start value change, the Diagnostics tab's switch is wrong
- *   until it is first clicked. Its reading comes from `api.gate`, a record `DeepZoomApi` does not
- *   type (grep `api.gate = gate`): three finite numbers or no reading.
+ * @assumption THE GATE'S SWITCH IS KEPT HERE, AND STARTS OFF (owner, 2026-12-28). The module starts
+ *   with it on and has `setGate` and no read-back, so the host sets it off as it is made, and
+ *   `diagnostics().levers.gate` is what this host last set. Its reading comes from `api.gate`, a
+ *   record `DeepZoomApi` does not type (grep `api.gate = gate`): three finite numbers or no reading.
  * @assumption What the user then sees - the failure card with that line, no picture, no chip - was
  *   seen once in the app with the real module and a browser made to refuse that one program
  *   (debug/scratch/r7/ray-fail.mts, git-ignored, 2026-10-11). No standing guard opens that page.
@@ -382,11 +380,12 @@ export function createModuleHost(instance: DeepZoomInstance, canvas: HTMLCanvasE
     });
 
     // ── the developer levers ──
-    // The gate has a setter and no read-back in the module, so its switch is kept here, starting
-    // where the module starts (grep `let gateOn` in renderer/core.js: on). Its last reading is the
-    // module's own record `api.gate` (grep `api.gate = gate`), which `DeepZoomApi` does not type:
-    // read with care, and a reading that is not three finite numbers is no reading.
-    let gateOn = true;
+    // The gate has a setter and no read-back in the module, so its switch is kept here. The module
+    // starts with it on; the app does not (see the header). Its last reading is the module's own
+    // record `api.gate` (grep `api.gate = gate`), which `DeepZoomApi` does not type: read with care,
+    // and a reading that is not three finite numbers is no reading.
+    let gateOn = false;
+    api.setGate(gateOn);
     const gateReading = (): { relT: number; gpu: number; cpu: number } | null => {
         if (!gateOn) return null;
         const g = api.gate as { relT?: unknown; tGPU?: unknown; tCPU?: unknown } | null | undefined;

@@ -354,7 +354,7 @@ export interface DzRayLevers {
 /** The developer levers: measuring switches of the renderer that are no parameter (see the header). */
 export interface DzLevers {
     /** The live accuracy gate: twice a second while the still gathers, one pixel of the picture is
-     *  read back and held against an independent CPU referee. On in the renderer from the start. */
+     *  read back and held against an independent CPU referee. Off in the shell until asked for. */
     gate: boolean;
     /** Which path draws: 'deep' (the shell's: the deep path at every depth), 'auto' (the plain
      *  single-precision picture while shallower than 1e-4) or 'f32' (the plain picture always). */
