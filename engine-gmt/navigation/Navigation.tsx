@@ -1528,9 +1528,11 @@ const Navigation: React.FC<NavigationProps> = ({
           const note = hudRefs.orthoNote?.current;
           if (note) {
               const inOut = ms.forward || ms.backward || Math.abs(joystickMove.current.y) > 0.1;
-              const show = !!isOrtho && inOut;
-              note.style.transition = show ? 'opacity 120ms ease-out' : 'opacity 600ms ease-in 1800ms';
-              note.style.opacity = show ? '1' : '0';
+              const opacity = isOrtho && inOut ? '1' : '0';
+              if (note.style.opacity !== opacity) {
+                  note.style.transition = opacity === '1' ? 'opacity 120ms ease-out' : 'opacity 600ms ease-in 1800ms';
+                  note.style.opacity = opacity;
+              }
           }
 
           flyController.current.update(
