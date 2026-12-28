@@ -20,10 +20,13 @@
  * @assumption `init()` is idempotent — short-circuits on second call. Every
  *   public entry point that can be the first thing a user touches
  *   (`connectMicrophone` / `connectSystemAudio` / `loadTrack`) calls it first.
- * @assumption Mic is connected to the analysis path ONLY — NOT to
- *   `AudioContext.destination` — to prevent feedback. System-audio capture is
- *   connected to BOTH so the user hears it. Loading a track also disables an
- *   active mic; connecting the mic only PAUSES decks (asymmetric).
+ * @assumption Live capture, a mic or a shared tab / system audio, is connected
+ *   to the analysis path ONLY — NOT to `AudioContext.destination`. A mic would
+ *   feed back; a shared tab goes on playing by itself (a browser mutes it only
+ *   for `suppressLocalAudioPlayback`), so playing the capture too doubled every
+ *   song, ~45 ms late: "the audio share tab echoes" (a user, 2026-12). Loading
+ *   a track also disables an active mic; connecting the mic only PAUSES decks
+ *   (asymmetric).
  * Resolved: the ~30 fps-while-focused report (owner, 2026-07-25) was not the
  *   audio stack. The PAGE presented every vsync (a CSS pulse, a transition that
  *   never finished, the light gizmo's SVG, a point light's ping), and those
@@ -260,7 +263,6 @@ export class AudioTransport {
     }
 
     public async connectSystemAudio(): Promise<boolean> {
-        // Similar to Mic, but typically want to hear it too.
         this.init();
         if (!this.audioContext) return false;
         try {
@@ -308,8 +310,8 @@ export class AudioTransport {
             this.releaseLiveInput();
             this.micStream = stream;
             this.micSource = this.audioContext.createMediaStreamSource(stream);
-            this.micSource.connect(this.inputGain!);               // Visualize
-            this.micSource.connect(this.audioContext.destination); // Listen
+            // Listen only: what is shared is already playing (the class JSDoc).
+            this.micSource.connect(this.inputGain!);
 
             this.inputDeviceId = null;
             this.inputDeviceLabel = stream.getAudioTracks()[0]?.label || 'System audio';

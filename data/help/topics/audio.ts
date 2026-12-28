@@ -63,7 +63,7 @@ Select where the audio data comes from.
   - Device names only appear after you have granted microphone permission once; before that they read "Input 1", "Input 2", and so on.
   - Echo cancellation, noise suppression and auto-gain are all requested **off**. Browsers turn these on by default, and on a music feed they duck the signal and flatten the spectrum — which looks exactly like broken modulation.
   - A live input is never routed to your speakers, so a room mic cannot feed back.
-- **System Audio**: Captures audio from other tabs or applications, and *is* routed to your speakers so you can hear it.
+- **System Audio**: Listens to another browser tab, a window or the whole computer. The music keeps playing where it is; GMT does not play it again.
   - *Note*: When the browser dialog appears, you must check the **"Share System Audio"** box, otherwise only video is shared and nothing will react.
 - **Stop**: Releases the input device and clears the browser's recording indicator.
 - **Load File**: Loads a local audio file (MP3/WAV) and creates a playback deck with play/pause and seek controls.
